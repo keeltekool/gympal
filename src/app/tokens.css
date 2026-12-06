@@ -62,11 +62,12 @@
   --radius-sheet: 22px;
   --radius-control: 9999px;
   --radius-photo: 10px;
+  --radius-field: 12px;
   --spacing-tile: 16px;
   --spacing-tile-wide: 20px;
   --spacing-tab-bar: 60px;
 
-  /* Legacy names for screens not rebuilt yet (calendar until Task 2.5; exercises, vault, settings until Phase 3).
+  /* Legacy names for screens not rebuilt yet (exercises and vault, until Phase 3).
      Delete this block with the last of them. */
   --color-background: var(--color-ground);
   --color-foreground: var(--color-ink);

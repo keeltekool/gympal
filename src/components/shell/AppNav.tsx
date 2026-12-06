@@ -5,10 +5,9 @@ import { usePathname } from 'next/navigation'
 import { Bookmark, CalendarDays, Dumbbell, Settings, Zap } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 
-// Progress opens the old calendar until Phase 2 builds /progress
 const TABS = [
   { href: '/train', label: 'Train', icon: Zap },
-  { href: '/calendar', label: 'Progress', icon: CalendarDays },
+  { href: '/progress', label: 'Progress', icon: CalendarDays },
   { href: '/exercises', label: 'Exercises', icon: Dumbbell },
   { href: '/vault', label: 'Vault', icon: Bookmark },
   { href: '/settings', label: 'Settings', icon: Settings },
