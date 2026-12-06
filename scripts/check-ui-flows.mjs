@@ -34,8 +34,11 @@ function ok(cond, name, detail) {
   }
 }
 
+// A made-up second user for ownership checks: rows are inserted straight into the database, never the owner's.
+const OTHER = 'user_check_other'
+
 async function cleanup() {
-  await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+  await sql`DELETE FROM workout_sessions WHERE clerk_user_id IN (${uid}, ${OTHER})`
   await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
   await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
 }
@@ -83,7 +86,85 @@ async function endSession(page) {
   await page.waitForURL(/\/train/)
 }
 
+/** fetch() inside the signed-in page, so Clerk's session cookie goes along. */
+const call = (page, method, path, data) =>
+  page.evaluate(async ([method, path, data]) => {
+    const res = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: data === undefined ? undefined : JSON.stringify(data) })
+    return { status: res.status, body: await res.json().catch(() => undefined) }
+  }, [method, path, data])
+
+const SQUATS = ['Barbell Squat', 'Goblet Squat', 'Leg Press']
+
 const flows = {
+  /** The session routes (plan Task 1.6) as real calls by the test user. Once per run. */
+  async api(browser, width, t) {
+    if (width !== widths[0]) return
+    const { ctx, page } = await newPage(browser, width)
+    await signIn(page, base)
+    await page.goto(`${base}/exercises`)
+    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+
+    let r = await call(page, 'GET', '/api/session')
+    ok(r.status === 200 && r.body === null, t('api: GET with nothing running → null'), r)
+    ok((await call(page, 'POST', '/api/session', { minutes: 50 })).status === 400, t('api: minutes other than 30, 45, 60 → 400'))
+    r = await call(page, 'POST', '/api/session', { minutes: 60 })
+    const s1 = r.body
+    ok(r.status === 200 && s1?.duration === 60 && s1.exercises.length === 7 && s1.exercises.every((x) => x.id && x.sets === 4 && x.reps === 10),
+      t('api: start 60 → 7 exercises at 4 × 10 with row ids'), r)
+    ok((await call(page, 'POST', '/api/session', { minutes: 30 })).body?.id === s1.id, t('api: a second start returns the running one'))
+    ok((await call(page, 'GET', '/api/session')).body?.id === s1.id, t('api: GET returns the running session'))
+
+    const [first] = s1.exercises
+    r = await call(page, 'PATCH', `/api/session/${s1.id}/exercise/${first.id}`, { completed: true })
+    ok(r.body?.completed === true, t('api: PATCH tick'), r)
+    ok((await call(page, 'GET', '/api/session')).body?.exercises[0].completed === true, t('api: the tick reads back'))
+    const [{ completed_count }] = await sql`SELECT completed_count FROM workout_sessions WHERE id = ${s1.id}`
+    ok(completed_count === 1, t('api: completed_count kept in step'), { completed_count })
+
+    const to = SQUATS.find((n) => !s1.exercises.some((x) => x.exerciseName === n))
+    r = await call(page, 'PATCH', `/api/session/${s1.id}/exercise/${first.id}`, { swapTo: to })
+    ok(r.body?.exerciseName === to && r.body.sets === 4 && r.body.reps === 10 && r.body.completed === false,
+      t('api: swap keeps the session\'s 4 × 10 and unticks (finding C10)'), r)
+    ok((await call(page, 'PATCH', `/api/session/${s1.id}/exercise/${first.id}`, { swapTo: 'Plank' })).status === 400, t('api: swap to another movement → 400'))
+
+    r = await call(page, 'POST', `/api/session/${s1.id}/shuffle`)
+    ok(r.status === 200 && r.body.length === 7 && r.body.every((x) => !x.completed && x.sets === 4), t('api: shuffle → 7 new unticked rows'), r)
+    ok((await call(page, 'GET', '/api/session')).body?.exercises.map((x) => x.id).join() === r.body.map((x) => x.id).join(), t('api: shuffle is stored'))
+
+    r = await call(page, 'POST', `/api/session/${s1.id}/end`)
+    const [{ n: left }] = await sql`SELECT (SELECT count(*) FROM workout_sessions WHERE id = ${s1.id}) + (SELECT count(*) FROM workout_exercises WHERE session_id = ${s1.id}) AS n`
+    ok(r.body?.saved === false && Number(left) === 0, t('api: End under 5 min → saved false, session and exercises gone'), { r, left })
+
+    const s2 = (await call(page, 'POST', '/api/session', { minutes: 30 })).body
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE id = ${s2.id}`
+    r = await call(page, 'POST', `/api/session/${s2.id}/end`)
+    ok(r.body?.saved === true && r.body.seconds >= 360 && r.body.seconds < 400, t('api: End after 6 min → saved with its real seconds'), r)
+    ok((await call(page, 'POST', `/api/session/${s2.id}/end`)).body?.seconds === r.body?.seconds, t('api: a repeated End returns the same result'))
+
+    const [stale] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at)
+                              VALUES (${uid}, 30, 0, now() - interval '4 hours') RETURNING id`
+    ok((await call(page, 'GET', '/api/session')).body === null, t('api: a session open 4 h is not running any more'))
+    const [closed] = await sql`SELECT actual_duration, completed_at - started_at = interval '30 minutes' AS at_plan FROM workout_sessions WHERE id = ${stale.id}`
+    ok(closed.actual_duration === 1800 && closed.at_plan, t('api: 3-hour rule closed it at its planned 30 min'), closed)
+
+    const [other] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count) VALUES (${OTHER}, 30, 1) RETURNING id`
+    const [otherEx] = await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index)
+                                VALUES (${other.id}, 'Plank', 'core', 'B', 3, 12, 0) RETURNING id`
+    const denied = [
+      await call(page, 'PATCH', `/api/session/${other.id}/exercise/${otherEx.id}`, { completed: true }),
+      await call(page, 'POST', `/api/session/${other.id}/shuffle`),
+      await call(page, 'POST', `/api/session/${other.id}/end`),
+      await call(page, 'POST', '/api/session/not-a-uuid/end'),
+    ].map((x) => x.status)
+    const [untouched] = await sql`SELECT s.completed_at IS NULL AND NOT e.completed AND e.exercise_name = 'Plank' AS ok
+                                  FROM workout_sessions s JOIN workout_exercises e ON e.session_id = s.id WHERE s.id = ${other.id}`
+    ok(denied.every((s) => s === 404) && untouched?.ok, t('api: another user\'s session → 404 and unchanged'), { denied, untouched })
+
+    ok(page.errors.length === 0, t('api: no page errors'), page.errors)
+    await ctx.close()
+    await sql`DELETE FROM workout_sessions WHERE clerk_user_id IN (${uid}, ${OTHER})`
+  },
+
   /** Bugs from the 6 Dec review (spec Appendix C 1, 3, 4): red on the old code, green after the rebuild. */
   async regression(browser, width, t) {
     const { ctx, page } = await newPage(browser, width)

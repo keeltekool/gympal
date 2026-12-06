@@ -1,0 +1,25 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { addMonths, dayOf, formatDay, monthOf } from './time.ts'
+
+test('a session at 00:30 on 1 Jan in Tallinn counts in January (plan review focus 1)', () => {
+  assert.equal(dayOf('2025-12-31T22:30:00Z'), '2026-01-01')
+  assert.equal(monthOf('2025-12-31T22:30:00Z'), '2026-01')
+  assert.equal(dayOf('2025-12-31T21:59:00Z'), '2025-12-31')
+})
+
+test('summer time is UTC+3', () => {
+  assert.equal(dayOf('2026-06-30T21:30:00Z'), '2026-07-01')
+  assert.equal(dayOf('2026-06-30T20:59:00Z'), '2026-06-30')
+})
+
+test('addMonths crosses years', () => {
+  assert.equal(addMonths('2026-12', 1), '2027-01')
+  assert.equal(addMonths('2027-01', -1), '2026-12')
+  assert.equal(addMonths('2026-11', 6), '2027-05')
+})
+
+test('formatDay', () => {
+  assert.equal(formatDay('2026-12-03'), 'Thu 3 Dec')
+  assert.equal(formatDay('2026-12-03', true), 'Thu 3 Dec 2026')
+})

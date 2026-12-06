@@ -1,4 +1,4 @@
-import { exercises, getExercisesByPattern, type Exercise, type MovementPattern } from './exercises'
+import { getExercisesByPattern, type Exercise, type MovementPattern } from './exercises'
 
 export interface GeneratedExercise {
   name: string
@@ -14,7 +14,7 @@ export interface GeneratedExercise {
   level: string
 }
 
-type Duration = 30 | 45 | 60
+export type Duration = 30 | 45 | 60
 
 // Movement pattern slots per duration
 function getSlots(duration: Duration): MovementPattern[] {
@@ -95,30 +95,11 @@ export function generateWorkout(params: {
   })
 }
 
-// Pick a replacement for a single exercise (same pattern, different exercise)
-export function pickSwapExercise(
-  currentName: string,
-  pattern: MovementPattern,
-  sessionExercises: string[]
-): GeneratedExercise | null {
-  const candidates = getExercisesByPattern(pattern)
-    .filter(e => e.name !== currentName && !sessionExercises.includes(e.name))
-
-  if (candidates.length === 0) return null
-
-  // Pick randomly from available
-  const exercise = candidates[Math.floor(Math.random() * candidates.length)]
-  return {
-    name: exercise.name,
-    movementPattern: exercise.movementPattern,
-    tier: exercise.tier,
-    sets: 3,
-    reps: 12,
-    equipment: exercise.equipment,
-    localImages: exercise.localImages,
-    instructions: exercise.instructions,
-    primaryMuscles: exercise.primaryMuscles,
-    secondaryMuscles: exercise.secondaryMuscles,
-    level: exercise.level,
-  }
+/**
+ * A replacement for one exercise: same movement pattern, not already in the session, picked at random.
+ * Only the exercise is chosen; the session keeps its own sets × reps (spec 4.3, finding C10).
+ */
+export function pickSwapExercise(currentName: string, pattern: MovementPattern, sessionExercises: string[]): Exercise | null {
+  const candidates = getExercisesByPattern(pattern).filter((e) => e.name !== currentName && !sessionExercises.includes(e.name))
+  return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : null
 }
