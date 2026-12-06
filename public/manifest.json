@@ -1,11 +1,11 @@
 {
-  "name": "GymPal",
+  "name": "GymPal 24/7",
   "short_name": "GymPal",
-  "description": "Fat-loss strength training workouts",
+  "description": "Your gym visits, minutes and membership, two taps per visit.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a12",
-  "theme_color": "#0a0a12",
+  "background_color": "#eef1f5",
+  "theme_color": "#1a3b59",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }

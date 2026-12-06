@@ -1,52 +1,32 @@
-import type { Metadata } from "next";
-import { DM_Sans, JetBrains_Mono } from "next/font/google";
-import { ClerkProvider } from "@clerk/nextjs";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next'
+import { Lato } from 'next/font/google'
+import { ClerkProvider } from '@clerk/nextjs'
+import './globals.css'
 
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
+const lato = Lato({ variable: '--font-lato', subsets: ['latin'], weight: ['400', '700'] })
+// The wordmark only (spec §7).
+const latoBlackItalic = Lato({ variable: '--font-lato-black', subsets: ['latin'], weight: '900', style: 'italic' })
 
 export const metadata: Metadata = {
-  title: "GymPal",
-  description: "Fat-loss strength training workouts",
-  manifest: "/manifest.json",
-  themeColor: "#0a0a12",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "GymPal",
-  },
-  viewport: {
-    width: "device-width",
-    initialScale: 1,
-    maximumScale: 1,
-    userScalable: false,
-  },
-};
+  title: 'GymPal 24/7',
+  description: 'Your gym visits, minutes and membership, two taps per visit.',
+  manifest: '/manifest.json',
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'GymPal' },
+}
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#1a3b59',
+}
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body
-        className={`${dmSans.variable} ${jetbrainsMono.variable} antialiased`}
-      >
-        <ClerkProvider>
-          {children}
-        </ClerkProvider>
+      <body className={`${lato.variable} ${latoBlackItalic.variable} antialiased`}>
+        <ClerkProvider>{children}</ClerkProvider>
       </body>
     </html>
-  );
+  )
 }
