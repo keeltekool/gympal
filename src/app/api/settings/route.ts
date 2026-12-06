@@ -17,6 +17,7 @@ export async function PUT(req: Request) {
   if (typeof userId !== 'string') return userId
   const b = await body(req)
   if (b && 'defaultDuration' in b) {
+    if ('membershipStart' in b) return badRequest('send defaultDuration or the membership, not both')
     const minutes = b.defaultDuration
     if (!isDuration(minutes)) return badRequest('defaultDuration must be 30, 45 or 60')
     return json(await saveSettings(userId, { defaultDuration: minutes }))

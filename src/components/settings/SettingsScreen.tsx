@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useClerk } from '@clerk/nextjs'
 import { Screen } from '@/components/shell/Screen'
 import { Button } from '@/components/ui/Button'
@@ -23,6 +24,7 @@ export function SettingsScreen({ settings: initial, email, openMembership }: {
   openMembership: boolean
 }) {
   const { signOut } = useClerk()
+  const router = useRouter()
   const [settings, setSettings] = useState(initial)
   const [saved, setSaved] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -40,10 +42,11 @@ export function SettingsScreen({ settings: initial, email, openMembership }: {
         setSaved(true)
         clearTimeout(hideSaved.current)
         hideSaved.current = setTimeout(() => setSaved(false), 1500)
+        router.refresh()
         return
       }
     } catch {}
-    setSettings((s) => ({ ...s, defaultDuration: before }))
+    setSettings((s) => (s.defaultDuration === defaultDuration ? { ...s, defaultDuration: before } : s))
     setFailed(true)
   }
 
@@ -110,6 +113,7 @@ export function SettingsScreen({ settings: initial, email, openMembership }: {
         onSaved={(s) => {
           setSettings(s)
           closeSheet()
+          router.refresh()
         }}
       />
     </Screen>

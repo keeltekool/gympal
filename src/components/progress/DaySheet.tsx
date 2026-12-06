@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Circle } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Sheet } from '@/components/ui/Sheet'
@@ -85,12 +85,14 @@ export function DaySheet({ day, visit, loaded, open, onClose, onChanged }: {
         <div className="min-h-40">
           {detail && (
             <>
-              <p className="mt-2 text-stat font-bold tabular-nums">{detail.minutes} min</p>
+              <p className="mt-2 tabular-nums">
+                <span className="text-stat font-bold">{detail.minutes} min</span>
+                {detail.source === 'manual' && <span className="text-body-lg text-muted"> · added by hand</span>}
+              </p>
               {detail.sessions.map((x, i) => {
                 const done = x.exercises.filter((e) => e.completed).length
-                return x.source === 'manual' ? (
-                  <p key={i} className="mt-1 text-body text-muted">Added by hand{multi && ` · ${x.minutes} min`}</p>
-                ) : (
+                if (x.source === 'manual') return multi && <p key={i} className="mt-4 text-body font-bold">{x.minutes} min · added by hand</p>
+                return (
                   <section key={i} className="mt-4">
                     <div className="flex items-baseline justify-between gap-3">
                       <h3 className="min-w-0 text-body font-bold">{x.title ?? `Full body · ${x.duration} min`}</h3>
@@ -101,15 +103,13 @@ export function DaySheet({ day, visit, loaded, open, onClose, onChanged }: {
                     <ul className="mt-1">
                       {x.exercises.map((e, j) => (
                         <li key={j} className="flex items-center gap-3 py-1.5">
-                          <span
-                            className={cn(
-                              'grid size-5 shrink-0 place-items-center rounded-control',
-                              e.completed ? 'bg-navy text-on-navy' : 'border-2 border-line',
-                            )}
-                            aria-hidden="true"
-                          >
-                            {e.completed && <Check className="size-3" strokeWidth={3} />}
-                          </span>
+                          {e.completed ? (
+                            <span className="grid size-5 shrink-0 place-items-center rounded-control bg-navy text-on-navy" aria-hidden="true">
+                              <Check className="size-3" strokeWidth={3} />
+                            </span>
+                          ) : (
+                            <Circle className="size-5 shrink-0 text-line" strokeWidth={2} aria-hidden="true" />
+                          )}
                           <span className={cn('min-w-0 flex-1 text-body', !e.completed && 'text-muted')}>
                             {e.exerciseName}
                             <span className="sr-only">{e.completed ? ', done' : ', not done'}</span>
