@@ -3,14 +3,13 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Sheet } from '@/components/ui/Sheet'
-import { api } from '@/lib/api-client'
+import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
 import { formatDay } from '@/lib/time'
 import type { DayDetail } from '@/lib/visits'
 
-const LOAD_ERROR = "Couldn't load. Check your connection."
-const SAVE_ERROR = "Couldn't save. Check your connection."
 
 /** What REMOVE deletes, in the confirm step (spec 4.6). */
 function removes({ sessions, source, minutes }: DayDetail) {
@@ -22,28 +21,30 @@ function removes({ sessions, source, minutes }: DayDetail) {
  * A tapped day (spec 4.6): a visit with its sessions and REMOVE VISIT, confirmed inside the sheet; or "No visit." with
  * ADD VISIT. One sheet per opening (the parent keys it), so nothing carries over from the last day.
  */
-export function DaySheet({ day, visit, open, onClose, onChanged }: {
+export function DaySheet({ day, visit, loaded, open, onClose, onChanged }: {
   day: string
   visit: boolean
+  /** The detail when the page read it already (Train's ?day= link) */
+  loaded?: DayDetail
   open: boolean
   onClose: () => void
   onChanged: (day: string, visit: boolean) => void
 }) {
-  const [detail, setDetail] = useState<DayDetail | null>(null)
+  const [detail, setDetail] = useState<DayDetail | null>(loaded ?? null)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!visit) return
+    if (!visit || loaded) return
     let live = true
     api(`/api/visits/${day}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d: DayDetail) => live && setDetail(d), () => live && setError(LOAD_ERROR))
+      .then((d: DayDetail) => live && setDetail(d), () => live && setError(OFFLINE.load))
     return () => {
       live = false
     }
-  }, [day, visit])
+  }, [day, visit, loaded])
 
   async function save(method: 'POST' | 'DELETE') {
     setBusy(true)
@@ -53,11 +54,11 @@ export function DaySheet({ day, visit, open, onClose, onChanged }: {
       // 409: the day got a visit meanwhile (another device), which is what ADD VISIT wanted
       if (res.ok || res.status === 409) return onChanged(day, method === 'POST')
     } catch {}
-    setError(SAVE_ERROR)
+    setError(OFFLINE.save)
     setBusy(false)
   }
 
-  const errorLine = error && <p role="alert" className="mt-3 text-small font-bold text-danger">{error}</p>
+  const errorLine = error && <ErrorLine className="mt-3">{error}</ErrorLine>
   const multi = (detail?.sessions.length ?? 0) > 1
 
   return (

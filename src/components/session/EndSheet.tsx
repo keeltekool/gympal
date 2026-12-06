@@ -2,6 +2,8 @@
 
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
+import { ErrorLine } from '@/components/ui/ErrorLine'
+import { OFFLINE } from '@/lib/api-client'
 import { MIN_SECONDS, sessionClock } from '@/lib/session-clock'
 import { useNow } from '@/lib/use-now'
 
@@ -31,9 +33,7 @@ export function EndSheet({ open, startedAt, duration, done, total, ending, faile
         </>
       )}
       {failed && (
-        <p role="alert" className="mt-3 text-small font-bold text-danger">
-          Couldn&apos;t end the session. Check your connection.
-        </p>
+        <ErrorLine className="mt-3">{OFFLINE.end}</ErrorLine>
       )}
       <div className="mt-6 grid gap-2">
         <Button size="lg" full disabled={ending} onClick={onEnd}>
