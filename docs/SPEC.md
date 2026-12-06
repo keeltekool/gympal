@@ -25,6 +25,8 @@ This document is self-contained. Read top to bottom; every decision is captured 
 
 **The look.** The app is called **GymPal 24/7**. It takes the 24/7 Fitness identity (navy, red, Lato, a logo built from the same slanted 24 and 7 blocks) and drops what makes their app boxy: square full-width bars, outlined white boxes, hard tab cells. It uses calm rounded tiles on a light ground, the way ApplyKit's design system does (`cv-tailor-plus/DESIGN.md`). It should feel like the real club app, only better; that feeling is part of the motivation. The owner also uses it as his own showcase; nothing recruiter-specific is built.
 
+**Why this build matters.** The owner will show this app to 24/7 Fitness in a job interview in December 2026. It is his proof of what he can do with their product, so it is held to the bar of a finished app a club would ship to its members: every screen, state, number and edge case works and looks deliberate, at phone and desktop width. Nothing recruiter-specific is built and nothing says demo; the quality has to speak for itself. This raises the bar on every gate (see §7, Review).
+
 **The user.** One person: the owner, signed in with Google, on an iPhone (home-screen app), with a desktop browser as a second screen.
 
 **Why a rebuild of the core, not patches.** The code review on 6 Dec 2026 found the stack sound and the core broken: ticks never saved (the phone never gets the exercise row ids), swaps and shuffles not saved, the running workout kept in tab storage that iOS wipes, two disagreeing clocks, visits tied to the End-plus-15-minutes rule, no ownership check on session, exercise and vault writes, month boundaries in UTC, a Next.js advisory. The rebuild keeps the stack, the 36-exercise catalog with its 72 photos, the workout generator, swap, shuffle, Vault and sign-in, and rewrites the data model, the session screen, Train, the calendar, Settings and every screen's look.
@@ -38,6 +40,7 @@ This document is self-contained. Read top to bottom; every decision is captured 
 5. **The calendar shows days; the summary shows numbers. Monthly and overall, never weekly.** Month view answers "which days did I go". Summary answers "how much per month and in total, and what did it cost". Weekly numbers are visual noise and don't exist anywhere in the app.
 6. **24/7 colours, not 24/7 boxes.** Navy, red, Lato and a logo cut from their slanted blocks; rounded tiles, round buttons, no borders, no shadows.
 7. **Keep what works.** Exercise library, generator, swap, shuffle, Vault and sign-in carry over; only their look changes (plus the fixes listed in §1).
+8. **Finished, never a prototype.** This is the owner's showcase for 24/7 Fitness. When a choice is between faster and more polished, polish wins: no rough empty state, no unhandled error, no screen that only works at one width.
 
 ## 3. How it works
 
@@ -297,6 +300,7 @@ Summary:
 - **Hosting:** Vercel, auto-deploy from GitHub `main`.
 - **Tests:** `scripts/check-ui-flows.mjs` (Playwright) signs in as a separate test user of the Clerk development instance through a sign-in token, so automated runs never add or remove visits in the owner's record. It runs every flow in §6 at 375 and 1440 px: the browser clock is moved forward to stand in for a sleeping screen, and the 3-hour rule is tested with a session inserted 4 hours in the past for the test user. Each run deletes the test user's sessions at the start and the end.
 - **External services:** none beyond Clerk, Neon and Vercel. No paid AI.
+- **Review:** every phase gate runs the `code-reviewer` agent on **Fable 5.2 at high effort** (owner's order for this build, 6 Dec 2026, because of what the build is for), on top of `/simplify`, the design drift check, the Playwright click-throughs and the production deploy check. The finish adds the independent adversarial review (`review.mjs`) and a full journey from an empty account at 375 and 1440 px.
 
 ## 8. API routes
 
