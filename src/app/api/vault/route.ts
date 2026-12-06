@@ -1,52 +1,27 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
-import { db } from '@/db'
-import { vaultWorkouts } from '@/db/schema'
-import { and, eq, desc } from 'drizzle-orm'
-import { isId } from '@/lib/api'
+import { badRequest, body, isId, json, notFound, requireUser } from '@/lib/api'
+import { deleteFromVault, listVault, saveToVault } from '@/lib/vault'
 
-// GET — list all vault workouts
+/** The user's saved workouts, newest first. */
 export async function GET() {
-  const { userId } = await auth()
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const workouts = await db
-    .select()
-    .from(vaultWorkouts)
-    .where(eq(vaultWorkouts.clerkUserId, userId))
-    .orderBy(desc(vaultWorkouts.createdAt))
-
-  return NextResponse.json(workouts)
+  const userId = await requireUser()
+  if (typeof userId !== 'string') return userId
+  return json(await listVault(userId))
 }
 
-// POST — save workout to vault
-export async function POST(req: NextRequest) {
-  const { userId } = await auth()
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { name, duration, exercises } = await req.json()
-
-  const [saved] = await db.insert(vaultWorkouts).values({
-    clerkUserId: userId,
-    name,
-    duration,
-    exercises,
-  }).returning()
-
-  return NextResponse.json(saved)
+/** Save to Vault: `{ name, duration, exercises: [{ name, sets, reps }] }`; returns the saved workout. */
+export async function POST(req: Request) {
+  const userId = await requireUser()
+  if (typeof userId !== 'string') return userId
+  const saved = await saveToVault(userId, (await body(req)) ?? {})
+  return saved ? json(saved) : badRequest('a name, a duration of 30, 45 or 60 and at least one catalog exercise')
 }
 
-// DELETE — remove from vault
-export async function DELETE(req: NextRequest) {
-  const { userId } = await auth()
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { id } = await req.json()
-  if (!isId(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-
-  // only the signed-in user's own row (spec §9, finding C7)
-  await db.delete(vaultWorkouts)
-    .where(and(eq(vaultWorkouts.id, id), eq(vaultWorkouts.clerkUserId, userId)))
-
-  return NextResponse.json({ ok: true })
+/** Delete `{ id }`: only the signed-in user's own row. */
+export async function DELETE(req: Request) {
+  const userId = await requireUser()
+  if (typeof userId !== 'string') return userId
+  const id = (await body(req))?.id
+  if (!isId(id)) return notFound()
+  await deleteFromVault(userId, id)
+  return json({ ok: true })
 }

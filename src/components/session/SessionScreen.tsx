@@ -136,10 +136,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
     const res = await api('/api/vault', 'POST', {
       name: title,
       duration: session.duration,
-      exercises: session.exercises.map((x) => {
-        const info = getExerciseByName(x.exerciseName)
-        return { name: x.exerciseName, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, equipment: info?.equipment, localImages: info?.localImages }
-      }),
+      exercises: session.exercises.map((x) => ({ name: x.exerciseName, sets: x.sets, reps: x.reps })),
     }).catch(() => null)
     if (!res?.ok) return setActionError(OFFLINE.save)
     changes.current++

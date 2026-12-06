@@ -23,7 +23,7 @@ export function TopBar() {
   const current = useCurrent()
   return (
     <header className="sticky top-0 z-20 hidden bg-surface lg:block">
-      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-8">
+      <div className="mx-auto flex h-16 max-w-app items-center justify-between px-8">
         <Link href="/train" className="focus-ring rounded-photo" aria-label="GymPal 24/7, Train">
           <Logo className="h-7" />
         </Link>

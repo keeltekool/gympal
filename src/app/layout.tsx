@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Lato } from 'next/font/google'
 import { ClerkProvider } from '@clerk/nextjs'
+import { clerkAppearance } from '@/components/brand/clerk-appearance'
 import { THEME_COLOR } from '@/components/brand/theme'
 import './globals.css'
 
@@ -22,9 +23,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className={`${lato.variable} antialiased`}>
-        <ClerkProvider>{children}</ClerkProvider>
+    // The font variable sits on <html>: tokens.css reads it at the root (--font-sans), where a variable set on <body> is unknown
+    <html lang="en" className={lato.variable}>
+      <body className="antialiased">
+        <ClerkProvider appearance={clerkAppearance}>{children}</ClerkProvider>
       </body>
     </html>
   )

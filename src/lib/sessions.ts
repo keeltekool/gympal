@@ -4,10 +4,11 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { db } from '@/db'
-import { vaultWorkouts, workoutExercises as e, workoutSessions as s } from '@/db/schema'
+import { workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import type { Duration } from './durations'
-import { getExerciseByName, type MovementPattern } from './exercises'
+import type { MovementPattern } from './exercises'
 import { MIN_SECONDS } from './session-clock'
+import { getVaultWorkout } from './vault'
 import { closeStale } from './visits'
 import { generateWorkout, swapCandidates } from './workout-generator'
 
@@ -40,8 +41,6 @@ const EXERCISE = {
 }
 const mine = (userId: string, id: string) => and(eq(s.id, id), eq(s.clerkUserId, userId))
 const running = (userId: string) => and(eq(s.clerkUserId, userId), isNull(s.completedAt))
-/** A whole number from 1 to max, or undefined. */
-const whole = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max ? (v as number) : undefined)
 const byOrder = (rows: SessionExercise[]) => rows.sort((a, b) => a.orderIndex - b.orderIndex)
 const rowsOf = (sessionId: string, list: Planned[]) =>
   list.map((x, i) => ({ sessionId, exerciseName: x.name, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, orderIndex: i }))
@@ -80,15 +79,9 @@ async function plan(userId: string, input: StartInput): Promise<{ duration: numb
   if ('minutes' in input) {
     return { duration: input.minutes, title: null, list: generateWorkout({ duration: input.minutes, recentExercises: await recentNames(userId) }) }
   }
-  const [vault] = await db.select().from(vaultWorkouts).where(and(eq(vaultWorkouts.id, input.vaultId), eq(vaultWorkouts.clerkUserId, userId)))
-  // Stored JSON came from a phone: only the exercise name is trusted, the rest comes from the catalog (review I5)
-  const stored: unknown[] = Array.isArray(vault?.exercises) ? vault.exercises : []
-  const list = stored.flatMap((x): Planned[] => {
-    const { name, sets, reps } = (x ?? {}) as { name?: unknown; sets?: unknown; reps?: unknown }
-    const ex = typeof name === 'string' ? getExerciseByName(name) : undefined
-    return ex ? [{ name: ex.name, movementPattern: ex.movementPattern, tier: ex.tier, sets: whole(sets, 10) ?? 3, reps: whole(reps, 50) ?? 12 }] : []
-  })
-  return vault && list.length ? { duration: vault.duration, title: vault.name, list } : null
+  // Read through the catalog (vault.ts): a workout that is not the user's, or holds no usable exercise, starts nothing
+  const vault = await getVaultWorkout(userId, input.vaultId)
+  return vault?.exercises.length ? { duration: vault.duration, title: vault.name, list: vault.exercises } : null
 }
 
 /**

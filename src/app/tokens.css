@@ -66,19 +66,8 @@
   --spacing-tile: 16px;
   --spacing-tile-wide: 20px;
   --spacing-tab-bar: 60px;
-
-  /* Legacy names for screens not rebuilt yet (exercises and vault, until Phase 3).
-     Delete this block with the last of them. */
-  --color-background: var(--color-ground);
-  --color-foreground: var(--color-ink);
-  --color-card: var(--color-surface);
-  --color-card-elevated: var(--color-sunken);
-  --color-border: var(--color-sunken);
-  --color-text-secondary: var(--color-muted);
-  --color-text-tertiary: var(--color-muted);
-  --color-accent: var(--color-brand);
-  --color-accent-dim: var(--color-brand-tint);
-  --color-teal: var(--color-navy);
+  /* The widest a screen's content gets (spec §10: about 1200 px): max-w-app */
+  --container-app: 75rem;
 }
 
 /* The fill of a control (Segmented track, secondary Button): white on the page ground, sunken on a white tile or sheet.

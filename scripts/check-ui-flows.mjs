@@ -1,7 +1,8 @@
 // GymPal 24/7 click-through suite (CLAUDE.md §2). Signs in as the Clerk test user, never the owner, and
 // deletes that user's sessions, vault rows and settings at the start and the end of every run.
 // Usage: node scripts/check-ui-flows.mjs <base URL> [--only flow,flow] [--width 375]
-// Without --width every flow runs at 375 and 1440. Prints FAIL lines and a count; exit 1 on any FAIL.
+// Flows: api, regression, train, session, resilience, progress, summary, exercises, vault, settings, signin, desktop
+// (desktop runs from 1024 px only). Without --width every flow runs at 375 and 1440; --width 1920 is the wide check. Prints FAIL lines and a count; exit 1 on any FAIL.
 // Screenshots: %TEMP%/gympal-ui-shots.
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
@@ -66,6 +67,21 @@ async function until(fn, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) if (await fn()) return true
   return false
 }
+
+/** The font family Chrome paints the first match of `selector` with (what is drawn, not what the CSS asks for). */
+async function paintedFont(page, selector) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('DOM.enable')
+  await cdp.send('CSS.enable')
+  const { root } = await cdp.send('DOM.getDocument')
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+  const { fonts } = nodeId ? await cdp.send('CSS.getPlatformFontsForNode', { nodeId }) : { fonts: [] }
+  await cdp.detach()
+  return fonts.map((x) => x.familyName).join()
+}
+
+/** A label of a Segmented control (its text may carry a count). */
+const segment = (group, text) => group.locator('label').filter({ hasText: text })
 
 const clockText = (page) => page.getByText(/^\+?\d{1,2}:\d{2}(:\d{2})?$/).first()
 const toSeconds = (text) => text.replace('+', '').split(':').map(Number).reduce((s, n) => s * 60 + n, 0)
@@ -212,6 +228,28 @@ const flows = {
     ok(r.body?.exercises?.length === 1 && plank.movementPattern === 'core' && plank.tier === 'B' && plank.sets === 3 && plank.reps === 12,
       t('api: a vault start takes pattern and tier from the catalog and sane sets × reps'), r)
     await clearSessions()
+
+    // A save keeps a name, a length of 30, 45 or 60 and catalog exercises with sane sets × reps (plan Task 3.2).
+    // Red on production 6 Dec: the old route stored whatever the phone sent
+    const vaultRows = async () => (await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE clerk_user_id = ${uid}`)[0].n
+    const rowsBefore = await vaultRows()
+    const refused = await Promise.all([
+      call(page, 'POST', '/api/vault', { name: 'X', duration: 30, exercises: [{ name: 'Not in the catalog', sets: 3, reps: 12 }] }),
+      call(page, 'POST', '/api/vault', { name: '  ', duration: 30, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] }),
+      call(page, 'POST', '/api/vault', { name: 'X', duration: 50, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] }),
+      call(page, 'POST', '/api/vault', { name: 'X', duration: 30, exercises: 'Plank' }),
+    ])
+    ok(refused.every((x) => x.status === 400) && (await vaultRows()) === rowsBefore,
+      t('vault: a save without a name, a real length or a catalog exercise → 400, nothing stored'), refused.map((x) => x.status))
+    r = await call(page, 'POST', '/api/vault', { name: ' Mine ', duration: 45, exercises: [{ name: 'Plank', sets: 999, reps: 0, movementPattern: 'squat', junk: 'x' }, { name: 'nope' }] })
+    const [mine] = r.body?.id ? await sql`SELECT name, exercises FROM vault_workouts WHERE id = ${r.body.id}` : []
+    ok(r.status === 200 && mine?.name === 'Mine' && JSON.stringify(mine.exercises) === '[{"name":"Plank","sets":3,"reps":12}]',
+      t('vault: a save keeps only catalog names with sane sets × reps'), { status: r.status, mine })
+    r = await call(page, 'GET', '/api/vault')
+    const listed = r.body?.find?.((w) => w.name === 'Mine')
+    ok(listed?.exercises.length === 1 && listed.exercises[0].movementPattern === 'core' && listed.exercises[0].tier === 'B' && !('clerkUserId' in listed),
+      t('vault: the list reads each workout through the catalog'), listed)
+    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
 
     // Two starts at once (a double tap, two devices): one session, both get it
     const [a, b] = await Promise.all([call(page, 'POST', '/api/session', { minutes: 30 }), call(page, 'POST', '/api/session', { minutes: 45 })])
@@ -393,6 +431,14 @@ const flows = {
     const names = await exerciseNames(page)
     ok(names.length === 5, t('session: 30 min gives 5 exercises'), names)
     await page.screenshot({ path: join(shots, `w${width}-session.png`) })
+
+    // A name opens the exercise detail (spec 4.3, 4.8) with this session's sets × reps; Back returns to the session
+    await page.getByRole('button', { name: names[0], exact: true }).click()
+    const detail = sheet(page)
+    if (width < 1024) await segment(detail.getByRole('radiogroup', { name: 'Show' }), 'Info').click()
+    ok(await seen(detail.getByRole('heading', { name: names[0] })) && await seen(detail.getByText('3 × 12', { exact: true })), t('session: a name opens the exercise detail with this session\'s 3 × 12'))
+    await detail.getByRole('button', { name: 'Back' }).click()
+    ok(await until(async () => !(await detail.isVisible())) && await seen(clockText(page)), t('detail: Back returns to the running session'))
 
     await tickButton(page, 0).click()
     ok(await seen(page.getByText('1 of 5 done')), t('tick: 1 of 5 done'))
@@ -747,55 +793,113 @@ const flows = {
     await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
   },
 
+  /** Exercises and the exercise detail (spec 4.8; plan Task 3.1). */
   async exercises(browser, width, t) {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/exercises`)
     ok(await seen(page.getByText('36 exercises in the library')), t('exercises: count line'))
-    for (const [tab, has] of [['Upper Body', 'Bent Over Barbell Row'], ['Lower Body', 'Barbell Squat'], ['Core', 'Plank']]) {
-      await page.getByRole('button', { name: new RegExp(`^${tab}`) }).click()
-      ok(await seen(page.getByRole('button', { name: new RegExp(`^${has}`) }).first()), t(`exercises: ${tab} lists ${has}`))
+    // Red on production 6 Dec: every screen was painted in the system font (the Lato variable sat on <body>)
+    const font = await paintedFont(page, 'h1')
+    ok(font === 'Lato', t('the app is painted in Lato (found in Phase 3)'), font)
+
+    const tabs = page.getByRole('radiogroup', { name: 'Body group' })
+    const rows = page.locator('main ul button')
+    for (const [tab, count, first] of [
+      ['Upper body', 19, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row']],
+      ['Lower body', 14, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift']],
+      ['Core', 3, ['Plank', 'Russian Twist', 'Mountain Climbers']],
+    ]) {
+      await segment(tabs, tab).click()
+      ok(await tabs.getByRole('radio', { name: new RegExp(`^${tab}\\s*${count}$`) }).isChecked(), t(`exercises: the ${tab} tab shows its count, ${count}`))
+      const names = await rows.evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0]))
+      ok(names.length === count && names.slice(0, 3).join() === first.join(), t(`exercises: ${tab} lists ${count}, A tier first`), names.slice(0, 4))
     }
-    await page.getByRole('button', { name: 'Plank' }).first().click()
-    ok(await seen(page.getByRole('heading', { name: 'Plank' })), t('detail: opens with the name'))
-    ok(await seen(page.getByRole('img', { name: 'Plank, start position' })) && await seen(page.getByRole('img', { name: 'Plank, end position' })), t('detail: both photos'))
-    await page.getByRole('radiogroup', { name: 'Show' }).getByText('Info', { exact: true }).click()
-    ok(await seen(page.getByText('Primary muscles')) && await seen(page.getByText('Effort guidance')), t('detail: muscles and effort guidance on Info'))
+    const rowText = (await rows.first().innerText()).replace(/\s+/g, ' ').trim()
+    ok(rowText === 'Plank Body Only', t('exercises: a row reads its name and equipment'), rowText)
+    await page.screenshot({ path: join(shots, `w${width}-exercises.png`) })
+
+    await rows.first().click()
+    const detail = sheet(page)
+    ok(await seen(detail.getByRole('heading', { name: 'Plank' })), t('detail: opens with the name'))
+    ok(await seen(detail.getByRole('img', { name: 'Plank, start position' })) && await seen(detail.getByRole('img', { name: 'Plank, end position' })), t('detail: both photos'))
+    ok((await detail.locator('ol > li').count()) >= 2 && await seen(detail.locator('ol > li').first()), t('detail: numbered instructions'))
+    if (width < 1024) await segment(detail.getByRole('radiogroup', { name: 'Show' }), 'Info').click()
+    const facts = ['Primary muscles', 'Secondary muscles', 'Equipment', 'Level', 'Effort guidance']
+    const shown = await Promise.all(facts.map((x) => seen(detail.getByText(x, { exact: true }))))
+    ok(shown.every(Boolean), t('detail: muscles, equipment, level and effort guidance'), facts.filter((_, i) => !shown[i]))
+    ok((await detail.getByText('Sets × reps').count()) === 0, t('detail: no sets × reps from the library'))
+    await detail.getByText('Effort guidance', { exact: true }).click()
+    ok(await seen(detail.getByText(/^Aim for ~80% effort on each set\./)), t('detail: the effort guidance text opens'))
     await page.screenshot({ path: join(shots, `w${width}-exercise-detail.png`) })
-    await page.getByRole('button', { name: 'Back' }).click()
-    ok(await seen(page.getByText('36 exercises in the library')), t('detail: Back returns to Exercises'))
+    await detail.getByRole('button', { name: 'Back' }).click()
+    ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByText('36 exercises in the library')), t('detail: Back returns to Exercises'))
+    await rows.first().click()
+    await page.keyboard.press('Escape')
+    ok(await until(async () => !(await detail.isVisible())), t('detail: Escape closes it'))
     ok(page.errors.length === 0, t('exercises: no page errors'), page.errors)
     await ctx.close()
   },
 
+  /** Vault (spec 4.9; plan Task 3.2): save from a session, list, open, use, delete. */
   async vault(browser, width, t) {
     await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}` // rows saved by earlier flows
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
+    const empty = page.getByText('No saved workouts. Save one from a session with Save to Vault.', { exact: true })
+    await page.goto(`${base}/vault`)
+    ok(await seen(empty), t('vault: nothing saved → the empty line'))
+
     await startSession(page, 30)
     const names = await exerciseNames(page)
     await page.getByRole('button', { name: 'Save to Vault' }).click()
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('vault: Save to Vault turns into Saved'))
+    const [stored] = await sql`SELECT name, duration, exercises FROM vault_workouts WHERE clerk_user_id = ${uid}`
+    ok(stored?.name === 'Full body · 30 min' && stored.duration === 30 && JSON.stringify(stored.exercises) === JSON.stringify(names.map((name) => ({ name, sets: 3, reps: 12 }))),
+      t('vault: stored with its name, length and exercises'), stored)
     await endSession(page)
+
     await page.goto(`${base}/vault`)
-    await page.getByRole('button', { name: /Full body · 30 min/i }).click()
-    ok(await seen(page.getByText(names[0])), t('vault: expanded workout lists its exercises'))
+    const row = page.getByRole('button', { name: /^Full body · 30 min/ })
+    const rowText = (await row.innerText()).replace(/\s+/g, ' ').trim()
+    ok(rowText === 'Full body · 30 min 30 min · 5 exercises', t('vault: a row reads name, length and exercise count'), rowText)
+    // The opened workout: under its row on the phone, in the panel on the right from 1024 px (where the first is shown)
+    const desktop = width >= 1024
+    const opened = desktop ? page.getByRole('region', { name: 'Workout' }) : page.getByRole('listitem').filter({ has: row })
+    if (!desktop) {
+      ok((await row.getAttribute('aria-expanded')) === 'false' && (await page.getByRole('button', { name: 'Use this workout' }).count()) === 0, t('vault: a row starts closed'))
+      await row.click()
+    }
+    const lines = await opened.locator('ol > li').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
+    ok(JSON.stringify(lines) === JSON.stringify(names.map((n) => `${n} 3 × 12`)), t('vault: the opened workout lists its exercises with sets × reps'), lines)
     await page.screenshot({ path: join(shots, `w${width}-vault.png`) })
-    await page.getByRole('button', { name: /use this workout/i }).click()
+
+    await ctx.setOffline(true)
+    await opened.getByRole('button', { name: 'Use this workout' }).click()
+    ok(await seen(opened.getByText('Couldn\'t start. Check your connection.')), t('offline: USE THIS WORKOUT says it could not start'))
+    await opened.getByRole('button', { name: 'Delete' }).click()
+    ok(await seen(opened.getByText('Couldn\'t save. Check your connection.')) && await row.isVisible(), t('offline: Delete says it could not save and keeps the workout'))
+    await ctx.setOffline(false)
+    await opened.getByRole('button', { name: 'Use this workout' }).click()
     await page.waitForURL(/\/workout/)
     await page.getByRole('checkbox').first().waitFor()
-    ok(JSON.stringify(await exerciseNames(page)) === JSON.stringify(names), t('vault: Use starts a session with the saved exercises'))
+    ok(JSON.stringify(await exerciseNames(page)) === JSON.stringify(names) && await seen(page.getByRole('heading', { name: 'Full body · 30 min' })),
+      t('vault: USE THIS WORKOUT starts a session with the saved exercises under its name'))
     await endSession(page)
+
     await page.goto(`${base}/vault`)
-    await page.getByRole('button', { name: 'Delete' }).click()
-    await page.getByText(/no saved workouts/i).waitFor()
+    if (!desktop) await row.click()
+    await opened.getByRole('button', { name: 'Delete' }).click()
+    ok(await seen(empty), t('vault: Delete removes it and the empty line is back'))
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE clerk_user_id = ${uid}`
     ok(n === 0, t('vault: Delete removes the row'), { rows: n })
+    await page.reload()
+    ok(await seen(empty), t('vault: still empty after a reload'))
     ok(page.errors.length === 0, t('vault: no page errors'), page.errors)
     await ctx.close()
   },
 
-  /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */
+    /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */
   async settings(browser, width, t) {
     await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
     const { ctx, page } = await newPage(browser, width)
@@ -866,6 +970,141 @@ const flows = {
     ok(await until(() => /\/sign-in/.test(page.url())), t('SIGN OUT → the sign-in page'), page.url())
     ok(page.errors.length === 0, t('settings: no page errors'), page.errors)
     await ctx.close()
+  },
+
+  /** Sign-in (spec 4.1, §9; plan Task 3.3): logged out, the only page is sign-in, in the app's look. */
+  async signin(browser, width, t) {
+    const { ctx, page } = await newPage(browser, width)
+    const landed = []
+    for (const route of ['/', '/train', '/workout', '/progress', '/exercises', '/vault', '/settings']) {
+      await page.goto(`${base}${route}`)
+      landed.push(new URL(page.url()).pathname)
+    }
+    ok(landed.every((p) => p === '/sign-in'), t('logged out: every screen opens sign-in'), landed)
+    const denied = await Promise.all(['/api/session', '/api/vault', '/api/settings', '/api/summary', `/api/visits?month=${todayIn().slice(0, 7)}`].map((p) => call(page, 'GET', p)))
+    ok(denied.every((r) => r.status === 401), t('logged out: the API answers 401'), denied.map((r) => r.status))
+
+    await page.goto(`${base}/sign-in`)
+    ok(await seen(page.getByRole('img', { name: 'GymPal 24/7' })) && await seen(page.getByRole('heading', { name: 'Sign in to GymPal 24/7' }), 15000)
+      && await seen(page.getByRole('button', { name: /Continue with Google/ })), t('sign-in: the logo, "Sign in to GymPal 24/7", Continue with Google'))
+    ok((await page.getByText(/development mode/i).count()) === 0, t('sign-in: no development badge'))
+    // Red on production 6 Dec: the system font (found in Phase 3)
+    const font = await paintedFont(page, 'h1')
+    ok(font === 'Lato', t('sign-in: the card is painted in Lato'), font)
+    const fits = await page.evaluate(() => {
+      const card = document.querySelector('.cl-cardBox')?.getBoundingClientRect()
+      return !!card && document.documentElement.scrollWidth <= innerWidth && card.left >= 16 && card.right <= innerWidth - 16
+    })
+    ok(fits, t('sign-in: the card fits the screen'))
+    await page.screenshot({ path: join(shots, `w${width}-sign-in.png`) })
+    await page.goto(`${base}/sign-up`)
+    ok(await seen(page.getByRole('img', { name: 'GymPal 24/7' })) && await seen(page.getByRole('button', { name: /Continue with Google/ }), 15000), t('sign-up: the same frame'))
+    await page.screenshot({ path: join(shots, `w${width}-sign-up.png`) })
+
+    await signIn(page, base)
+    await page.goto(`${base}/sign-in`)
+    ok(await until(() => new URL(page.url()).pathname === '/train'), t('signed in: sign-in opens Train'), page.url())
+    ok(page.errors.length === 0, t('sign-in: no page errors'), page.errors)
+    await ctx.close()
+  },
+
+  /** Desktop compositions (spec §10; plan Task 3.4): from 1024 px no screen is a phone column in a void. */
+  async desktop(browser, width, t) {
+    if (width < 1024) return
+    await clearSessions()
+    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
+    const { ctx, page } = await newPage(browser, width)
+    await signIn(page, base)
+    const box = async (loc) => (await loc.first().boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
+    /** `a` sits left of `b`, side by side (they share some height). */
+    const leftOf = (a, b) => a.width > 0 && b.width > 0 && a.x + a.width <= b.x + 1 && a.y < b.y + b.height && b.y < a.y + a.height
+    const below = (a, b) => a.y >= b.y + b.height - 1 && Math.abs(a.x - b.x) < 2
+    /** The content is as wide as it gets (1200 px, spec §10), nothing scrolls sideways, the top bar shows, the tab bar not. */
+    const frame = async (name, nav = true) => {
+      const main = await box(page.locator('main'))
+      const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+      const links = await page.getByRole('navigation', { name: 'Main' }).getByRole('link').count()
+      ok(Math.abs(main.width - Math.min(width, 1200)) < 2 && noScroll && links === (nav ? 5 : 0), t(`desktop: ${name} fills the content width under the top bar`), { main: main.width, noScroll, links })
+      await page.screenshot({ path: join(shots, `w${width}-desktop-${name.toLowerCase()}.png`) })
+    }
+    /** An open sheet is a centred dialog, not a bottom sheet. */
+    const centred = async (name) => {
+      const d = await box(sheet(page))
+      const { height } = page.viewportSize()
+      ok(Math.abs(d.x + d.width / 2 - width / 2) < 2 && Math.abs(d.y + d.height / 2 - height / 2) < 2 && d.width <= 450, t(`desktop: ${name} is a centred dialog`), d)
+    }
+
+    // Train: the start panel left; the month line and the last session right
+    await seedWorkoutDay(addDays(todayIn(), -1))
+    await page.goto(`${base}/train`)
+    const start = await box(lengthPicker(page))
+    const monthLine = await box(page.getByText(/^[A-Z][a-z]+: \d+ visits?$/))
+    const last = await box(page.getByText('Last session'))
+    ok(leftOf(start, monthLine) && last.x > start.x + start.width && last.y > monthLine.y, t('desktop: Train has the start panel left, the month and the last session right'), { start, monthLine, last })
+    await frame('Train')
+
+    // Session: no navigation, End at the top, the cards in two columns, the End sheet centred
+    await call(page, 'POST', '/api/session', { minutes: 45 })
+    await page.goto(`${base}/workout`)
+    await tickButton(page, 0).waitFor()
+    const [c0, c1, c2] = await Promise.all([0, 1, 2].map((i) => box(tickButton(page, i))))
+    const end = await box(page.getByRole('button', { name: 'End session' }))
+    ok(leftOf(c0, c1) && below(c2, c0) && end.y < c0.y, t('desktop: Session has End at the top and the cards in two columns'), { c0, c1, c2, end })
+    await frame('Session', false)
+    await page.getByRole('button', { name: 'End session' }).click()
+    await centred('the End sheet')
+    await sheet(page).getByRole('button', { name: 'End and discard' }).click()
+    await page.waitForURL(/\/train/)
+
+    // Progress: Month and Summary side by side, no tabs
+    await page.goto(`${base}/progress`)
+    const month = await box(page.getByRole('heading', { name: formatMonth(todayIn().slice(0, 7), true) }))
+    const summary = await box(page.getByRole('region', { name: 'Summary' }))
+    ok(leftOf(month, summary) && (await page.getByRole('radiogroup', { name: 'Progress' }).count()) === 0, t('desktop: Progress has Month left and Summary right, no tabs'), { month, summary })
+    await frame('Progress')
+
+    // Exercises: three columns; the detail is a centred dialog with the photos beside the facts, no tabs
+    await page.goto(`${base}/exercises`)
+    const rows = page.locator('main ul button')
+    const [r0, r1, r2, r3] = await Promise.all([0, 1, 2, 3].map((i) => box(rows.nth(i))))
+    ok(leftOf(r0, r1) && leftOf(r1, r2) && below(r3, r0), t('desktop: Exercises is a three-column grid'), { r0, r1, r2, r3 })
+    await frame('Exercises')
+    await rows.first().click()
+    const detail = sheet(page)
+    const d = await box(detail)
+    const photo = await box(detail.getByRole('img').first())
+    const facts = await box(detail.getByText('Primary muscles', { exact: true }))
+    ok(Math.abs(d.x + d.width / 2 - width / 2) < 2 && d.width <= 1024 && d.y > 20 && leftOf(photo, facts) && (await detail.getByRole('radiogroup').count()) === 0,
+      t('desktop: the exercise detail is a centred dialog, photos and steps left, facts right'), { d, photo, facts })
+    await page.screenshot({ path: join(shots, `w${width}-desktop-exercise-detail.png`) })
+    await page.mouse.click(10, 10)
+    ok(await until(async () => !(await detail.isVisible())), t('desktop: a click beside the exercise detail closes it'))
+
+    // Vault: the list left, the picked workout right (the newest until one is picked)
+    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, created_at) VALUES
+      (${uid}, 'Older', 30, '[{"name":"Plank","sets":3,"reps":12}]', now() - interval '1 hour'),
+      (${uid}, 'Newer', 45, '[{"name":"Barbell Squat","sets":3,"reps":12},{"name":"Plank","sets":3,"reps":12}]', now())`
+    await page.goto(`${base}/vault`)
+    const panel = page.getByRole('region', { name: 'Workout' })
+    const list = await box(page.getByRole('button', { name: /^Newer/ }))
+    ok(leftOf(list, await box(panel)) && await seen(panel.getByRole('heading', { name: 'Newer' })) && await seen(panel.getByText('45 min · 2 exercises')),
+      t('desktop: Vault has the list left and the newest workout open on the right'))
+    await page.getByRole('button', { name: /^Older/ }).click()
+    ok(await seen(panel.getByRole('heading', { name: 'Older' })) && await seen(panel.getByText('30 min · 1 exercise', { exact: true })), t('desktop: picking a workout shows it on the right'))
+    await frame('Vault')
+    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
+
+    // Settings: two columns; the membership sheet centred
+    await page.goto(`${base}/settings`)
+    ok(leftOf(await box(page.getByRole('heading', { name: 'Default length' })), await box(page.getByRole('heading', { name: 'Membership' }))), t('desktop: Settings is two columns'))
+    await frame('Settings')
+    await page.getByRole('button', { name: /^(Add membership|Edit)$/ }).click()
+    await centred('the membership sheet')
+    await sheet(page).getByRole('button', { name: 'Cancel' }).click()
+
+    ok(page.errors.length === 0, t('desktop: no page errors'), page.errors)
+    await ctx.close()
+    await clearSessions()
   },
 }
 
