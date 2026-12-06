@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Screen } from '@/components/shell/Screen'
 import { Segmented } from '@/components/ui/Segmented'
 import { ErrorLine } from '@/components/ui/ErrorLine'
@@ -20,19 +21,19 @@ const VIEWS = [{ value: 'month', label: 'Month' }, { value: 'summary', label: 'S
 /**
  * Progress (spec 4.5-4.7): `Month | Summary` on the phone, side by side from lg. Months run from `first` to the current
  * month; a month change keeps the shown grid until the new one arrives. After a visit is added or removed the grid
- * redraws at once and the Summary reloads.
+ * redraws at once and the page is read again (router.refresh): a new Summary, and no stale page left for Back.
  */
-export function ProgressScreen({ today, first, initial, summary: initialSummary, openDay }: {
+export function ProgressScreen({ today, first, initial, summary, openDay }: {
   today: string
   first: string
   initial: Month
   summary: SummaryData
   openDay: DayDetail | null
 }) {
+  const router = useRouter()
   const current = today.slice(0, 7)
   const [view, setView] = useState<'month' | 'summary'>('month')
   const [shown, setShown] = useState(initial)
-  const [summary, setSummary] = useState(initialSummary)
   const [loadFailed, setLoadFailed] = useState(false)
   const [picked, setPicked] = useState<Picked | null>(
     openDay && { day: openDay.date, visit: openDay.visit, detail: openDay, open: true, n: 0 },
@@ -73,9 +74,7 @@ export function ProgressScreen({ today, first, initial, summary: initialSummary,
       ...v,
       days: visit ? [...new Set([...v.days, day])].sort() : v.days.filter((d) => d !== day),
     }))
-    api('/api/summary')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s: SummaryData | null) => s && setSummary(s), () => {})
+    router.refresh()
   }
 
   return (

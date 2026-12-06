@@ -352,6 +352,13 @@ const flows = {
     await page.waitForURL(/\/progress\?day=/)
     ok(await seen(sheet(page).getByRole('heading', { name: formatDay(todayIn(), true) })) && await seen(sheet(page).getByText('Added by hand')),
       t('train: the last-session row opens its day in Progress'), page.url())
+    // Gate 2 review I4: remove that visit, then Back: Train must not show the old month line
+    await sheet(page).getByRole('button', { name: 'Remove visit' }).click()
+    await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
+    await until(async () => !(await sheet(page).isVisible()))
+    const left = (await call(page, 'GET', `/api/visits?month=${thisMonth}`)).body?.visits
+    await page.goBack()
+    ok(await seen(page.getByText(`${month}: ${left} ${left === 1 ? 'visit' : 'visits'}`)), t('Back to Train after REMOVE shows the new month line (review I4)'), { left })
     await page.goto(`${base}/train`)
 
     await ctx.setOffline(true)
@@ -538,6 +545,10 @@ const flows = {
     // Forgot the app (flow 7): ADD VISIT, then a wrong visit (flow 8): REMOVE VISIT with the confirm step
     await dayButton(day).click()
     ok(await seen(sheet(page).getByText('No visit.')) && await seen(sheet(page).getByText('Counts as 45 min.')), t('day sheet: a day without a visit offers ADD VISIT'))
+    await ctx.setOffline(true)
+    await sheet(page).getByRole('button', { name: 'Add visit' }).click()
+    ok(await seen(sheet(page).getByText('Couldn\'t save. Check your connection.')) && await sheet(page).isVisible(), t('offline: ADD VISIT says it could not save and keeps the sheet'))
+    await ctx.setOffline(false)
     await sheet(page).getByRole('button', { name: 'Add visit' }).click()
     ok(await until(async () => !(await sheet(page).isVisible())), t('ADD VISIT: the sheet closes'))
     ok(await seen(dayButton(day, true)) && await seen(visitsLine(1)), t('ADD VISIT: the day is crossed out and Visits: 1'))
@@ -573,15 +584,51 @@ const flows = {
     await page.keyboard.press('Escape')
     ok(await until(async () => !(await s.isVisible())), t('day sheet: Escape closes it'))
 
+    await ctx.setOffline(true)
+    await dayButton(day, true).click()
+    ok(await seen(s.getByText('Couldn\'t load. Check your connection.')), t('offline: a visit day that cannot load says so'))
+    await page.keyboard.press('Escape')
+    await until(async () => !(await s.isVisible()))
+    await ctx.setOffline(false)
+
+    // Two sessions on one day add up (spec tenet 3): each with its own minutes, the confirm names both
+    const at2 = `${day} 15:00`
+    const [second] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration, title)
+      VALUES (${uid}, 30, 1, 1, ${at2}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at2}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800, 'Leg day') RETURNING id`
+    await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
+      VALUES (${second.id}, 'Goblet Squat', 'squat', 'B', 3, 12, 0, true)`
+    await page.reload()
+    await dayButton(day, true).click()
+    ok(await seen(s.getByText(/^77 min$/)) && await seen(s.getByText('47 min · 1 of 2 done')) && await seen(s.getByText('Leg day'))
+      && await seen(s.getByText('30 min · 1 of 1 done')), t('day sheet: two sessions add up to 77 min, each with its own minutes'))
+    await s.getByRole('button', { name: 'Remove visit' }).click()
+    ok(await seen(s.getByText('Remove this visit? Its 2 sessions and 77 min are deleted.')), t('REMOVE VISIT: names both sessions and their minutes'))
+    await s.getByRole('button', { name: 'Cancel' }).click()
+    await page.keyboard.press('Escape')
+    await until(async () => !(await s.isVisible()))
+
     // Months: arrows within the range (hidden at the ends), and a sideways swipe; a vertical move stays a scroll
     ok(await prev.isVisible() && !(await next.isVisible()), t('arrows: back to last month, none past this month'))
+    await ctx.setOffline(true)
     await prev.click()
-    ok(await seen(heading(lastMonth)) && await seen(visitsLine(1)), t('arrow: last month with its visit'))
+    ok(await seen(page.getByText('Couldn\'t load. Check your connection.')) && await seen(heading(thisMonth)), t('offline: a month change says it could not load and keeps this month'))
+    await ctx.setOffline(false)
+    await prev.click()
+    ok(await seen(heading(lastMonth)) && await seen(visitsLine(1)) && !(await page.getByText('Couldn\'t load. Check your connection.').isVisible()), t('arrow: last month with its visit, the error gone'))
     ok(!(await prev.isVisible()) && await next.isVisible(), t('arrows: none before the first month'))
     async function swipe(dx, dy = 8) {
       const box = await page.locator('ol').boundingBox()
       const x = box.x + box.width / 2 - dx / 2
       const y = box.y + box.height / 2 - dy / 2
+      if (width < 768) {
+        const cdp = await ctx.newCDPSession(page)
+        const touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] })
+        await touch('touchStart', x, y)
+        for (let i = 1; i <= 6; i++) await touch('touchMove', x + (dx * i) / 6, y + (dy * i) / 6)
+        await touch('touchEnd')
+        await cdp.detach()
+        return
+      }
       await page.mouse.move(x, y)
       await page.mouse.down()
       await page.mouse.move(x + dx, y + dy, { steps: 6 })
@@ -627,7 +674,7 @@ const flows = {
       t('summary: a new account reads zeros (flow 9)'), got)
     ok((await region.getByText('Cost per visit').count()) === 0 && (await region.getByText('By month').count()) === 0, t('summary: no membership → no cost per visit, no months'))
 
-    // A membership that started 8 days ago (Day 9), €120; a 47 min workout 2 days ago, and one the day before it started
+    // A membership that started 8 days ago (Day 9), €120; two sessions 2 days ago (47 + 20 min, one visit), and one the day before it started
     const start = addDays(today, -8)
     const [{ last, total }] = await sql`SELECT to_char((${start}::date + interval '6 months')::date - 1, 'YYYY-MM-DD') AS last,
       (${start}::date + interval '6 months')::date - ${start}::date AS total`
@@ -636,12 +683,13 @@ const flows = {
     const before = addDays(start, -1)
     await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
       (${uid}, 45, 0, ${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820),
+      (${uid}, 30, 0, ${`${a} 18:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${a} 18:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '20 minutes', 1200),
       (${uid}, 60, 0, ${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '60 minutes', 3600)`
     await open()
     ok(await seen(region.getByText(`Day 9 of ${total}`)) && await seen(region.getByText(`${total - 9} days left`))
       && await seen(region.getByText(`${formatDate(start)} to ${formatDate(last)}`)), t('summary: hero Day 9 of the total, days left, the dates'), { total, last })
     got = await tiles(['Visits', 'Gym time', 'Average', 'Cost per visit', 'Last visit'])
-    let want = { Visits: 'Visits 1 in this membership', 'Gym time': 'Gym time 47 min in total', Average: 'Average 47 min per visit',
+    let want = { Visits: 'Visits 1 in this membership', 'Gym time': 'Gym time 1 h 7 min in total', Average: 'Average 1 h 7 min per visit',
       'Cost per visit': 'Cost per visit €120.00', 'Last visit': 'Last visit 2 days ago' }
     ok(JSON.stringify(got) === JSON.stringify(want), t('summary: one visit in the membership (the one before it started is not)'), got)
 
@@ -653,13 +701,13 @@ const flows = {
     await tab('Summary')
     ok(await until(async () => (await tile('Cost per visit')) === 'Cost per visit €60.00'), t('summary: a visit added drops cost per visit €120.00 → €60.00'))
     got = await tiles(['Visits', 'Gym time', 'Average', 'Last visit'])
-    want = { Visits: 'Visits 2 in this membership', 'Gym time': 'Gym time 1 h 32 min in total', Average: 'Average 46 min per visit', 'Last visit': 'Last visit Today' }
-    ok(JSON.stringify(got) === JSON.stringify(want), t('summary: two visits, 1 h 32 min, 46 min average, last visit today'), got)
+    want = { Visits: 'Visits 2 in this membership', 'Gym time': 'Gym time 1 h 52 min in total', Average: 'Average 56 min per visit', 'Last visit': 'Last visit Today' }
+    ok(JSON.stringify(got) === JSON.stringify(want), t('summary: two visits, 1 h 52 min, 56 min average, last visit today'), got)
     const months = []
     for (let m = start.slice(0, 7); m <= last.slice(0, 7); m = addMonths(m, 1)) months.push(m)
     ok((await region.getByText(/^[A-Z][a-z]{2} \d{4}$/).count()) === months.length, t('summary: one row per month the membership touches'), months)
     const thisMonth = today.slice(0, 7)
-    const mine = [[a, 2820], [today, 2700]].filter(([d]) => d.startsWith(thisMonth))
+    const mine = [[a, 4020], [today, 2700]].filter(([d]) => d.startsWith(thisMonth))
     const row = `${formatMonth(thisMonth, true, true)} ${mine.length} ${mine.length === 1 ? 'visit' : 'visits'} · ${formatDuration(mine.reduce((x, [, s]) => x + s, 0))}`
     const shownRow = (await region.getByText(formatMonth(thisMonth, true, true), { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
     ok(shownRow === row, t('summary: this month\'s row counts its visits and time'), { shownRow, row })
@@ -685,6 +733,13 @@ const flows = {
     await region.getByRole('button', { name: 'Add membership' }).click()
     await page.waitForURL(/\/settings\?membership/)
     ok(await seen(sheet(page).getByRole('heading', { name: 'Membership' })), t('ADD MEMBERSHIP opens the membership sheet in Settings'))
+    // Gate 2 review I4 (flow 10): SAVE, then Back: the Summary must show the new membership, not the cached old one
+    await sheet(page).getByLabel('Start date').fill(start)
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
+    await until(async () => !(await sheet(page).isVisible()))
+    await page.goBack()
+    await tab('Summary')
+    ok(await seen(region.getByText(`Day 9 of ${total}`)), t('Back to Progress after a membership SAVE shows it (review I4)'))
     ok(page.errors.length === 0, t('summary: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
@@ -753,6 +808,11 @@ const flows = {
     ok(await picker.getByRole('radio', { name: '60 min' }).isChecked(), t('settings: 60 min survives a reload (the first save creates the row)'))
     await page.goto(`${base}/train`)
     ok(await lengthPicker(page).getByRole('radio', { name: '60 min' }).isChecked(), t('settings: Train preselects 60 min'))
+    await page.goto(`${base}/settings`)
+    await ctx.setOffline(true)
+    await picker.getByText('30 min', { exact: true }).click()
+    ok(await seen(page.getByText('Couldn\'t save. Check your connection.')) && await picker.getByRole('radio', { name: '60 min' }).isChecked(), t('offline: a length that cannot save goes back to 60 min and says so'))
+    await ctx.setOffline(false)
 
     await page.goto(`${base}/settings`)
     ok(await seen(page.getByText('No membership yet.')) && await seen(page.getByText(/@example\.com$/)), t('settings: no membership yet; the account email'))
@@ -771,6 +831,10 @@ const flows = {
     ok(await s.getByRole('paragraph').filter({ hasText: /^(Pick a start date\.|1 to 24 months\.|Enter an amount like 120\.00\.)$/ }).count() === 0,
       t('membership sheet: a corrected field drops its error line'))
     await page.screenshot({ path: join(shots, `w${width}-membership-sheet.png`) })
+    await ctx.setOffline(true)
+    await s.getByRole('button', { name: 'Save' }).click()
+    ok(await seen(s.getByText('Couldn\'t save. Check your connection.')) && await s.isVisible(), t('offline: SAVE says it could not save and keeps the sheet'))
+    await ctx.setOffline(false)
     await s.getByRole('button', { name: 'Save' }).click()
     ok(await until(async () => !(await s.isVisible())), t('SAVE closes the sheet'))
     const tileReads = async () => await seen(page.getByText('29 Nov 2026 · 6 months · €120.00')) && await seen(page.getByText('Ends 28 May 2027'))
@@ -793,7 +857,8 @@ const flows = {
       call(page, 'PUT', '/api/settings', { membershipStart: '2026-11-29', membershipMonths: 25 }),
       call(page, 'PUT', '/api/settings', { membershipStart: '2026-11-29', membershipMonths: 6, membershipPriceCents: -1 }),
     ])
-    ok(bad.every((r) => r.status === 400), t('api: bad settings → 400'), bad.map((r) => r.status))
+    bad.push(await call(page, 'PUT', '/api/settings', { defaultDuration: 30, membershipStart: '2026-11-29', membershipMonths: 6 }))
+    ok(bad.every((r) => r.status === 400), t('api: bad settings → 400 (a length and a membership at once too)'), bad.map((r) => r.status))
     await page.screenshot({ path: join(shots, `w${width}-settings.png`) })
 
     await page.getByRole('button', { name: 'Sign out' }).click()
