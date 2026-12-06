@@ -2,7 +2,7 @@
 // and swaps not yet confirmed by the server. They are replayed over the server's state on open and sent in order
 // whenever the connection allows. localStorage can throw (private mode, full); then the app runs on the server alone.
 import { getExerciseByName } from './exercises'
-import { sendJson } from './send-json'
+import { api } from './api-client'
 import type { Session } from './sessions'
 
 const KEY = 'gympal.session'
@@ -41,20 +41,29 @@ export function applyOp(session: Session, op: Op): Session {
   }
 }
 
-/** Sends one change. True when it is settled: stored, or refused for good (session gone, invalid swap). */
+/**
+ * Sends one change. True when it is settled: stored, or refused for good by the route (400 invalid swap, 404 not the
+ * user's running session). A 401 that survives a token refresh, a 5xx or no connection: not settled, try later.
+ */
 async function send(sessionId: string, op: Op): Promise<boolean> {
   try {
     const body = 'completed' in op ? { completed: op.completed } : { swapTo: op.swapTo }
-    const res = await sendJson(`/api/session/${sessionId}/exercise/${op.exerciseId}`, body, 'PATCH')
+    const res = await api(`/api/session/${sessionId}/exercise/${op.exerciseId}`, 'PATCH', body)
     return res.ok || res.status === 400 || res.status === 404
   } catch {
     return false
   }
 }
 
+let retry: ReturnType<typeof setTimeout> | undefined
 async function sendPending() {
   for (let local = readLocal(); local?.pending.length; local = readLocal()) {
-    if (!(await send(local.session.id, local.pending[0]))) return
+    if (!(await send(local.session.id, local.pending[0]))) {
+      // Offline: the `online` event flushes again. Online (server error, token not back yet): try again shortly.
+      clearTimeout(retry)
+      if (navigator.onLine) retry = setTimeout(flush, 5000)
+      return
+    }
     const now = readLocal()
     if (now) writeLocal({ ...now, pending: now.pending.slice(1) })
   }

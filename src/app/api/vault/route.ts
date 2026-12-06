@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { vaultWorkouts } from '@/db/schema'
-import { eq, desc } from 'drizzle-orm'
+import { and, eq, desc } from 'drizzle-orm'
+import { isId } from '@/lib/api'
 
 // GET — list all vault workouts
 export async function GET() {
@@ -41,9 +42,11 @@ export async function DELETE(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await req.json()
+  if (!isId(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
+  // only the signed-in user's own row (spec §9, finding C7)
   await db.delete(vaultWorkouts)
-    .where(eq(vaultWorkouts.id, id))
+    .where(and(eq(vaultWorkouts.id, id), eq(vaultWorkouts.clerkUserId, userId)))
 
   return NextResponse.json({ ok: true })
 }

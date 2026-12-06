@@ -30,7 +30,7 @@
   --color-line: #7f8e9d;
   --color-danger: #a40004;
 
-  /* Type: Lato 400 and 700; 900 italic is the wordmark only, and the logo is drawn from its outlines */
+  /* Type: Lato 400 and 700 (the logo is drawn from Lato Black Italic outlines, so that weight never loads) */
   --font-sans: var(--font-lato), system-ui, sans-serif;
   --text-clock: 64px;
   --text-clock--line-height: 1;

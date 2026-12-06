@@ -42,7 +42,7 @@ const clearSessions = () => sql`DELETE FROM workout_sessions WHERE clerk_user_id
 
 async function cleanup() {
   await clearSessions()
-  await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
+  await sql`DELETE FROM vault_workouts WHERE clerk_user_id IN (${uid}, ${OTHER})`
   await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
 }
 
@@ -176,6 +176,29 @@ const flows = {
                                   FROM workout_sessions s JOIN workout_exercises e ON e.session_id = s.id WHERE s.id = ${other.id}`
     ok(denied.every((s) => s === 404) && untouched?.ok, t('api: another user\'s session → 404 and unchanged'), { denied, untouched })
 
+    // Vault ownership and content (Gate 1 review I4, I5): another user's row survives a delete; stored content is
+    // never trusted: a non-list is a 404, not a server error, and pattern, tier, sets and reps come from the catalog
+    await clearSessions()
+    const [otherVault] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises) VALUES (${OTHER}, 'Other', 30, '[]') RETURNING id`
+    await call(page, 'DELETE', '/api/vault', { id: otherVault.id })
+    const [{ n: kept }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE id = ${otherVault.id}`
+    ok(kept === 1, t('api: deleting another user\'s vault workout changes nothing'), { kept })
+    const [broken] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises) VALUES (${uid}, 'Broken', 30, '{"not":"a list"}') RETURNING id`
+    r = await call(page, 'POST', '/api/session', { vaultId: broken.id })
+    ok(r.status === 404, t('api: a vault workout with no usable exercises → 404, not a server error'), r.status)
+    const [crafted] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises)
+                                VALUES (${uid}, 'Crafted', 30, '[{"name":"Plank","movementPattern":"squat","tier":"Z","sets":999,"reps":-1}, null]') RETURNING id`
+    r = await call(page, 'POST', '/api/session', { vaultId: crafted.id })
+    const plank = r.body?.exercises?.[0]
+    ok(r.body?.exercises?.length === 1 && plank.movementPattern === 'core' && plank.tier === 'B' && plank.sets === 3 && plank.reps === 12,
+      t('api: a vault start takes pattern and tier from the catalog and sane sets × reps'), r)
+    await clearSessions()
+
+    // Two starts at once (a double tap, two devices): one session, both get it
+    const [a, b] = await Promise.all([call(page, 'POST', '/api/session', { minutes: 30 }), call(page, 'POST', '/api/session', { minutes: 45 })])
+    const [{ n: runningNow }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    ok(a.status === 200 && b.status === 200 && a.body?.id === b.body?.id && runningNow === 1, t('api: two starts at once → one running session'), { a: a.status, b: b.status, runningNow })
+
     ok(page.errors.length === 0, t('api: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
@@ -223,13 +246,21 @@ const flows = {
     ok((await page.getByText('Last session').count()) === 0, t('train: no sessions → no last-session row'))
     await page.screenshot({ path: join(shots, `w${width}-train-empty.png`) })
 
-    // Two counted sessions (5 min or more) and one too short: the month line counts days, not sessions
+    // Two counted sessions (5 min or more) and one too short: the month line counts days, not sessions.
+    // Plus the Tallinn month edge (review focus 1): 00:30 on the 1st counts in this month (22:30 UTC the day before),
+    // 23:30 on the last day of last month does not.
     const seeded = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
       (${uid}, 30, 5, now() - interval '50 minutes', now() - interval '40 minutes', 600),
       (${uid}, 45, 6, now() - interval '30 minutes', now() - interval '10 minutes', 1200),
       (${uid}, 30, 5, now() - interval '9 minutes', now() - interval '7 minutes', 100) RETURNING started_at`
+    const edge = await sql`WITH m AS (SELECT date_trunc('month', now() AT TIME ZONE 'Europe/Tallinn') AT TIME ZONE 'Europe/Tallinn' AS first)
+      INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
+      SELECT ${uid}, 30, 5, at, at + interval '10 minutes', 600 FROM m, LATERAL (VALUES (first + interval '30 minutes'), (first - interval '30 minutes')) v(at)
+      RETURNING started_at`
     const thisMonth = dayOf(Date.now()).slice(0, 7)
-    const visits = new Set(seeded.slice(0, 2).map((r) => dayOf(r.started_at)).filter((d) => d.startsWith(thisMonth))).size
+    const counted = [seeded[0], seeded[1], ...edge].map((r) => dayOf(r.started_at))
+    ok(counted[2].endsWith('-01') && counted[2].startsWith(thisMonth) && !counted[3].startsWith(thisMonth), t('train: edge sessions sit either side of the Tallinn month start'), counted)
+    const visits = new Set(counted.filter((d) => d.startsWith(thisMonth))).size
     await page.reload()
     ok(await seen(page.getByText(`${month}: ${visits} ${visits === 1 ? 'visit' : 'visits'}`)), t('train: the month line counts visit days'), { visits })
     ok(await seen(page.getByText(`${formatDay(dayOf(seeded[1].started_at))} · 20 min · 6 exercises`)), t('train: last session row (the short one does not count)'))
@@ -336,7 +367,60 @@ const flows = {
     await page.goBack()
     ok(await until(() => /\/train/.test(page.url())), t('back to an ended session lands on Train'), page.url())
 
+    // iOS back/forward cache (review focus 3): Playwright's Chromium runs without it, so restore it by hand: the
+    // page is shown again without loading, with `pageshow` persisted, and must notice the session ended elsewhere
+    await startSession(page, 30)
+    const [again] = await sql`SELECT id FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await call(page, 'POST', `/api/session/${again.id}/end`)
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    ok(await until(() => /\/train/.test(page.url())), t('a page restored from the back/forward cache leaves an ended session for Train'), page.url())
+
     ok(page.errors.length === 0, t('session: no page errors'), page.errors)
+    await ctx.close()
+    await clearSessions()
+  },
+
+  /** The running session's state against a flaky phone (Gate 1 review C1 and minors): red before the fixes. */
+  async resilience(browser, width, t) {
+    const { ctx, page } = await newPage(browser, width)
+    await signIn(page, base)
+    await startSession(page, 30)
+
+    // The phone slept past Clerk's one-minute session token: a tick queued offline waits for a fresh token, never vanishes
+    await ctx.setOffline(true)
+    await tickButton(page, 0).click()
+    await ctx.clearCookies({ name: /^__session/ })
+    await ctx.setOffline(false)
+    ok(await until(async () => (await storedRows())[0]?.completed === true, 15000), t('auth lapse: the offline tick reaches the server after the token lapsed'))
+
+    // A slow server read that started before a tick must not draw the tick away when it lands
+    const holdReads = (ms, seen) => page.route('**/api/session', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const res = await route.fetch()
+      seen.fetched = true
+      await new Promise((r) => setTimeout(r, ms))
+      await route.fulfill({ response: res }).catch(() => {})
+    })
+    const read = { fetched: false }
+    await holdReads(2500, read)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await until(() => read.fetched, 5000)
+    await tickButton(page, 1).click()
+    await page.waitForTimeout(4000)
+    ok((await tickButton(page, 1).getAttribute('aria-checked')) === 'true', t('a stale server read never undoes a newer tick'))
+    await page.unroute('**/api/session')
+
+    // Saved to Vault, then the app reopens slowly and a tick lands first: "Saved" stays
+    await page.getByRole('button', { name: 'Save to Vault' }).click()
+    await seen(page.getByRole('button', { name: 'Saved' }))
+    await holdReads(2500, { fetched: false })
+    await page.reload()
+    await tickButton(page, 2).click()
+    await page.waitForTimeout(4000)
+    ok(await seen(page.getByRole('button', { name: 'Saved' }), 1000), t('"Saved" survives a tick made while the app reopens'))
+    await page.unroute('**/api/session')
+
+    ok(page.errors.length === 0, t('resilience: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
   },
@@ -378,6 +462,7 @@ const flows = {
   },
 
   async vault(browser, width, t) {
+    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}` // rows saved by earlier flows
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await startSession(page, 30)

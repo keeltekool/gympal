@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trash2, ChevronDown, ChevronUp } from 'lucide-react'
-import { sendJson } from '@/lib/send-json'
+import { api } from '@/lib/api-client'
 
 interface VaultExercise {
   name: string
@@ -45,8 +45,8 @@ export default function VaultPage() {
   }
 
   async function startWorkout(workout: VaultWorkout) {
-    const res = await sendJson('/api/session', { vaultId: workout.id })
-    if (res.ok) router.push('/workout')
+    const res = await api('/api/session', 'POST', { vaultId: workout.id })
+    if (res.ok) router.replace('/workout')
   }
 
   return (

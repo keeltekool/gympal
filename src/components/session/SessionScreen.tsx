@@ -9,7 +9,7 @@ import { Screen } from '@/components/shell/Screen'
 import { ExerciseDetail } from '@/components/exercise-detail'
 import { applyOp, clearLocal, flush, readLocal, writeLocal, type Op } from '@/lib/active-session'
 import { getExerciseByName, type MovementPattern } from '@/lib/exercises'
-import { sendJson } from '@/lib/send-json'
+import { api } from '@/lib/api-client'
 import type { Session, SessionExercise } from '@/lib/sessions'
 import { pickSwapExercise, swapCandidates } from '@/lib/workout-generator'
 import { EndSheet } from './EndSheet'
@@ -28,7 +28,10 @@ export function SessionScreen({ initial }: { initial: Session }) {
   const [ending, setEnding] = useState(false)
   const [endFailed, setEndFailed] = useState(false)
   const [shuffling, setShuffling] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
+  // Counts this phone's changes, so a server read that started before one is never drawn over it
+  const changes = useRef(0)
 
   const show = useCallback((next: Session, pending: Op[], savedToVault: boolean) => {
     writeLocal({ session: next, pending, saved: savedToVault })
@@ -39,9 +42,10 @@ export function SessionScreen({ initial }: { initial: Session }) {
 
   /** The server's state with this phone's unsent changes on top; ended or closed elsewhere → Train. */
   const reconcile = useCallback(async () => {
+    const before = changes.current
     let server: Session | null
     try {
-      const res = await fetch('/api/session', { cache: 'no-store' })
+      const res = await api('/api/session')
       if (!res.ok) return
       server = await res.json()
     } catch {
@@ -53,6 +57,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
       else router.replace('/train')
       return
     }
+    if (changes.current !== before) return flush() // a change made during the read is newer than the read
     const local = readLocal()
     const mine = local?.session.id === server.id
     const pending = mine ? local.pending : []
@@ -94,10 +99,13 @@ export function SessionScreen({ initial }: { initial: Session }) {
   }, [])
 
   function change(op: Op) {
+    changes.current++
     const before = current.current
     const next = applyOp(before, op)
     const local = readLocal()
-    show(next, [...(local?.session.id === next.id ? local.pending : []), op], saved)
+    const mine = local?.session.id === next.id
+    // `saved` may not be read back yet after a reopen; the phone's copy still knows
+    show(next, [...(mine ? local.pending : []), op], saved || (mine && local.saved))
     flush()
     if (!allDone(before) && allDone(next)) openEnd()
   }
@@ -111,17 +119,20 @@ export function SessionScreen({ initial }: { initial: Session }) {
 
   async function shuffle() {
     setShuffling(true)
+    setActionError(null)
     await flush()
-    try {
-      const res = await fetch(`/api/session/${session.id}/shuffle`, { method: 'POST' })
-      if (res.ok) show({ ...current.current, exercises: await res.json() }, [], saved)
-    } catch {}
+    const res = await api(`/api/session/${session.id}/shuffle`, 'POST').catch(() => null)
+    if (res?.ok) {
+      changes.current++
+      show({ ...current.current, exercises: await res.json() }, [], saved)
+    } else setActionError('Couldn\'t shuffle. Check your connection.')
     setShuffling(false)
   }
 
   async function saveToVault() {
     if (saved) return
-    const res = await sendJson('/api/vault', {
+    setActionError(null)
+    const res = await api('/api/vault', 'POST', {
       name: title,
       duration: session.duration,
       exercises: session.exercises.map((x) => {
@@ -129,10 +140,10 @@ export function SessionScreen({ initial }: { initial: Session }) {
         return { name: x.exerciseName, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, equipment: info?.equipment, localImages: info?.localImages }
       }),
     }).catch(() => null)
-    if (res?.ok) {
-      const local = readLocal()
-      show(current.current, local?.session.id === session.id ? local.pending : [], true)
-    }
+    if (!res?.ok) return setActionError('Couldn\'t save. Check your connection.')
+    changes.current++
+    const local = readLocal()
+    show(current.current, local?.session.id === session.id ? local.pending : [], true)
   }
 
   function openEnd() {
@@ -145,7 +156,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
     setEndFailed(false)
     await flush()
     try {
-      const res = await fetch(`/api/session/${session.id}/end`, { method: 'POST' })
+      const res = await api(`/api/session/${session.id}/end`, 'POST')
       if (res.ok || res.status === 404) {
         clearLocal()
         router.replace('/train')
@@ -192,6 +203,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
             Shuffle
           </Button>
         </div>
+        {actionError && <p role="alert" className="mb-2 text-small font-bold text-danger">{actionError}</p>}
 
         <ul className="grid gap-2 lg:grid-cols-2 lg:gap-3">
           {session.exercises.map((x, i) => (

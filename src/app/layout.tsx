@@ -5,8 +5,6 @@ import { THEME_COLOR } from '@/components/brand/theme'
 import './globals.css'
 
 const lato = Lato({ variable: '--font-lato', subsets: ['latin'], weight: ['400', '700'] })
-// The wordmark only (spec §7).
-const latoBlackItalic = Lato({ variable: '--font-lato-black', subsets: ['latin'], weight: '900', style: 'italic' })
 
 export const metadata: Metadata = {
   title: 'GymPal 24/7',
@@ -25,7 +23,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${lato.variable} ${latoBlackItalic.variable} antialiased`}>
+      <body className={`${lato.variable} antialiased`}>
         <ClerkProvider>{children}</ClerkProvider>
       </body>
     </html>

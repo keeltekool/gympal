@@ -11,7 +11,7 @@ import { HeroTile, tileClass } from '@/components/ui/Tile'
 import { Screen } from '@/components/shell/Screen'
 import { cn } from '@/lib/cn'
 import { DURATIONS, type Duration } from '@/lib/durations'
-import { sendJson } from '@/lib/send-json'
+import { api } from '@/lib/api-client'
 import { formatDay, formatMonth } from '@/lib/time'
 import type { LastSession } from '@/lib/visits'
 
@@ -33,8 +33,8 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
     setStarting(true)
     setFailed(false)
     try {
-      const res = await sendJson('/api/session', { minutes })
-      if (res.ok) return router.push('/workout') // stays "Starting…" until Session opens
+      const res = await api('/api/session', 'POST', { minutes })
+      if (res.ok) return router.replace('/workout') // stays "Starting…" until Session opens; Back never returns here mid-session
     } catch {}
     setFailed(true)
     setStarting(false)
