@@ -23,3 +23,9 @@ test('formatDay', () => {
   assert.equal(formatDay('2026-12-03'), 'Thu 3 Dec')
   assert.equal(formatDay('2026-12-03', true), 'Thu 3 Dec 2026')
 })
+
+test('formatMonth', async () => {
+  const { formatMonth } = await import('./time.ts')
+  assert.equal(formatMonth('2026-12'), 'December')
+  assert.equal(formatMonth('2027-01', true), 'January 2027')
+})

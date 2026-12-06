@@ -61,6 +61,7 @@
   --radius-tile: 16px;
   --radius-sheet: 22px;
   --radius-control: 9999px;
+  --radius-photo: 10px;
   --spacing-tile: 16px;
   --spacing-tile-wide: 20px;
   --spacing-tab-bar: 60px;
@@ -100,6 +101,10 @@
 }
 @utility safe-bottom {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+/* A bar fixed to the bottom edge: its row, then the home bar */
+@utility safe-bottom-bar {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 /* Page content clears the phone's fixed tab bar */
 @utility clear-tab-bar {

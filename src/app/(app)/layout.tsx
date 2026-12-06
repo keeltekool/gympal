@@ -1,14 +1,5 @@
-import { BottomNav } from '@/components/bottom-nav'
+import { AppShell } from '@/components/shell/AppNav'
 
-export default function AppLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
-  return (
-    <div className="min-h-screen bg-background pb-20">
-      {children}
-      <BottomNav />
-    </div>
-  )
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return <AppShell>{children}</AppShell>
 }

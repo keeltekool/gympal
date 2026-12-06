@@ -58,6 +58,12 @@ async function newPage(browser, width) {
 /** Waits up to 5 s for the locator to show. */
 const seen = (loc, timeout = 5000) => loc.waitFor({ timeout }).then(() => true, () => false)
 
+/** Polls `fn` until it is true or `ms` pass. */
+async function until(fn, ms = 8000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) if (await fn()) return true
+  return false
+}
+
 const clockText = (page) => page.getByText(/^\+?\d{1,2}:\d{2}(:\d{2})?$/).first()
 const toSeconds = (text) => text.replace('+', '').split(':').map(Number).reduce((s, n) => s * 60 + n, 0)
 
@@ -68,21 +74,30 @@ async function shownElapsed(page, plannedMin) {
   return countdown ? plannedMin * 60 - secs : secs
 }
 
+const lengthPicker = (page) => page.getByRole('radiogroup', { name: 'Workout length' })
+
 async function startSession(page, minutes = 30) {
   await page.goto(`${base}/train`)
-  await page.getByRole('button', { name: `${minutes}m`, exact: true }).click()
-  await page.getByRole('button', { name: /start workout/i }).click()
+  await lengthPicker(page).getByText(`${minutes} min`, { exact: true }).click()
+  await page.getByRole('button', { name: 'Start session' }).click()
   await page.waitForURL(/\/workout/)
-  await page.getByRole('button', { name: 'Swap exercise' }).first().waitFor()
+  await page.getByRole('checkbox').first().waitFor()
 }
 
-const exerciseNames = async (page) =>
-  (await page.getByRole('img', { name: / - start$/ }).evaluateAll((els) => els.map((e) => e.alt))).map((a) => a.replace(/ - start$/, ''))
-const tickButton = (page, i) => page.getByRole('button', { name: 'Swap exercise' }).nth(i).locator('xpath=../../..').locator('button').first()
+const tallinnDay = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date(t))
+const shortDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
 
+const exerciseNames = (page) => page.getByRole('checkbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+const tickButton = (page, i) => page.getByRole('checkbox').nth(i)
+const sheet = (page) => page.getByRole('dialog')
+/** The running session's rows as the server has them. */
+const storedRows = () => sql`SELECT e.exercise_name AS name, e.completed FROM workout_exercises e JOIN workout_sessions s ON s.id = e.session_id
+                             WHERE s.clerk_user_id = ${uid} AND s.completed_at IS NULL ORDER BY e.order_index`
+
+/** END SESSION, then the sheet's END SESSION or END AND DISCARD; back on Train. */
 async function endSession(page) {
-  await page.getByRole('button', { name: /end workout/i }).click()
-  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'End session' }).click()
+  await sheet(page).getByRole('button', { name: /^End (session|and discard)$/ }).click()
   await page.waitForURL(/\/train/)
 }
 
@@ -196,28 +211,132 @@ const flows = {
     await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
   },
 
-  async workout(browser, width, t) {
+  /** Train (spec 4.2, flows 5, 9; plan Task 1.8; review focus 2: two devices). */
+  async train(browser, width, t) {
+    const { ctx, page } = await newPage(browser, width)
+    await signIn(page, base)
+    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    await page.goto(`${base}/train`)
+    const month = new Date().toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/Tallinn' })
+    ok(await seen(page.getByText(`${month}: 0 visits`)), t(`train: no sessions → "${month}: 0 visits"`))
+    ok((await page.getByText('Last session').count()) === 0, t('train: no sessions → no last-session row'))
+    await page.screenshot({ path: join(shots, `w${width}-train-empty.png`) })
+
+    // Two counted sessions (5 min or more) and one too short: the month line counts days, not sessions
+    const seeded = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
+      (${uid}, 30, 5, now() - interval '50 minutes', now() - interval '40 minutes', 600),
+      (${uid}, 45, 6, now() - interval '30 minutes', now() - interval '10 minutes', 1200),
+      (${uid}, 30, 5, now() - interval '9 minutes', now() - interval '7 minutes', 100) RETURNING started_at`
+    const thisMonth = tallinnDay(Date.now()).slice(0, 7)
+    const visits = new Set(seeded.slice(0, 2).map((r) => tallinnDay(r.started_at)).filter((d) => d.startsWith(thisMonth))).size
+    await page.reload()
+    ok(await seen(page.getByText(`${month}: ${visits} ${visits === 1 ? 'visit' : 'visits'}`)), t('train: the month line counts visit days'), { visits })
+    ok(await seen(page.getByText(`${shortDay(tallinnDay(seeded[1].started_at))} · 20 min · 6 exercises`)), t('train: last session row (the short one does not count)'))
+    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
+              VALUES (${uid}, 45, 0, now() - interval '3 minutes', now() + interval '42 minutes', 2700, 'manual')`
+    await page.reload()
+    ok(await seen(page.getByText(/· 45 min · added by hand$/)), t('train: a hand-added visit reads "added by hand"'))
+    await page.screenshot({ path: join(shots, `w${width}-train.png`) })
+
+    await ctx.setOffline(true)
+    await page.getByRole('button', { name: 'Start session' }).click()
+    ok(await seen(page.getByText('Couldn\'t start. Check your connection.')), t('train: START offline → the connection error'))
+    await ctx.setOffline(false)
+
+    await startSession(page, 30)
+    ok(/^(30:00|29:5\d)$/.test(await clockText(page).innerText()), t('train: START SESSION opens Session at 30:00'))
+    await page.goto(`${base}/train`)
+    ok(/\/workout/.test(page.url()), t('train: with a session running, Train opens Session'), page.url())
+    const { ctx: phone, page: second } = await newPage(browser, 375)
+    await signIn(second, base)
+    await second.goto(`${base}/`)
+    await second.getByRole('checkbox').first().waitFor().catch(() => {})
+    ok(/\/workout/.test(second.url()) && (await exerciseNames(second))[0] === (await exerciseNames(page))[0], t('train: a second device opens the same running session'))
+    await phone.close()
+    await endSession(page)
+    ok(page.errors.length === 0, t('train: no page errors'), page.errors)
+    await ctx.close()
+    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+  },
+
+  /** The Session screen (spec 4.3, 4.4, flows 1-5 and 12; plan Task 1.7). */
+  async session(browser, width, t) {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await startSession(page, 30)
-    ok(await seen(page.getByText('Full Body · 30 min')), t('start: header names the workout'))
+    ok(await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('session: header names the workout'))
+    const shown = await clockText(page).innerText()
+    ok(/^(30:00|29:5\d)$/.test(shown) && await seen(page.getByText('left', { exact: true })), t('session: clock counts down from 30:00'), shown)
     const names = await exerciseNames(page)
-    ok(names.length === 5, t('start: 30 min gives 5 exercises'), names)
+    ok(names.length === 5, t('session: 30 min gives 5 exercises'), names)
+    await page.screenshot({ path: join(shots, `w${width}-session.png`) })
+
     await tickButton(page, 0).click()
     ok(await seen(page.getByText('1 of 5 done')), t('tick: 1 of 5 done'))
-    await page.getByRole('button', { name: 'Swap exercise' }).nth(1).click()
-    await page.waitForFunction((old) => document.querySelectorAll('img[alt$=" - start"]')[1]?.alt !== `${old} - start`, names[1])
-    ok((await exerciseNames(page))[1] !== names[1], t('swap: the second exercise changes'))
-    await page.screenshot({ path: join(shots, `w${width}-workout.png`) })
-    const beforeShuffle = await exerciseNames(page)
-    await page.getByRole('button', { name: /shuffle/i }).click()
-    await page.waitForFunction((old) => [...document.querySelectorAll('img[alt$=" - start"]')].map((e) => e.alt).join() !== old,
-      beforeShuffle.map((n) => `${n} - start`).join())
-    ok(await seen(page.getByText('0 of 5 done')), t('shuffle: new exercises, ticks reset'))
-    await endSession(page)
-    ok(true, t('end: back on Train'))
-    ok(page.errors.length === 0, t('workout: no page errors'), page.errors)
+    await page.getByRole('button', { name: `Swap ${names[1]}` }).click()
+    const swapped = (await exerciseNames(page))[1]
+    ok(swapped !== names[1], t('swap: the second exercise changes at once'))
+    ok(await until(async () => (await storedRows())[1]?.name === swapped), t('swap: stored on the server'))
+    await page.getByRole('button', { name: 'Shuffle' }).click()
+    ok(await until(async () => (await exerciseNames(page)).join() !== [names[0], swapped, ...names.slice(2)].join()), t('shuffle: new exercises'))
+    ok(await seen(page.getByText('0 of 5 done')), t('shuffle: ticks reset'))
+
+    // Connection drops (flow 12): the tick shows at once and reaches the server when the connection returns
+    await ctx.setOffline(true)
+    await tickButton(page, 2).click()
+    ok((await tickButton(page, 2).getAttribute('aria-checked')) === 'true', t('offline: the tick shows at once'))
+    ok(!(await storedRows())[2]?.completed, t('offline: not on the server yet'))
+    await page.getByRole('button', { name: 'End session' }).click()
+    await sheet(page).getByRole('button', { name: 'End and discard' }).click()
+    ok(await seen(page.getByText('Couldn\'t end the session. Check your connection.')), t('offline: End shows the connection error'))
+    ok(await sheet(page).isVisible(), t('offline: the End sheet stays open'))
+    await ctx.setOffline(false)
+    ok(await until(async () => (await storedRows())[2]?.completed === true), t('offline: the tick reaches the server once online'))
+    await sheet(page).getByRole('button', { name: 'Keep going' }).click()
+    ok(await until(async () => !(await sheet(page).isVisible())), t('End sheet: Keep going closes it, nothing changes'))
+    ok((await storedRows()).length === 5, t('End sheet: the session still runs'))
+
+    // Six minutes in: every tick → "Workout complete" opens by itself; END SESSION saves the real time
+    await sql`UPDATE workout_sessions SET started_at = started_at - interval '6 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await page.reload()
+    await tickButton(page, 0).waitFor()
+    for (let i = 0; i < 5; i++) if ((await tickButton(page, i).getAttribute('aria-checked')) !== 'true') await tickButton(page, i).click()
+    ok(await seen(sheet(page).getByRole('heading', { name: 'Workout complete' })), t('End sheet: all ticked → "Workout complete" opens'))
+    ok(await seen(sheet(page).getByText(/^6 min$/)) && await seen(sheet(page).getByText('5 of 5 done')), t('End sheet: 6 min, 5 of 5 done'))
+    await page.screenshot({ path: join(shots, `w${width}-end-sheet.png`) })
+    await sheet(page).getByRole('button', { name: 'End session' }).click()
+    await page.waitForURL(/\/train/)
+    const [kept] = await sql`SELECT actual_duration, completed_count FROM workout_sessions WHERE clerk_user_id = ${uid} ORDER BY started_at DESC LIMIT 1`
+    ok(kept?.actual_duration >= 360 && kept.actual_duration < 420 && kept.completed_count === 5, t('END SESSION: saved with its minutes and 5 ticks'), kept)
+
+    // Accidental start (flow 2): under 5 minutes → END AND DISCARD leaves nothing
+    await startSession(page, 30)
+    await page.getByRole('button', { name: 'End session' }).click()
+    ok(await seen(sheet(page).getByText('Under 5 minutes, so it won\'t be saved.')), t('End sheet: under 5 min says it won\'t be saved'))
+    await sheet(page).getByRole('button', { name: 'End and discard' }).click()
+    await page.waitForURL(/\/train/)
+    const [{ n }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    ok(n === 1, t('END AND DISCARD: the session is gone'), { sessions: n })
+
+    // Time over (flow 4): 31 minutes into a 30-minute pick the clock reads +01:0x in red, "over"
+    await startSession(page, 30)
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '31 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await page.reload()
+    await tickButton(page, 0).waitFor()
+    const overText = await clockText(page).innerText()
+    ok(/^\+01:0\d$/.test(overText) && await seen(page.getByText('over', { exact: true })), t('time over: +01:0x, "over"'), overText)
+    await page.screenshot({ path: join(shots, `w${width}-time-over.png`) })
+
+    // Back into a session that ended meanwhile (review focus 3): Train, not the old running state
+    await page.goto(`${base}/exercises`)
+    const [running] = await sql`SELECT id FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await call(page, 'POST', `/api/session/${running.id}/end`)
+    await page.goBack()
+    ok(await until(() => /\/train/.test(page.url())), t('back to an ended session lands on Train'), page.url())
+
+    ok(page.errors.length === 0, t('session: no page errors'), page.errors)
     await ctx.close()
+    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
   },
 
   async calendar(browser, width, t) {
@@ -246,9 +365,9 @@ const flows = {
     }
     await page.getByRole('button', { name: 'Plank' }).first().click()
     ok(await seen(page.getByRole('heading', { name: 'Plank' })), t('detail: opens with the name'))
-    ok(await seen(page.getByRole('img', { name: /Plank - start position/ })), t('detail: start photo'))
-    await page.getByRole('button', { name: 'Info' }).click()
-    ok(await seen(page.getByText('Primary Muscles')), t('detail: muscles on Info'))
+    ok(await seen(page.getByRole('img', { name: 'Plank, start position' })) && await seen(page.getByRole('img', { name: 'Plank, end position' })), t('detail: both photos'))
+    await page.getByRole('radio', { name: 'Info' }).check({ force: true })
+    ok(await seen(page.getByText('Primary muscles')) && await seen(page.getByText('Effort guidance')), t('detail: muscles and effort guidance on Info'))
     await page.screenshot({ path: join(shots, `w${width}-exercise-detail.png`) })
     await page.getByRole('button', { name: 'Back' }).click()
     ok(await seen(page.getByText('36 exercises in the library')), t('detail: Back returns to Exercises'))
@@ -261,16 +380,16 @@ const flows = {
     await signIn(page, base)
     await startSession(page, 30)
     const names = await exerciseNames(page)
-    await page.getByRole('button', { name: /save to vault/i }).click()
-    ok(await seen(page.getByRole('button', { name: /saved/i })), t('vault: Save to Vault turns into Saved'))
+    await page.getByRole('button', { name: 'Save to Vault' }).click()
+    ok(await seen(page.getByRole('button', { name: 'Saved' })), t('vault: Save to Vault turns into Saved'))
     await endSession(page)
     await page.goto(`${base}/vault`)
-    await page.getByRole('button', { name: /Full Body · 30 min/ }).click()
+    await page.getByRole('button', { name: /Full body · 30 min/i }).click()
     ok(await seen(page.getByText(names[0])), t('vault: expanded workout lists its exercises'))
     await page.screenshot({ path: join(shots, `w${width}-vault.png`) })
     await page.getByRole('button', { name: /use this workout/i }).click()
     await page.waitForURL(/\/workout/)
-    await page.getByRole('button', { name: 'Swap exercise' }).first().waitFor()
+    await page.getByRole('checkbox').first().waitFor()
     ok(JSON.stringify(await exerciseNames(page)) === JSON.stringify(names), t('vault: Use starts a session with the saved exercises'))
     await endSession(page)
     await page.goto(`${base}/vault`)
@@ -293,8 +412,7 @@ const flows = {
     await page.waitForLoadState('networkidle')
     ok(/bg-accent/.test(await page.getByRole('button', { name: '60m', exact: true }).getAttribute('class')), t('settings: 60 min survives a reload'))
     await page.goto(`${base}/train`)
-    await page.waitForLoadState('networkidle')
-    ok(/bg-accent/.test(await page.getByRole('button', { name: '60m', exact: true }).getAttribute('class')), t('settings: Train preselects 60 min'))
+    ok(await lengthPicker(page).getByRole('radio', { name: '60 min' }).isChecked(), t('settings: Train preselects 60 min'))
     await page.screenshot({ path: join(shots, `w${width}-settings.png`) })
     ok(page.errors.length === 0, t('settings: no page errors'), page.errors)
     await ctx.close()
@@ -308,6 +426,8 @@ try {
     for (const [name, flow] of Object.entries(flows)) {
       if (only && !only.includes(name)) continue
       const t = (step) => `[${width}] ${step}`
+      // a flow that crashed mid-session must not leave the next one on the Session screen
+      await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
       try {
         await flow(browser, width, t)
       } catch (e) {

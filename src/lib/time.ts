@@ -23,3 +23,8 @@ export function formatDay(day: string, withYear = false) {
     timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', ...(withYear && { year: 'numeric' }),
   }).replace(',', '')
 }
+
+/** 'YYYY-MM' as its month name: "December" (withYear: "December 2026"). */
+export function formatMonth(month: string, withYear = false) {
+  return new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'long', ...(withYear && { year: 'numeric' }) })
+}

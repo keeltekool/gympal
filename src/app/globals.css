@@ -28,6 +28,19 @@
   }
 }
 
+/* An exercise card shows its start and end photo in turn, 1.8 s each (kept from the first GymPal) */
+@keyframes photo-swap {
+  0%, 45% { opacity: 0; }
+  50%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.photo-swap {
+  animation: photo-swap 3.6s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .photo-swap { animation: none; }
+}
+
 /* Reading views (exercise instructions) allow selecting text */
 .selectable {
   -webkit-user-select: text;

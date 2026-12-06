@@ -43,25 +43,13 @@ export default function VaultPage() {
     setWorkouts(prev => prev.filter(w => w.id !== id))
   }
 
-  async function useWorkout(workout: VaultWorkout) {
-    // Create a new session with vault exercises
-    const res = await fetch('/api/workout/session', {
+  async function startWorkout(workout: VaultWorkout) {
+    const res = await fetch('/api/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        duration: workout.duration,
-        exercises: workout.exercises,
-      }),
+      body: JSON.stringify({ vaultId: workout.id }),
     })
-    const { sessionId } = await res.json()
-
-    sessionStorage.setItem('activeWorkout', JSON.stringify({
-      sessionId,
-      duration: workout.duration,
-      exercises: workout.exercises,
-    }))
-
-    router.push('/workout')
+    if (res.ok) router.push('/workout')
   }
 
   return (
@@ -125,7 +113,7 @@ export default function VaultPage() {
                     ))}
                   </div>
                   <button
-                    onClick={() => useWorkout(workout)}
+                    onClick={() => startWorkout(workout)}
                     className="mt-4 h-[44px] w-full rounded-lg bg-accent text-base font-semibold text-background transition-opacity active:opacity-70"
                   >
                     Use This Workout

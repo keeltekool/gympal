@@ -4,17 +4,21 @@ import { db } from '@/db'
 import { workoutSessions as s } from '@/db/schema'
 import { addMonths, dayOf, monthOf, TZ } from './time'
 
+// The zone as a literal, not a parameter: the same expression in SELECT DISTINCT and ORDER BY (or GROUP BY) must
+// read identically, and two parameters never do (Postgres 42P10). A constant from this file, never user input.
+const ZONE = sql.raw(`'${TZ}'`)
+
 /** A session that counts: closed with 5 min or more, running for 5 min or more, or added by hand. */
 export const COUNTED = sql`(${s.source} = 'manual'
   OR (${s.completedAt} IS NOT NULL AND ${s.actualDuration} >= 300)
   OR (${s.completedAt} IS NULL AND ${s.startedAt} <= now() - interval '5 minutes'))`
 
 /** The Tallinn day of a session's start, as 'YYYY-MM-DD' text. */
-export const DAY = sql<string>`to_char(${s.startedAt} AT TIME ZONE ${TZ}, 'YYYY-MM-DD')`
+export const DAY = sql<string>`to_char(${s.startedAt} AT TIME ZONE ${ZONE}, 'YYYY-MM-DD')`
 
 /** Sessions starting inside a Tallinn month ('YYYY-MM'), as an index-friendly range. */
-export const inMonth = (month: string) => sql`${s.startedAt} >= (${`${month}-01`}::timestamp AT TIME ZONE ${TZ})
-  AND ${s.startedAt} < (${`${addMonths(month, 1)}-01`}::timestamp AT TIME ZONE ${TZ})`
+export const inMonth = (month: string) => sql`${s.startedAt} >= (${`${month}-01`}::timestamp AT TIME ZONE ${ZONE})
+  AND ${s.startedAt} < (${`${addMonths(month, 1)}-01`}::timestamp AT TIME ZONE ${ZONE})`
 
 /** A session left running 3 hours closes at its planned length (spec §5, "Left running"). */
 export async function closeStale(userId: string) {
