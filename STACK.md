@@ -39,6 +39,7 @@ Recreating it: Clerk redeems tokens only for a user with an email, and this inst
 | Issue | Fix |
 |---|---|
 | Clerk manifest 404 | The proxy matcher excludes `.json` |
+| Without `NEXT_PUBLIC_CLERK_SIGN_IN_URL` on Vercel, `protect()` sends a logged-out visit to Clerk's Account Portal (`*.accounts.dev`), whose CSP notice fails verify-deploy | Vercel production and preview hold `/sign-in` and `/sign-up` (set 06.12.2026) |
 | `cn()` joins classes without merging, so `hidden` vs a component's `inline-flex` loses by CSS order | Wrap the element for responsive display; a control's fill follows the surface through `--inset` (tiles and sheets set `on-surface`) |
 | The 3-hour rule lives in `closeStale()`, run first in every read of the running session (`getRunning`, End) | Call `getRunning()` before any visit read (Train does) |
 
