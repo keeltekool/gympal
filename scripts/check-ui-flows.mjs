@@ -1005,6 +1005,8 @@ const flows = {
 
     await page.getByRole('button', { name: 'Sign out' }).click()
     ok(await until(() => /\/sign-in/.test(page.url())), t('SIGN OUT → the sign-in page'), page.url())
+    // The app's screens load Clerk without its sign-in UI; the sign-in page reached from them must still draw the card
+    ok(await seen(page.getByRole('heading', { name: 'Sign in to GymPal 24/7' }), 15000) && await seen(page.getByRole('button', { name: /Continue with Google/ })), t('SIGN OUT: the sign-in card shows'))
     ok(page.errors.length === 0, t('settings: no page errors'), page.errors)
     await ctx.close()
   },
@@ -1277,7 +1279,7 @@ const flows = {
     ok(await seen(page.getByText('No saved workouts. Save one from a session with Save to Vault.', { exact: true })), t('journey: the Vault is empty again'))
     await go('Settings')
     await page.getByRole('button', { name: 'Sign out' }).click()
-    ok(await until(() => /\/sign-in/.test(page.url())), t('journey: SIGN OUT returns to sign-in'), page.url())
+    ok(await until(() => /\/sign-in/.test(page.url())) && await seen(page.getByRole('heading', { name: 'Sign in to GymPal 24/7' }), 15000), t('journey: SIGN OUT returns to the sign-in card'), page.url())
     ok(page.errors.length === 0, t('journey: no page errors'), page.errors)
     await ctx.close()
     await cleanup()

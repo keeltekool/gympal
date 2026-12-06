@@ -1,7 +1,5 @@
 import type { Metadata, Viewport } from 'next'
 import { Lato } from 'next/font/google'
-import { ClerkProvider } from '@clerk/nextjs'
-import { clerkAppearance } from '@/components/brand/clerk-appearance'
 import { THEME_COLOR } from '@/components/brand/theme'
 import './globals.css'
 
@@ -21,12 +19,13 @@ export const viewport: Viewport = {
   themeColor: THEME_COLOR,
 }
 
+/** Clerk's provider sits in the route groups' layouts: the app loads Clerk without its sign-in UI, the auth pages with it. */
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // The font variable sits on <html>: tokens.css reads it at the root (--font-sans), where a variable set on <body> is unknown
     <html lang="en" className={lato.variable}>
       <body className="antialiased">
-        <ClerkProvider appearance={clerkAppearance}>{children}</ClerkProvider>
+        {children}
       </body>
     </html>
   )
