@@ -23,8 +23,15 @@
     background: var(--color-brand-tint);
     color: var(--color-ink);
   }
+  /* The body refuses text selection; iOS Safari then refuses typing too, so inputs opt back in */
   input {
     caret-color: var(--color-brand);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  /* iOS centres a date input's value */
+  input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
   }
 }
 

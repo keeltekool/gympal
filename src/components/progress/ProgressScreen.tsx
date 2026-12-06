@@ -1,0 +1,103 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import { Screen } from '@/components/shell/Screen'
+import { Segmented } from '@/components/ui/Segmented'
+import { api } from '@/lib/api-client'
+import { cn } from '@/lib/cn'
+import type { Summary as SummaryData } from '@/lib/summary'
+import { addMonths } from '@/lib/time'
+import { DaySheet } from './DaySheet'
+import { MonthCalendar } from './MonthCalendar'
+import { Summary } from './Summary'
+
+type Month = { month: string; days: string[] }
+type Picked = { day: string; visit: boolean; open: boolean; n: number }
+const VIEWS = [{ value: 'month', label: 'Month' }, { value: 'summary', label: 'Summary' }] as const
+
+/**
+ * Progress (spec 4.5-4.7): `Month | Summary` on the phone, side by side from lg. Months run from `first` to the current
+ * month; a month change keeps the shown grid until the new one arrives. After a visit is added or removed the grid
+ * redraws at once and the Summary reloads.
+ */
+export function ProgressScreen({ today, first, initial, summary: initialSummary, openDay }: {
+  today: string
+  first: string
+  initial: Month
+  summary: SummaryData
+  openDay: { day: string; visit: boolean } | null
+}) {
+  const current = today.slice(0, 7)
+  const [view, setView] = useState<'month' | 'summary'>('month')
+  const [shown, setShown] = useState(initial)
+  const [summary, setSummary] = useState(initialSummary)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [picked, setPicked] = useState<Picked | null>(openDay && { ...openDay, open: true, n: 0 })
+  const wanted = useRef(initial.month) // the month asked for last; quick taps move on from it, not from the shown one
+  const shownMonth = useRef(initial.month)
+
+  async function move(by: -1 | 1) {
+    const target = addMonths(wanted.current, by)
+    if (target < first || target > current) return
+    wanted.current = target
+    setLoadFailed(false)
+    try {
+      const res = await api(`/api/visits?month=${target}`)
+      if (res.ok) {
+        const { month, days }: Month = await res.json()
+        if (wanted.current === month) {
+          shownMonth.current = month
+          setShown({ month, days })
+        }
+        return
+      }
+    } catch {}
+    if (wanted.current === target) {
+      wanted.current = shownMonth.current
+      setLoadFailed(true)
+    }
+  }
+
+  function close() {
+    setPicked((p) => p && { ...p, open: false })
+    if (location.search) history.replaceState(null, '', '/progress') // Train's ?day= opens the sheet once
+  }
+
+  function changed(day: string, visit: boolean) {
+    close()
+    setShown((v) => (v.month !== day.slice(0, 7) ? v : {
+      ...v,
+      days: visit ? [...new Set([...v.days, day])].sort() : v.days.filter((d) => d !== day),
+    }))
+    api('/api/summary')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s: SummaryData | null) => s && setSummary(s), () => {})
+  }
+
+  return (
+    <Screen>
+      <h1 className="sr-only">Progress</h1>
+      <div className="lg:hidden">
+        <Segmented label="Progress" name="progress" options={VIEWS} value={view} onChange={setView} />
+      </div>
+      <div className="mt-3 grid items-start gap-3 lg:mt-0 lg:grid-cols-2 lg:gap-6">
+        <div className={cn(view !== 'month' && 'hidden lg:block')}>
+          <MonthCalendar
+            month={shown.month}
+            days={shown.days}
+            today={today}
+            canPrev={shown.month > first}
+            canNext={shown.month < current}
+            onMove={move}
+            onPick={(day, visit) => setPicked((p) => ({ day, visit, open: true, n: (p?.n ?? 0) + 1 }))}
+          />
+          {loadFailed && <p role="alert" className="mt-3 text-center text-small font-bold text-danger">Couldn&apos;t load. Check your connection.</p>}
+        </div>
+        <div className={cn(view !== 'summary' && 'hidden lg:block')}>
+          <Summary data={summary} month={current} />
+        </div>
+      </div>
+      {picked && <DaySheet key={picked.n} day={picked.day} visit={picked.visit} open={picked.open} onClose={close} onChanged={changed} />}
+    </Screen>
+  )
+}
