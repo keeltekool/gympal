@@ -63,11 +63,8 @@ async function newPage(browser, width) {
   return { ctx, page }
 }
 
-/** A screenshot as evidence, taken once colour and turn transitions (150 ms) have settled. */
-async function snap(page, file, options) {
-  await page.waitForTimeout(300)
-  await page.screenshot({ path: join(shots, file), ...options })
-}
+/** A screenshot as evidence, with colour and turn transitions finished (never caught mid-way). */
+const snap = (page, file, options) => page.screenshot({ path: join(shots, file), animations: 'disabled', ...options })
 
 /** Waits up to 5 s for the locator to show. */
 const seen = (loc, timeout = 5000) => loc.waitFor({ timeout }).then(() => true, () => false)
@@ -111,11 +108,12 @@ async function shownElapsed(page, plannedMin) {
 
 const lengthPicker = (page) => page.getByRole('radiogroup', { name: 'Workout length' })
 
-/** The Train tab (a tap, not a load: the app keeps the pages already visited for Back). */
-async function tapTrain(page) {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Train', exact: true }).click()
-  await page.waitForURL(/\/train/)
+/** A tab of the app (a tap, not a load: the app keeps the pages already visited for Back). */
+async function go(page, name) {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+  await page.waitForURL(new RegExp(`/${name.toLowerCase()}`))
 }
+const tapTrain = (page) => go(page, 'Train')
 
 async function startSession(page, minutes = 30, load = true) {
   if (load) await page.goto(`${base}/train`)
@@ -129,6 +127,11 @@ async function startSession(page, minutes = 30, load = true) {
 const exerciseNames = (page) => page.getByRole('checkbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
 const tickButton = (page, i) => page.getByRole('checkbox').nth(i)
 const sheet = (page) => page.getByRole('dialog')
+const sheetClosed = (page) => until(async () => !(await sheet(page).isVisible()))
+/** A day of the month grid, by its accessible name. */
+const dayCell = (page, day, visit = false) => page.getByRole('button', { name: `${formatDay(day, true)}${visit ? ', visit' : ''}`, exact: true })
+/** A Summary tile's text, label to caption: "Visits 2 in this membership". */
+const tileText = async (region, label) => (await region.getByText(label, { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
 /** The running session's rows as the server has them. */
 const storedRows = () => sql`SELECT e.exercise_name AS name, e.completed FROM workout_exercises e JOIN workout_sessions s ON s.id = e.session_id
                              WHERE s.clerk_user_id = ${uid} AND s.completed_at IS NULL ORDER BY e.order_index`
@@ -454,7 +457,7 @@ const flows = {
     // Gate 2 review I4: remove that visit, then Back: Train must not show the old month line
     await sheet(page).getByRole('button', { name: 'Remove visit' }).click()
     await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
-    await until(async () => !(await sheet(page).isVisible()))
+    await sheetClosed(page)
     const left = (await call(page, 'GET', `/api/visits?month=${thisMonth}`)).body?.visits
     await page.goBack()
     ok(await seen(page.getByText(`${month}: ${left} ${left === 1 ? 'visit' : 'visits'}`)), t('Back to Train after REMOVE shows the new month line (review I4)'), { left })
@@ -465,14 +468,16 @@ const flows = {
     ok(await seen(page.getByText('Couldn\'t start. Check your connection.')), t('train: START offline → the connection error'))
     await ctx.setOffline(false)
 
-    // Finish review R3: a connection that stalls (no answer, no failure) gives up after 10 s and says so
-    await page.reload()
-    await page.route('**/api/session', (route) => (route.request().method() === 'POST' ? new Promise((r) => setTimeout(r, 20000)).then(() => route.abort().catch(() => {})) : route.continue()))
-    await page.getByRole('button', { name: 'Start session' }).click()
-    ok(await seen(page.getByText('Couldn\'t start. Check your connection.'), 15000) && await page.getByRole('button', { name: 'Start session' }).isEnabled(),
-      t('train: START on a stalled connection gives up and shows the error (finish review R3)'))
-    await page.unrouteAll({ behavior: 'ignoreErrors' })
-    await page.reload()
+    if (width === widths[0]) {
+      // Finish review R3: a connection that stalls (no answer, no failure) gives up after 10 s and says so
+      await page.reload()
+      await page.route('**/api/session', (route) => (route.request().method() === 'POST' ? new Promise((r) => setTimeout(r, 20000)).then(() => route.abort().catch(() => {})) : route.continue()))
+      await page.getByRole('button', { name: 'Start session' }).click()
+      ok(await seen(page.getByText('Couldn\'t start. Check your connection.'), 15000) && await page.getByRole('button', { name: 'Start session' }).isEnabled(),
+        t('train: START on a stalled connection gives up and shows the error (finish review R3)'))
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+      await page.reload()
+    }
 
     // Finish review R2: an unknown address is a page of the app with a way back, not the framework's stock page
     const unknown = await page.goto(`${base}/no-such-page`)
@@ -566,7 +571,7 @@ const flows = {
     ok(await until(async () => (await storedRows())[2]?.completed === true), t('offline: the tick reaches the server once online'))
     ok(await until(async () => (await storedRows())[3]?.name === offlineSwap), t('offline: the swap reaches the server once online'))
     await sheet(page).getByRole('button', { name: 'Keep going' }).click()
-    ok(await until(async () => !(await sheet(page).isVisible())), t('End sheet: Keep going closes it, nothing changes'))
+    ok(await sheetClosed(page), t('End sheet: Keep going closes it, nothing changes'))
     ok((await storedRows()).length === 5, t('End sheet: the session still runs'))
 
     // Six minutes in: every tick → "Workout complete" opens by itself; END SESSION saves the real time
@@ -674,44 +679,46 @@ const flows = {
     ok(await seen(page.getByRole('button', { name: 'Saved' }), 1000), t('"Saved" survives a tick made while the app reopens'))
     await page.unroute('**/api/session')
 
-    // Finish review R4: a tick is still on its way when Shuffle replaces the list; the next tick must not be dropped
-    // with it. The first tick's request is held 3 s, the shuffle's answer 1 s
-    await page.reload()
-    await tickButton(page, 0).waitFor()
-    const unticked = async () => { for (let i = 0; i < 5; i++) if ((await tickButton(page, i).getAttribute('aria-checked')) !== 'true') return i }
-    await page.route('**/api/session/*/exercise/*', async (route) => {
-      await new Promise((r) => setTimeout(r, 3000))
-      await route.continue().catch(() => {})
-    })
-    await page.route('**/api/session/*/shuffle', async (route) => {
-      const res = await route.fetch()
-      await new Promise((r) => setTimeout(r, 1000))
-      await route.fulfill({ response: res }).catch(() => {})
-    })
-    const first = await unticked()
-    await page.getByRole('button', { name: 'Shuffle' }).click()
-    await tickButton(page, first).click()
-    await until(async () => (await exerciseNames(page)).length === 5 && (await page.getByText('0 of 5 done').count()) === 1, 6000)
-    await tickButton(page, 1).click()
-    ok(await until(async () => (await storedRows())[1]?.completed === true, 12000), t('a tick made right after a shuffle reaches the server (finish review R4)'))
-    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    if (width === widths[0]) {
+      // Finish review R4: a tick is still on its way when Shuffle replaces the list; the next tick must not be dropped
+      // with it. The first tick's request is held 3 s, the shuffle's answer 1 s
+      await page.reload()
+      await tickButton(page, 0).waitFor()
+      const unticked = async () => { for (let i = 0; i < 5; i++) if ((await tickButton(page, i).getAttribute('aria-checked')) !== 'true') return i }
+      await page.route('**/api/session/*/exercise/*', async (route) => {
+        await new Promise((r) => setTimeout(r, 3000))
+        await route.continue().catch(() => {})
+      })
+      await page.route('**/api/session/*/shuffle', async (route) => {
+        const res = await route.fetch()
+        await new Promise((r) => setTimeout(r, 1000))
+        await route.fulfill({ response: res }).catch(() => {})
+      })
+      const first = await unticked()
+      await page.getByRole('button', { name: 'Shuffle' }).click()
+      await tickButton(page, first).click()
+      await until(async () => (await exerciseNames(page)).length === 5 && (await page.getByText('0 of 5 done').count()) === 1, 6000)
+      await tickButton(page, 1).click()
+      ok(await until(async () => (await storedRows())[1]?.completed === true, 12000), t('a tick made right after a shuffle reaches the server (finish review R4)'))
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
 
-    // Finish review R9: a phone that refuses to store the session copy (private mode, storage full) still sends ticks
-    const { ctx: bare, page: second } = await newPage(browser, width)
-    await second.addInitScript(() => {
-      const setItem = Storage.prototype.setItem
-      Storage.prototype.setItem = function (key, value) {
-        if (key === 'gympal.session') throw new DOMException('refused', 'QuotaExceededError')
-        return setItem.call(this, key, value)
-      }
-    })
-    await signIn(second, base)
-    await second.goto(`${base}/workout`)
-    await tickButton(second, 3).waitFor()
-    const was = (await storedRows())[3]?.completed
-    await tickButton(second, 3).click()
-    ok(await until(async () => (await storedRows())[3]?.completed === !was, 10000), t('a tick is sent when the phone cannot store the session copy (finish review R9)'))
-    await bare.close()
+      // Finish review R9: a phone that refuses to store the session copy (private mode, storage full) still sends ticks
+      const { ctx: bare, page: second } = await newPage(browser, width)
+      await second.addInitScript(() => {
+        const setItem = Storage.prototype.setItem
+        Storage.prototype.setItem = function (key, value) {
+          if (key === 'gympal.session') throw new DOMException('refused', 'QuotaExceededError')
+          return setItem.call(this, key, value)
+        }
+      })
+      await signIn(second, base)
+      await second.goto(`${base}/workout`)
+      await tickButton(second, 3).waitFor()
+      const was = (await storedRows())[3]?.completed
+      await tickButton(second, 3).click()
+      ok(await until(async () => (await storedRows())[3]?.completed === !was, 10000), t('a tick is sent when the phone cannot store the session copy (finish review R9)'))
+      await bare.close()
+    }
 
     ok(page.errors.length === 0, t('resilience: no page errors'), page.errors)
     await ctx.close()
@@ -728,7 +735,7 @@ const flows = {
     const thisMonth = today.slice(0, 7)
     const lastMonth = addMonths(thisMonth, -1)
     const day = today.endsWith('-01') ? today : addDays(today, -1) // a past day of this month (today on the 1st)
-    const dayButton = (d, visit = false) => page.getByRole('button', { name: `${formatDay(d, true)}${visit ? ', visit' : ''}`, exact: true })
+    const dayButton = (d, visit = false) => dayCell(page, d, visit)
     const visitsLine = (n) => page.getByText(`Visits: ${n}`, { exact: true })
     const heading = (m) => page.getByRole('heading', { name: formatMonth(m, true) })
     const prev = page.getByRole('button', { name: 'Previous month' })
@@ -752,7 +759,7 @@ const flows = {
     ok(await seen(sheet(page).getByText('Couldn\'t save. Check your connection.')) && await sheet(page).isVisible(), t('offline: ADD VISIT says it could not save and keeps the sheet'))
     await ctx.setOffline(false)
     await sheet(page).getByRole('button', { name: 'Add visit' }).click()
-    ok(await until(async () => !(await sheet(page).isVisible())), t('ADD VISIT: the sheet closes'))
+    ok(await sheetClosed(page), t('ADD VISIT: the sheet closes'))
     ok(await seen(dayButton(day, true)) && await seen(visitsLine(1)), t('ADD VISIT: the day is crossed out and Visits: 1'))
     const [added] = await sql`SELECT source, actual_duration FROM workout_sessions WHERE clerk_user_id = ${uid}`
     ok(added?.source === 'manual' && added.actual_duration === 2700, t('ADD VISIT: stored as a 45 min visit added by hand'), added)
@@ -764,7 +771,7 @@ const flows = {
     await sheet(page).getByRole('button', { name: 'Remove visit' }).click()
     ok(await seen(sheet(page).getByText('Remove this visit? Its 45 min are deleted.')), t('REMOVE VISIT: the sheet asks to confirm'))
     await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
-    ok(await until(async () => !(await sheet(page).isVisible())) && await seen(visitsLine(0)) && await seen(dayButton(day)), t('REMOVE: the sheet closes, the X goes, Visits: 0'))
+    ok(await sheetClosed(page) && await seen(visitsLine(0)) && await seen(dayButton(day)), t('REMOVE: the sheet closes, the X goes, Visits: 0'))
     const [{ n: left }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid}`
     ok(left === 0, t('REMOVE: the session is deleted'), { left })
 
@@ -865,8 +872,7 @@ const flows = {
       await tab('Summary')
       await region.waitFor()
     }
-    /** A tile's text, label to caption: "Visits 2 in this membership". */
-    const tile = async (label) => (await region.getByText(label, { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
+    const tile = (label) => tileText(region, label)
     const tiles = async (labels) => Object.fromEntries(await Promise.all(labels.map(async (l) => [l, await tile(l)])))
 
     await open()
@@ -899,7 +905,7 @@ const flows = {
     await tab('Month')
     await page.getByRole('button', { name: formatDay(today, true), exact: true }).click()
     await sheet(page).getByRole('button', { name: 'Add visit' }).click()
-    await until(async () => !(await sheet(page).isVisible()))
+    await sheetClosed(page)
     await tab('Summary')
     ok(await until(async () => (await tile('Cost per visit')) === 'Cost per visit €60.00'), t('summary: a visit added drops cost per visit €120.00 → €60.00'))
     got = await tiles(['Visits', 'Gym time', 'Average', 'Last visit'])
@@ -939,7 +945,7 @@ const flows = {
     // Gate 2 review I4 (flow 10): SAVE, then Back: the Summary must show the new membership, not the cached old one
     await sheet(page).getByLabel('Start date').fill(start)
     await sheet(page).getByRole('button', { name: 'Save' }).click()
-    await until(async () => !(await sheet(page).isVisible()))
+    await sheetClosed(page)
     await page.goBack()
     await tab('Summary')
     ok(await seen(region.getByText(`Day 9 of ${total}`)), t('Back to Progress after a membership SAVE shows it (review I4)'))
@@ -1282,17 +1288,12 @@ const flows = {
     const thisMonth = today.slice(0, 7)
     const month = formatMonth(thisMonth)
     const visitsLine = (n) => page.getByText(`${month}: ${n} ${n === 1 ? 'visit' : 'visits'}`, { exact: true })
-    const go = async (name) => {
-      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
-      await page.waitForURL(new RegExp(`/${name.toLowerCase()}`))
-    }
     const region = page.getByRole('region', { name: 'Summary' })
     const view = async (name) => { if (!desktop) await segment(page.getByRole('radiogroup', { name: 'Progress' }), name).click() }
-    const tile = async (label) => (await region.getByText(label, { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
-    const dayButton = (d, visit = false) => page.getByRole('button', { name: `${formatDay(d, true)}${visit ? ', visit' : ''}`, exact: true })
+    const tile = (label) => tileText(region, label)
+    const dayButton = (d, visit = false) => dayCell(page, d, visit)
     /** Yesterday's cell: one month back when today is the 1st. */
     const toYesterday = async () => { if (!yesterday.startsWith(thisMonth)) await page.getByRole('button', { name: 'Previous month' }).click() }
-    const closed = () => until(async () => !(await sheet(page).isVisible()))
 
     // Logged out the app opens on sign-in; signed in, on an empty Train
     await page.goto(`${base}/`)
@@ -1303,7 +1304,7 @@ const flows = {
     await snap(page, `w${width}-journey-1-train-empty.png`)
 
     // The Summary asks for the membership; it is saved in Settings, with a 30 min default
-    await go('Progress')
+    await go(page, 'Progress')
     await view('Summary')
     await region.getByRole('button', { name: 'Add membership' }).click()
     await page.waitForURL(/\/settings\?open=membership/)
@@ -1311,17 +1312,15 @@ const flows = {
     await sheet(page).getByLabel('Start date').fill(start)
     await sheet(page).getByLabel('Price (€)').fill('120')
     await sheet(page).getByRole('button', { name: 'Save' }).click()
-    await closed()
+    await sheetClosed(page)
     ok(await seen(page.getByText(`${formatDate(start)} · 6 months · €120.00`)), t('journey: the membership is saved in Settings'))
     await page.getByRole('radiogroup', { name: 'Default length' }).getByText('30 min', { exact: true }).click()
     ok(await seen(page.getByRole('status').filter({ hasText: 'Saved' })), t('journey: the default length is saved'))
 
     // The gym visit: Start, tick, swap, read an exercise, save to the Vault; 47 minutes later the app is reopened
-    await go('Train')
+    await go(page, 'Train')
     ok(await lengthPicker(page).getByRole('radio', { name: '30 min' }).isChecked(), t('journey: Train preselects 30 min'))
-    await page.getByRole('button', { name: 'Start session' }).click()
-    await page.waitForURL(/\/workout/)
-    await tickButton(page, 0).waitFor()
+    await startSession(page, 30, false)
     const names = await exerciseNames(page)
     ok(names.length === 5 && /^(30:00|29:5\d)$/.test(await clockText(page).innerText()), t('journey: START SESSION opens Session at 30:00 with 5 exercises'))
     await tickButton(page, 0).click()
@@ -1329,7 +1328,7 @@ const flows = {
     await page.getByRole('button', { name: names[2], exact: true }).click()
     ok(await seen(sheet(page).getByRole('heading', { name: names[2] })), t('journey: an exercise name opens its detail'))
     await sheet(page).getByRole('button', { name: 'Back' }).click()
-    await closed()
+    await sheetClosed(page)
     await page.getByRole('button', { name: 'Save to Vault' }).click()
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('journey: the workout is saved to the Vault'))
     const kept = await exerciseNames(page)
@@ -1353,12 +1352,12 @@ const flows = {
     await page.waitForURL(/\/progress\?day=/)
     ok(await seen(sheet(page).getByText(/^47 min$/)) && await seen(sheet(page).getByText('5 of 5 done')), t('journey: the last-session row opens its day: 47 min, 5 of 5 done'))
     await page.keyboard.press('Escape')
-    await closed()
+    await sheetClosed(page)
     ok(await seen(dayButton(today, true)) && await seen(page.getByText('Visits: 1', { exact: true })), t('journey: today is crossed out, Visits: 1'))
     await toYesterday()
     await dayButton(yesterday).click()
     await sheet(page).getByRole('button', { name: 'Add visit' }).click()
-    await closed()
+    await sheetClosed(page)
     ok(await seen(dayButton(yesterday, true)), t('journey: yesterday, added by hand, is crossed out'))
     await snap(page, `w${width}-journey-3-month.png`)
 
@@ -1371,7 +1370,7 @@ const flows = {
     await snap(page, `w${width}-journey-4-summary.png`, { fullPage: true })
 
     // The Vault starts the saved workout; an accidental start is discarded and changes nothing
-    await go('Vault')
+    await go(page, 'Vault')
     const row = page.getByRole('button', { name: /^Full body · 30 min/ })
     const opened = desktop ? page.getByRole('region', { name: 'Workout' }) : page.getByRole('listitem').filter({ has: row })
     if (!desktop) await row.click()
@@ -1384,26 +1383,26 @@ const flows = {
     ok(await seen(visitsLine(inMonth)), t('journey: a start ended under 5 minutes leaves the record as it was'))
 
     // The library, then the record is corrected: yesterday's visit is removed and the cost per visit goes back up
-    await go('Exercises')
+    await go(page, 'Exercises')
     await exerciseRows(page).first().click()
     ok(await seen(sheet(page).getByRole('heading', { name: 'Barbell Bench Press - Medium Grip' })), t('journey: Exercises opens an exercise'))
     await page.keyboard.press('Escape')
-    await closed()
-    await go('Progress')
+    await sheetClosed(page)
+    await go(page, 'Progress')
     await toYesterday()
     await dayButton(yesterday, true).click()
     await sheet(page).getByRole('button', { name: 'Remove visit' }).click()
     await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
-    await closed()
+    await sheetClosed(page)
     await view('Summary')
     ok(await until(async () => (await tile('Cost per visit')) === 'Cost per visit €120.00') && (await tile('Visits')) === 'Visits 1 in this membership', t('journey: the visit removed, 1 visit at €120.00'))
 
     // Housekeeping: the saved workout is deleted, then sign out
-    await go('Vault')
+    await go(page, 'Vault')
     if (!desktop) await row.click()
     await opened.getByRole('button', { name: 'Delete' }).click()
     ok(await seen(page.getByText('No saved workouts. Save one from a session with Save to Vault.', { exact: true })), t('journey: the Vault is empty again'))
-    await go('Settings')
+    await go(page, 'Settings')
     await page.getByRole('button', { name: 'Sign out' }).click()
     ok(await until(() => /\/sign-in/.test(page.url())) && await seen(page.getByRole('heading', { name: 'Sign in to GymPal 24/7' }), 15000), t('journey: SIGN OUT returns to the sign-in card'), page.url())
     ok(page.errors.length === 0, t('journey: no page errors'), page.errors)

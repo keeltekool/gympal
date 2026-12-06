@@ -8,7 +8,7 @@ import { ErrorLine } from '@/components/ui/ErrorLine'
 import { HeroTile } from '@/components/ui/Tile'
 import { Screen } from '@/components/shell/Screen'
 import { ExerciseDetail } from '@/components/exercise-detail'
-import { applyOp, clearLocal, flush, readLocal, writeLocal, type Op } from '@/lib/active-session'
+import { applyOp, clearLocal, flush, readLocal, REFUSED, writeLocal, type Op } from '@/lib/active-session'
 import { getExerciseByName, type MovementPattern } from '@/lib/exercises'
 import { api, OFFLINE } from '@/lib/api-client'
 import type { Session, SessionExercise } from '@/lib/sessions'
@@ -73,10 +73,13 @@ export function SessionScreen({ initial }: { initial: Session }) {
     // iOS restores a page from its back/forward cache without loading it: check it is still running (review focus 3)
     const onPageShow = (e: PageTransitionEvent) => e.persisted && reconcile()
     const onOnline = () => flush()
+    const onRefused = () => reconcile() // the server refused a change: show what the server has
+    window.addEventListener(REFUSED, onRefused)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pageshow', onPageShow)
     window.addEventListener('online', onOnline)
     return () => {
+      window.removeEventListener(REFUSED, onRefused)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('online', onOnline)
@@ -107,7 +110,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
     const mine = local?.session.id === next.id
     // `saved` may not be read back yet after a reopen; the phone's copy still knows
     show(next, [...(mine ? local.pending : []), op], saved || (mine && local.saved))
-    flush().then((refused) => refused && reconcile()) // the server refused it: show what the server has
+    flush()
     if (!allDone(before) && allDone(next)) openEnd()
   }
 

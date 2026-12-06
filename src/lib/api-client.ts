@@ -10,16 +10,16 @@ const TIMEOUT_MS = 10_000
  * line shows instead of a button waiting for the browser to give up (finish review R3).
  */
 export async function api(path: string, method = 'GET', data?: unknown): Promise<Response> {
-  const init = (): RequestInit => ({
+  const call = () => fetch(path, {
     method,
     cache: 'no-store',
     signal: AbortSignal.timeout(TIMEOUT_MS),
     ...(data === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }),
   })
-  const res = await fetch(path, init())
+  const res = await call()
   if (res.status !== 401) return res
   await (window as ClerkWindow).Clerk?.session?.getToken({ skipCache: true }).catch(() => null)
-  return fetch(path, init())
+  return call()
 }
 
 /** What a call that failed says (the wording approved for START, kept for every action). */

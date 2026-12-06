@@ -1,4 +1,7 @@
 import { Logo } from '@/components/brand/Logo'
+import { Button } from '@/components/ui/Button'
+import { ErrorLine } from '@/components/ui/ErrorLine'
+import { OFFLINE } from '@/lib/api-client'
 
 /** A page that stands alone under the logo: something failed to load, or the address is not a page of the app. */
 export function Notice({ children }: { children: React.ReactNode }) {
@@ -9,5 +12,15 @@ export function Notice({ children }: { children: React.ReactNode }) {
         {children}
       </div>
     </main>
+  )
+}
+
+/** A screen whose read failed (the database or Clerk did not answer): the app's line and a way to read it again. */
+export function LoadFailed({ retry }: { retry: () => void }) {
+  return (
+    <Notice>
+      <ErrorLine>{OFFLINE.load}</ErrorLine>
+      <Button onClick={retry}>Try again</Button>
+    </Notice>
   )
 }

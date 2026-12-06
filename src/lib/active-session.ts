@@ -11,24 +11,22 @@ const KEY = 'gympal.session'
 export type Op = { exerciseId: string } & ({ completed: boolean } | { swapTo: string })
 export type Local = { session: Session; pending: Op[]; saved: boolean }
 
-let memory: Local | null = null
-let storing = true // false once localStorage refused a write: the memory copy is then the one to read
+let memory: Local | null = null // the copy, only while localStorage refuses to hold it
 
 export function readLocal(): Local | null {
-  if (!storing) return memory
+  if (memory) return memory
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? 'null')
   } catch {
-    return memory
+    return null
   }
 }
 export function writeLocal(local: Local) {
-  memory = local
   try {
     localStorage.setItem(KEY, JSON.stringify(local))
-    storing = true
+    memory = null
   } catch {
-    storing = false
+    memory = local
   }
 }
 export function clearLocal() {
@@ -65,10 +63,12 @@ async function send(sessionId: string, op: Op): Promise<'stored' | 'refused' | '
   }
 }
 
+/** Fired on window when the server refused a change: the phone shows something the server does not have, so the
+ *  Session screen reads the server again (whichever path sent it: a tap, the retry timer, the connection returning). */
+export const REFUSED = 'gympal:refused'
+
 let retry: ReturnType<typeof setTimeout> | undefined
-/** True when the server refused a change: the phone shows something the server does not have and should read it again. */
-async function sendPending(): Promise<boolean> {
-  let refused = false
+async function sendPending() {
   for (let local = readLocal(); local?.pending.length; local = readLocal()) {
     const op = local.pending[0]
     const result = await send(local.session.id, op)
@@ -76,20 +76,19 @@ async function sendPending(): Promise<boolean> {
       // Offline: the `online` event flushes again. Online (server error, token not back yet): try again shortly.
       clearTimeout(retry)
       if (navigator.onLine) retry = setTimeout(flush, 5000)
-      return refused
+      return
     }
-    if (result === 'refused') refused = true
     // Remove it only if it still heads the queue: a shuffle empties the queue while a change is on its way, and a
     // change made after that must not be dropped in its place (finish review R4)
     const now = readLocal()
     if (now && JSON.stringify(now.pending[0]) === JSON.stringify(op)) writeLocal({ ...now, pending: now.pending.slice(1) })
+    if (result === 'refused') window.dispatchEvent(new Event(REFUSED))
   }
-  return refused
 }
 
-let flushing: Promise<boolean> | null = null
+let flushing: Promise<void> | null = null
 /** Sends the pending changes in order until one has to wait for the connection. One flush at a time. */
-export function flush(): Promise<boolean> {
+export function flush(): Promise<void> {
   // .finally runs after the assignment, so a flush with nothing to send never leaves a stale promise behind
   if (!flushing) flushing = sendPending().finally(() => { flushing = null })
   return flushing
