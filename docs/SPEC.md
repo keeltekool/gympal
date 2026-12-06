@@ -15,7 +15,7 @@ This document is self-contained. Read top to bottom; every decision is captured 
 
 ## 1. Why this exists
 
-**The problem.** The owner bought a 6-month 24/7 Fitness membership around 29 Nov 2026. His previous half-year membership went mostly unused. He wants to see every visit and every minute spent in the gym, per month and across the membership, so the habit stays visible and he knows how much of what he paid for he uses.
+**The problem.** The owner bought a 6-month 24/7 Fitness membership "about a week ago" as of 6 Dec 2026 (so around 29 Nov 2026; he enters the exact date and the price himself in Settings once Phase 2 is live, and 29 Nov and €120 in this spec are examples only). His previous half-year membership went mostly unused. He wants to see every visit and every minute spent in the gym, per month and across the membership, so the habit stays visible and he knows how much of what he paid for he uses.
 
 **What exists today.**
 - The 24/7 Fitness app opens the outer door and the turnstile (once a day). It keeps no visit history.
@@ -25,7 +25,7 @@ This document is self-contained. Read top to bottom; every decision is captured 
 
 **The look.** The app is called **GymPal 24/7**. It takes the 24/7 Fitness identity (navy, red, Lato, a logo built from the same slanted 24 and 7 blocks) and drops what makes their app boxy: square full-width bars, outlined white boxes, hard tab cells. It uses calm rounded tiles on a light ground, the way ApplyKit's design system does (`cv-tailor-plus/DESIGN.md`). It should feel like the real club app, only better; that feeling is part of the motivation. The owner also uses it as his own showcase; nothing recruiter-specific is built.
 
-**Why this build matters.** The owner will show this app to 24/7 Fitness in a job interview in December 2026. It is his proof of what he can do with their product, so it is held to the bar of a finished app a club would ship to its members: every screen, state, number and edge case works and looks deliberate, at phone and desktop width. Nothing recruiter-specific is built and nothing says demo; the quality has to speak for itself. This raises the bar on every gate (see §7, Review).
+**Why this build matters.** The owner will show this app to 24/7 Fitness in a job interview with their recruiter, about one week after 6 Dec 2026 (around 13 Dec 2026). He sees many improvement chances in their current boxy app and design, and this build is his way to show them. It also has to be a sound base: the owner has many more ideas to build on it later, so the code must be simple and maintainable, not patched. It is his proof of what he can do with their product, so it is held to the bar of a finished app a club would ship to its members: every screen, state, number and edge case works and looks deliberate, at phone and desktop width. Nothing recruiter-specific is built and nothing says demo; the quality has to speak for itself. This raises the bar on every gate (see §7, Review).
 
 **The user.** One person: the owner, signed in with Google, on an iPhone (home-screen app), with a desktop browser as a second screen.
 
@@ -300,7 +300,7 @@ Summary:
 - **Hosting:** Vercel, auto-deploy from GitHub `main`.
 - **Tests:** `scripts/check-ui-flows.mjs` (Playwright) signs in as a separate test user of the Clerk development instance through a sign-in token, so automated runs never add or remove visits in the owner's record. It runs every flow in §6 at 375 and 1440 px: the browser clock is moved forward to stand in for a sleeping screen, and the 3-hour rule is tested with a session inserted 4 hours in the past for the test user. Each run deletes the test user's sessions at the start and the end.
 - **External services:** none beyond Clerk, Neon and Vercel. No paid AI.
-- **Review:** every phase gate runs the `code-reviewer` agent on **Fable 5.2 at high effort** (owner's order for this build, 6 Dec 2026, because of what the build is for), on top of `/simplify`, the design drift check, the Playwright click-throughs and the production deploy check. The finish adds the independent adversarial review (`review.mjs`) and a full journey from an empty account at 375 and 1440 px.
+- **Review:** every phase gate runs the `code-reviewer` agent on **Fable 5.2 at high effort** (owner's order for this build, 6 Dec 2026, because of what the build is for), on top of `/simplify`, the design drift check, the Playwright click-throughs and the production deploy check. The finish adds the independent adversarial review, also on Fable 5.2 (`REVIEW_MODEL=claude-fable-5-2 node ~/.claude/scripts/review.mjs`; the override was added to the script with the owner's yes on 6 Dec 2026), and a full journey from an empty account at 375 and 1440 px. Every bug found in the 6 Dec code review (Appendix C) gets a regression step that fails on the old code before the fix.
 
 ## 8. API routes
 
@@ -368,3 +368,109 @@ None. The owner answered the review page on 6 Dec 2026 ("yes to all"):
 5. **Logo order:** red "24" block, "7" block, then "GymPal", like "24/7 fitness".
 
 Also settled by the owner on 6 Dec 2026: monthly and overall numbers only, nothing weekly; English only, no other languages; cost per visit in (price in Settings, average drops with every visit); the name GymPal 24/7 with a logo, app icon and browser icon close to 24/7's; nothing built for a recruiter; a hand-added visit counts 45 minutes; Start and End are both required taps.
+
+---
+
+## Appendix A. Decision log (6 Dec 2026, one session)
+
+Everything the owner said or approved, in order. A later line overrides an earlier one. Quotes are his words (dictated, so some are rough).
+
+1. **Goal.** Track every gym visit, with a month-by-month view and a summed-up view, so he sees how much of the half-year membership he uses. Visit days marked on a calendar, "old-school red dot or crossed through", for motivation. His previous half-year membership went mostly to waste.
+2. **Timer.** He did not understand the old counter ("It wasn't ticking from 30 minutes up until the end"). Answer given: a count-up stopwatch with no link to the 30/45/60 pick (the pick only sets 5, 6 or 7 exercises and 3 × 12, 3 × 12 or 4 × 10), which froze whenever iOS paused the page.
+3. **Look.** Emulate the 24/7 Fitness app and website closely (colours, fonts, styling), "not copy and steal", so the app feels like the real club app and motivates him.
+4. **Showcase.** The app is his way into a job at 24/7 Fitness; recruiter interview about one week out. He wants a very close but modernised, "not boxy" version of their app, like the ApplyKit (CV Tailor) design system update that made a boxy app modern. Look at ApplyKit for inspiration.
+5. **Code health.** He asked whether a bigger rewrite beats patching code from one of his first apps. Verdict given and kept: keep the stack, catalog, photos, generator and sign-in; rebuild the data model, session screen, Train, calendar, Settings and every screen's look, in the same repo (Appendix C lists the findings).
+6. **First need.** "first, just getting this normal counter, which takes the workout length selected and simply starts counting time without interruptions from start to end", and "it must work when the iPhone goes idle and the screen goes off".
+7. **Scope this round.** The timer; the calendar of visits (a big, separate view: visits per month and overall within the membership); a box in Settings for the membership (purchase date and length), so the app shows how much of the membership is left and how often he used it.
+8. **Sauna app reference.** The month view must be "very close" to his home sauna app's statistics screen (`docs/reference/sauna-app-month-view.png`): month name, session count, arrows, swipe month by month, marks on visit days. Big-number cards like `docs/reference/sauna-app-cards.png`. Time is computed from the sessions.
+9. **Aggregated view.** A summary view tied to the membership (start date and length; 6 months for him but adjustable): how much of it is used and how consistent he has been.
+10. **Mistakes.** Simple rules so an accidental pick (30 by mistake, then 45) never counts as two practices; "under 1 or 5 minutes… doesn't count". Agreed: one visit per day; a session ended within 5 minutes is discarded; a day's sessions add up.
+11. **Check-in.** Starting the workout is the check-in. No separate check-in button: "it would get tedious and prolong the user flow".
+12. **Running past the pick.** The counter keeps running past the planned length ("instead of 30 minutes, I want to work out an hour. I'm not switching or restarting any new sessions"). END SESSION is mandatory: every visit is two taps, Start and End. The time in between, minute by minute, adds up in the summary view, not the calendar view. The earlier "twice the pick" cap was dropped for the 3-hour forgotten-End fallback.
+13. **Recruiter.** "We build it without the recruiter. I handle the recruiter myself." No demo login, no concept label.
+14. **Backfill.** Marking visits by hand in the calendar is needed (forgot the app, remembered later). Every hand-added session counts as 45 minutes; "there is no other adjustability needed".
+15. **Cost per visit.** Price entered in Settings; the summary shows the average cost per visit, which drops with every visit: "motivation to get it as low as possible… This is a really good additional feature."
+16. **Language.** "App is only in English, and that's sufficient. No more languages." Repeated: "I want only English to exist. I don't want Estonian."
+17. **Name.** "Rename the app GymPal 24/7." His dictation also produced "Chimple 24/7" and "Simple 24/7"; the typed correction is GymPal 24/7, and that is the name.
+18. **Logo and assets.** Logo "very, very analog" to 24/7's; design assets: the app logo, the app icon and the browser tab icon; all colours and UI follow the 24/7 gym styling.
+19. **Monthly only.** "Weekly will create too much visual noise. Monthly is sufficient for me… monthly and overall, these are the two metrics."
+20. **No demo signals.** "nowhere is it shown that it's a demo or something like that." The app must read as a finished product.
+21. **Review page.** All five decisions "yes": Train month line replaces the weekly bar and streak; 5-minute floor; 3-hour fallback; red X across the date; logo order "24 7 GymPal".
+22. **Review quality.** The code reviewer for this build runs on Fable 5.2 at high effort; the importance of the build is written into this spec (§1, tenet 8, §7).
+23. **Approvals.** All approved: the migration on the live Neon database; a Clerk test user for automated runs; the owner's 5 Dec session closing at 30 min under the 3-hour rule; Next.js 16.4.1 to 16.5.0; deleting the replaced code; server functions moved to Frankfurt (fra1); commit and push at every gate with no stop between phases; the finish review on Fable 5.2 through `REVIEW_MODEL`. Membership date and price: the owner enters them himself after Phase 2.
+24. **Handover.** Agreed to hand over to a fresh window before Phase 1, with documentation complete enough that nothing agreed is lost.
+
+## Appendix B. 24/7 Fitness style reference (measured 6 Dec 2026)
+
+Sources: the live CSS of https://24-7fitness.ee/ (`cache/css_*.css` and `compucashweb.ektaco.ee/gymleco/ecal/style/247fitnesstest/style.css`), the site at 390 px, the logo PNG `ui/template/24-7fitness/images/logo/24_7_Color_Positine_Logo_updated.png`, and the App Store listing https://apps.apple.com/ee/app/24-7fitness-ee/id1485421958 (screenshots in `docs/reference/`).
+
+| What | Value | Where 24/7 uses it |
+|---|---|---|
+| Navy | `#1a3b59` | primary buttons, big tiles, links, app background base |
+| Dark navy | `#0e2132` | hover and pressed |
+| Red | `#de1d3d` | main CTA ("LIITU SIIN"), app action buttons ("ÕUEUKS", "PÖÖRDVÄRAV"), section headings, active tab |
+| Error red | `#a40004` | form errors |
+| Logo red / indigo | about `#e2001a` / about `#2a2a82` | logo image only (sampled from the PNG) |
+| Text | `#222` on white; white on navy | |
+| Font | Lato 300, 400, 700, 900 (Google Fonts) | everything; titles 700; buttons and menu in capitals at 400 |
+| Corners | 2 px | buttons and tiles |
+
+Their phone app (opens the door and turnstile, once a day; keeps no visit history): the whole screen navy with a low-poly triangle pattern in darker and lighter navy; logo centred at the top (red "24" block, white "7" block, red italic "fitness.ee"); full-width red buttons with white capital labels and barely rounded corners; list items in boxes with a thin white outline; a white bottom bar of four equal cells split by thin grey lines, red outline icons, no labels, the active cell solid red with a white icon.
+
+Their website: white page; logo red "24" block, indigo "7" block, indigo italic "Fitness"; menu in capitals; big square navy and red tiles with thin outline icons and white capital text; red capital section headings of about 25 px.
+
+What GymPal 24/7 keeps: navy, red, Lato, capital button labels, the slanted 24 and 7 blocks, the navy header area, red for the main action. What it replaces (the boxy parts): square full-width bars become round pill buttons; outlined white boxes become white tiles on a light slate ground; hard tab cells become a tab bar with a soft red active state; the triangle pattern gives way to calm tiles.
+
+Borrowed from ApplyKit's design system (`C:\Users\Kasutaja\Claude_Projects\cv-tailor-plus\DESIGN.md`): calm white tiles on a light ground, no borders or shadows, round controls, role-named tokens in one `@theme` file, screens built from shared components only, a script that refuses raw colours, 4.5:1 contrast for every text pair, light only. ApplyKit uses Geist and coral; GymPal 24/7 uses Lato and the 24/7 navy and red instead.
+
+Interview context, not a feature: their app already opens the turnstile once a day, which is a check-in; in their real system the visit calendar could fill itself.
+
+## Appendix C. Code review findings (6 Dec 2026, before the rebuild)
+
+The rebuild fixes each one. Each bug gets a regression step that fails on today's production first (plan Task 1.1).
+
+1. **Clock freezes.** `src/components/workout-header.tsx:12-19` adds one second per `setInterval` tick; iOS pauses the page when the screen goes off, so the clock stops and resumes from where it stopped. Bug.
+2. **Two clocks.** `src/app/(app)/workout/page.tsx:30-39` keeps a second clock from `Date.now()` at mount; it feeds the end popup and the saved duration, so the popup and the header disagree. Both reset to 00:00 on a reload. Bug.
+3. **Session lost when iOS closes the app.** The running workout lives in `sessionStorage` (`train/page.tsx:60`, `vault/page.tsx:58`, `workout/page.tsx:71`). Bug.
+4. **Ticks never saved.** `POST /api/workout/session` (`route.ts:34`) returns only `sessionId`; the phone never gets exercise row ids, so `PUT /api/workout/exercise` never fires. Every past workout shows 0 exercises done. Bug.
+5. **Swaps and Shuffle not saved.** History shows the original list. Bug.
+6. **Visits lost by the 15-minute rule.** `route.ts:37-53` deletes any session under 900 s, measured with the broken clock; a session never ended stays invisible (history filters `actual_duration >= 900`). The owner's only session (5 Dec) is invisible for this reason. Bug.
+7. **No ownership checks.** `PUT /api/workout/session`, `PUT /api/workout/exercise` and `DELETE /api/vault` change rows by id without checking the signed-in user. Security bug.
+8. **Months in server time.** History and stats cut months and weeks in UTC on Vercel; Estonia is UTC+2, so a visit before 02:00 on the 1st falls in the previous month. Bug.
+9. **Calendar counts sessions, not days**, and opens only the first session of a day. Bug.
+10. **Swap is always 3 × 12**, even in a 60-minute (4 × 10) workout (`workout-generator.ts:115-116`). Bug.
+11. **End has no way back.** The end popup only has "Done", so a mistapped End Workout ends the session. Fixed by "Keep going".
+12. **Next.js 16.4.1** has a moderate advisory (fixed in 16.5.0). `middleware.ts` should be `proxy.ts` in Next 16; `viewport` and `themeColor` belong in a `viewport` export.
+13. **Lint:** 3 errors (`vault/page.tsx:128`, a function named `useWorkout` read as a hook; `workout/page.tsx:31`, `Date.now()` during render; `generate/route.ts:25`, `let` for `const`) and 8 warnings (unused imports); a dead duplicate query in `generate/route.ts:28-35`.
+14. **Region.** No `vercel.json`, so functions run in US East while Neon is in Frankfurt.
+15. **No tests** and no click-through suite.
+16. **Old PRD drift:** the Train page had a week streak and a "3 a week" bar although the PRD said no streaks; both go (Appendix A, items 19 and 21).
+
+## Appendix D. Environment and data (6 Dec 2026)
+
+- Repo `C:\Users\Kasutaja\Claude_Projects\gym-app`, GitHub `keeltekool/gympal`, branch `master`; Vercel auto-deploys `master` to https://gym-app-eight-phi.vercel.app.
+- Neon project `gympal` (`lucky-lake-11063794`), aws-eu-central-1, PostgreSQL 17.12; 7.6 MB used of the free 0.5 GB. Rows: 1 session (owner, started 2026-12-05 12:12 UTC, 30 min planned, never ended, 0 of 5 ticked), 5 exercise rows, 1 vault workout, 1 settings row. Not Supabase.
+- Clerk app `app_3B1tF1MuLepM04cOUisKwrwdL6Y`, development instance keys (`pk_test`, `sk_test`) in production; Google sign-in only. The owner signs in as egertv@gmail.com.
+- `.env.local` holds `DATABASE_URL` and the Clerk keys; read it with Grep in count mode only.
+- Playwright comes from `~/.claude/scripts/node_modules` (1.61.1) through `createRequire("C:/Users/Kasutaja/.claude/scripts/")`, as in other projects' `check-ui-flows.mjs`.
+- Deploy: `node ~/.claude/scripts/ship.mjs [--flows a,b] <routes>` from the repo root; it runs `scripts/check-ui-flows.mjs <url> --only a,b`.
+- What the 30/45/60 pick does (unchanged): 5 exercises (squat, hinge, push, pull, core) at 3 × 12; 6 (+ lunge) at 3 × 12; 7 (+ a second push) at 4 × 10. 36 exercises in tiers A, B, C; 72 photos in `public/exercises/`.
+- Earlier docs: `PRD.md`, `RESEARCH.md`, `EXERCISE-CATALOG.md` (03/2026). This spec overrides them where they differ.
+
+## Appendix E. Proposed and dropped (do not propose again)
+
+- A separate CHECK IN button (Start is the check-in).
+- Day and Week tabs; a weekly consistency metric ("weeks with a visit", "visits a week"); the weekly bar and week streak on Train.
+- Counting time up to twice the picked length (replaced by the 3-hour fallback).
+- Estonian, Russian, or an EST | ENG switch.
+- A demo login, a "Concept by …" line, a production Clerk domain for a recruiter link.
+- Time stats in the Month view.
+- Navy all over like their app (light ground with a navy header tile was chosen).
+- GymPal with its own non-24/7 wordmark (replaced by the 24/7-like logo).
+- More than one membership or a membership history; editing a hand-added visit's time.
+
+## Appendix F. What the owner does
+
+- After Phase 1 is live: delete the app from the iPhone home screen and add it again from Safari, to get the new icon.
+- At the next gym session after Phase 1: check that the clock is right after the screen wakes, and that ticks are still there after reopening the app.
+- After Phase 2 is live: enter the real membership start date, length and price in Settings.
