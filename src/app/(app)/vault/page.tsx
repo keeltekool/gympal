@@ -66,7 +66,7 @@ export default function VaultPage() {
 
   return (
     <div className="px-5 pt-14">
-      <h1 className="mb-6 text-[28px] font-bold text-foreground">Vault</h1>
+      <h1 className="mb-6 text-display font-bold text-foreground">Vault</h1>
 
       {workouts.length === 0 ? (
         <p className="text-center text-text-tertiary">

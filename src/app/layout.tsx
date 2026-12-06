@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Lato } from 'next/font/google'
 import { ClerkProvider } from '@clerk/nextjs'
+import { THEME_COLOR } from '@/components/brand/theme'
 import './globals.css'
 
 const lato = Lato({ variable: '--font-lato', subsets: ['latin'], weight: ['400', '700'] })
@@ -18,7 +19,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#1a3b59',
+  themeColor: THEME_COLOR,
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

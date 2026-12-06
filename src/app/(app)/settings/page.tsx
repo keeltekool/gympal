@@ -35,7 +35,7 @@ export default function SettingsPage() {
 
   return (
     <div className="px-5 pt-14">
-      <h1 className="mb-8 text-[28px] font-bold text-foreground">Settings</h1>
+      <h1 className="mb-8 text-display font-bold text-foreground">Settings</h1>
 
       {/* Default Duration */}
       <div className="mb-8">

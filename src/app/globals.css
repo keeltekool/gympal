@@ -1,61 +1,35 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@import './tokens.css';
 
-:root {
-  --background: #0a0a12;
-  --foreground: #e8e8f0;
-  --card: #14141e;
-  --card-elevated: #1e1e2c;
-  --border: #222230;
-  --text-secondary: #9898ae;
-  --text-tertiary: #5a5a72;
-  --accent: #c8ff00;
-  --accent-dim: rgba(200, 255, 0, 0.15);
-  --teal: #00e5c7;
-  --danger: #ff4d6a;
+@layer base {
+  html {
+    background: var(--color-ground);
+    scrollbar-color: var(--color-sunken-pressed) transparent;
+  }
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    /* An app, not a page: no pull-to-refresh bounce, no tap flash, no double-tap zoom, no long-press text selection */
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  ::selection {
+    background: var(--color-brand-tint);
+    color: var(--color-ink);
+  }
+  input {
+    caret-color: var(--color-brand);
+  }
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-elevated: var(--card-elevated);
-  --color-border: var(--border);
-  --color-text-secondary: var(--text-secondary);
-  --color-text-tertiary: var(--text-tertiary);
-  --color-accent: var(--accent);
-  --color-accent-dim: var(--accent-dim);
-  --color-teal: var(--teal);
-  --color-danger: var(--danger);
-  --font-sans: var(--font-lato);
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-lato), sans-serif;
-  /* Prevent iOS overscroll bounce/pull-to-refresh */
-  overscroll-behavior: none;
-  /* Prevent text selection during workout taps */
-  -webkit-user-select: none;
-  user-select: none;
-  /* Prevent iOS tap highlight */
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* Allow text selection in detail/info views */
+/* Reading views (exercise instructions) allow selecting text */
 .selectable {
   -webkit-user-select: text;
   user-select: text;
-}
-
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 4px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 2px;
 }

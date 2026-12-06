@@ -41,7 +41,7 @@ export default function ExercisesPage() {
 
   return (
     <div className="px-5 pt-14">
-      <h1 className="mb-1 text-[28px] font-bold text-foreground">Exercises</h1>
+      <h1 className="mb-1 text-display font-bold text-foreground">Exercises</h1>
       <p className="mb-5 text-sm text-text-secondary">{exercises.length} exercises in the library</p>
 
       {/* Body group tabs */}
