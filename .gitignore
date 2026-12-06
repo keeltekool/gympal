@@ -45,3 +45,7 @@ hevy-*.png
 next-env.d.ts
 
 .vercel
+
+# generated review pages (html-plan pack output)
+docs/*.packed.html
+docs/*.artifact.html

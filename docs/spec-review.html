@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>GymPal 24/7 Rebuild</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,900&display=swap">
+<link rel="stylesheet" href="htmlplan.css">
+<script src="htmlplan.js" defer></script>
+<style data-mock-shared>
+  .app { font: 15px/1.35 Lato, -apple-system, "Segoe UI", sans-serif; background: #eef1f5; color: #14202b; padding: 14px; border-radius: 22px; display: grid; gap: 10px; }
+  .app b { font-weight: 700; }
+  .hero { background: #1a3b59; color: #fff; border-radius: 18px; padding: 16px; display: grid; gap: 8px; }
+  .hero small { color: #c9d6e2; font-size: 13px; }
+  .tile { background: #fff; border-radius: 16px; padding: 14px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .cap { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #5b6b7a; }
+  .muted { color: #5b6b7a; }
+  .pill { display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 999px; background: #de1d3d; color: #fff; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 14px; }
+  .pill.sec { background: #e3e8ee; color: #1a3b59; }
+  .pill.txt { background: transparent; color: #c0152f; height: 40px; }
+  .seg { display: flex; background: #e3e8ee; border-radius: 999px; padding: 3px; }
+  .seg span { flex: 1; text-align: center; padding: 9px 0; border-radius: 999px; font-weight: 700; font-size: 14px; color: #5b6b7a; }
+  .seg .on { background: #fff; color: #1a3b59; }
+  .logo { display: inline-flex; align-items: center; gap: 3px; }
+  .blk { display: inline-flex; align-items: center; justify-content: center; transform: skewX(-12deg); height: 30px; padding: 0 7px; border-radius: 2px; }
+  .blk i { transform: skewX(12deg); font-style: normal; font-weight: 900; font-size: 21px; line-height: 1; }
+  .blk.r { background: #de1d3d; color: #fff; } .blk.n { background: #1a3b59; color: #fff; } .blk.w { background: #fff; color: #1a3b59; }
+  .wm { font-weight: 900; font-style: italic; font-size: 25px; color: #1a3b59; margin-left: 7px; letter-spacing: -.01em; }
+  .inv .wm { color: #fff; }
+  .clk { display: flex; align-items: baseline; gap: 8px; }
+  .clock { font-variant-numeric: tabular-nums; font-weight: 900; font-size: 46px; line-height: 1; }
+  .over { background: #de1d3d; border-radius: 12px; padding: 4px 10px; }
+  .bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.22); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #fff; border-radius: 99px; }
+  .bar.lt { background: #e3e8ee; } .bar.lt i { background: #de1d3d; }
+  .ex { display: grid; grid-template-columns: 48px 1fr auto auto; gap: 10px; align-items: center; background: #fff; border-radius: 16px; padding: 10px; }
+  .ex.next { background: #fdf0f2; }
+  .ex.done { opacity: .55; }
+  .ex small { display: block; color: #5b6b7a; font-size: 13px; }
+  .thumb { width: 48px; height: 48px; border-radius: 12px; background: #d9e0e8; }
+  .dice { color: #5b6b7a; font-size: 20px; }
+  .tick { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #b8c3ce; }
+  .tick.on { background: #1a3b59; border-color: #1a3b59; }
+  .tools { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; color: #1a3b59; padding: 0 4px; }
+  .sheet { background: #fff; border-radius: 22px 22px 16px 16px; padding: 18px; display: grid; gap: 10px; text-align: center; }
+  .sheet h3 { margin: 0; font-size: 19px; }
+  .big { font-weight: 900; font-size: 34px; font-variant-numeric: tabular-nums; color: #1a3b59; }
+  .mh { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; text-align: center; }
+  .mh span { font-size: 22px; color: #1a3b59; font-weight: 700; }
+  .mh b { display: block; font-size: 18px; } .mh small { color: #5b6b7a; font-weight: 700; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+  .cal .h { font-size: 12px; font-weight: 700; color: #5b6b7a; padding: 4px 0; }
+  .d { height: 40px; display: grid; place-items: center; font-weight: 700; position: relative; font-variant-numeric: tabular-nums; }
+  .d.f { color: #b6c0ca; }
+  .d.x > span { position: relative; z-index: 1; }
+  .d.x::before, .d.x::after { content: ""; position: absolute; z-index: 0; width: 34px; height: 3px; background: #de1d3d; border-radius: 2px; transform: rotate(45deg); }
+  .d.x::after { transform: rotate(-45deg); }
+  .d.t span { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; outline: 2px solid #1a3b59; outline-offset: -2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat b { display: block; font-size: 26px; font-weight: 900; color: #1a3b59; font-variant-numeric: tabular-nums; }
+  .stat small { color: #5b6b7a; font-size: 13px; }
+  .stat .k { font-size: 12px; font-weight: 700; color: #14202b; }
+  .wide { grid-column: 1 / -1; }
+  .mrow { display: grid; grid-template-columns: 64px 1fr 116px; gap: 8px; align-items: center; font-size: 13px; }
+  .mrow .bar { height: 10px; }
+  .mrow.now .bar i { background: #de1d3d; } .mrow .bar i { background: #1a3b59; }
+  .field { text-align: left; display: grid; gap: 4px; }
+  .field span { font-size: 12px; font-weight: 700; color: #5b6b7a; }
+  .field div { background: #eef1f5; border-radius: 12px; padding: 12px; font-weight: 700; }
+  .icon { width: 96px; height: 96px; background: #fff; border-radius: 22px; display: grid; place-items: center; }
+  .fav { width: 32px; height: 32px; display: grid; place-items: center; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: #fff; border-radius: 18px; padding: 6px; text-align: center; font-size: 11px; font-weight: 700; color: #5b6b7a; }
+  .tabs span { padding: 6px 0; border-radius: 12px; }
+  .tabs .on { background: #fdecef; color: #c0152f; }
+  .top { display: flex; align-items: center; gap: 28px; background: #fff; border-radius: 16px; padding: 12px 18px; font-weight: 700; color: #5b6b7a; font-size: 14px; }
+  .top .on { color: #c0152f; }
+</style>
+<body>
+
+<header>
+  <h1>Rebuilding GymPal as GymPal 24/7</h1>
+  <doc-changes new="20" changed="17" deleted="9"></doc-changes>
+  <details class="thread"><summary>Why · 10 requests</summary>
+    <doc-quote via="prompt" from="Egert">I want to definitely track all my goings there to see my progress and how much I'm utilizing this subscription.</doc-quote>
+    <doc-quote via="prompt" from="Egert">I didn't understand at all how the counter was running</doc-quote>
+    <doc-quote via="prompt" from="Egert">Also, it must work when the iPhone goes idle and the screen goes off.</doc-quote>
+    <doc-quote via="prompt" from="Egert">When I click End Session, this is mandatory. With each gym visit, there are always at least two pushes of a button: Start Session and End Session.</doc-quote>
+    <doc-quote via="prompt" from="Egert">I want exactly this very analog monthly view about visits.</doc-quote>
+    <doc-quote via="prompt" from="Egert">Monthly is sufficient for me. And overall, I would say monthly and overall, these are the two metrics.</doc-quote>
+    <doc-quote via="prompt" from="Egert">when I backfill the calendar myself manually … they just get the default 45 minutes as the length.</doc-quote>
+    <doc-quote via="prompt" from="Egert">each and every time I lay down an additional session, the average gets smaller, logically, yes.</doc-quote>
+    <doc-quote via="prompt" from="Egert">Rename the app GymPal 24/7.</doc-quote>
+    <doc-quote via="prompt" from="Egert">Create this logo design very, very analog to that, and also all the coloring and UI design colors and stuff like that are following this 24/7 gym stylings.</doc-quote>
+  </details>
+</header>
+
+<main>
+<doc-plan>
+
+<!-- ═════ 1 · Train ═════ -->
+<doc-claim>
+  <p>One tap on START SESSION starts the visit.</p>
+  <doc-mock frame="none" w="360" caption="Train at 375 px. The numbers are examples."><template>
+<div class="app">
+  <div class="hero" data-ref="head">
+    <span class="logo inv"><span class="blk r"><i>24</i></span><span class="blk w"><i>7</i></span><span class="wm">GymPal</span></span>
+    <div>December: <b>3 visits</b></div>
+  </div>
+  <div class="seg"><span>30 min</span><span class="on">45 min</span><span>60 min</span></div>
+  <div class="pill" data-ref="start">Start session</div>
+  <div class="tile row"><div><div class="cap">Last session</div><b>Thu 3 Dec · 47 min · 5 exercises</b></div><span class="muted">›</span></div>
+</div></template>
+    <doc-pin ref="start" anchor="r" title="The check-in">No other button.</doc-pin>
+    <doc-pin ref="head" anchor="tr" title="Month line">See 1.1.</doc-pin>
+  </doc-mock>
+
+  <doc-claim>
+    <p>Train shows the visits of this month, not of this week.</p>
+    <doc-code title="GET /api/train · sketch" lang="json">
+<script type="text/plain">
+{
+  "month": "2026-12",
+  "monthVisits": 3,
+  "lastSession": { "day": "2026-12-03", "minutes": 47, "exercises": 5, "source": "workout" }
+}
+</script>
+    </doc-code>
+    <doc-ask id="trainline">
+      <p>What does the top of Train show?</p>
+      <label><input type="radio" name="trainline" value="month" checked> The month line <small>"December: 3 visits"</small></label>
+      <label><input type="radio" name="trainline" value="week"> The old weekly bar and streak <small>against "monthly only"</small></label>
+      <label><input type="radio" name="trainline" value="none"> Nothing <small>only the logo</small></label>
+    </doc-ask>
+  </doc-claim>
+
+  <doc-claim>
+    <p>START SESSION saves the session and gives the phone its exercise ids.</p>
+    <doc-calls title="Start" caption="One call replaces the two calls of today.">
+<script type="text/plain">
+~ handleStartWorkout()                              @ src/app/(app)/train/page.tsx:43
+-   POST /api/workout/generate                      @ src/app/(app)/train/page.tsx:46
+-   POST /api/workout/session                       @ src/app/(app)/train/page.tsx:53
++   POST /api/session { minutes }                   @ src/app/api/session/route.ts:1
+
++ **startSession**(userId, minutes)                 @ src/lib/sessions.ts:1
++   **closeStale**(userId)                          @ src/lib/sessions.ts:1   -- the 3-hour rule runs first
+    generateWorkout({ duration, recentExercises })  @ src/lib/workout-generator.ts:69
++   insert workout_sessions and workout_exercises   @ src/lib/sessions.ts:1
++   return the session with exercise ids            @ src/lib/sessions.ts:1
+</script>
+    </doc-calls>
+    <doc-claim at="src/app/api/workout/session/route.ts:34">
+      <p><b>route.ts:34</b> · POST returns only sessionId</p>
+      <doc-code src="src/app/api/workout/session/route.ts" lines="21-34" hl="34">
+        <doc-pin line="34" tone="risk" title="No exercise ids go back">So no tick ever reaches the database.</doc-pin>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 2 · Clock ═════ -->
+<doc-claim>
+  <p>The clock counts down from the picked length.</p>
+  <doc-mock frame="none" w="360" caption="Session at 375 px, 5 min 47 s after the start of a 30-minute session."><template>
+<div class="app">
+  <div class="hero">
+    <b>Full body · 30 min</b>
+    <div class="clk" data-ref="clock"><span class="clock">24:13</span><small>left</small></div>
+    <div class="bar"><i style="width:40%"></i></div>
+    <small>2 of 5 done</small>
+  </div>
+  <div class="tools"><span>Save to Vault</span><span>↻ Shuffle</span></div>
+  <div class="ex next"><span class="thumb"></span><div><b>Barbell Squat</b><small>3 × 12 · barbell</small></div><span class="dice">⚄</span><span class="tick"></span></div>
+  <div class="ex done"><span class="thumb"></span><div><b>Romanian Deadlift</b><small>3 × 12 · barbell</small></div><span class="dice">⚄</span><span class="tick on"></span></div>
+  <div class="ex"><span class="thumb"></span><div><b>Pull-ups</b><small>3 × 12 · body only</small></div><span class="dice">⚄</span><span class="tick"></span></div>
+  <div class="pill" data-ref="end">End session</div>
+</div></template>
+    <doc-pin ref="clock" anchor="r" title="One clock">Now minus the saved start.</doc-pin>
+    <doc-pin ref="end" anchor="r" title="Required">See 3.</doc-pin>
+  </doc-mock>
+
+  <doc-claim>
+    <p>The clock uses the saved start time, so sleep cannot stop it.</p>
+    <doc-code title="session-clock.ts · sketch" lang="ts">
+<script type="text/plain">
+export function sessionClock(startedAt: string, plannedMin: number, now = Date.now()) {
+  const elapsed = Math.floor((now - Date.parse(startedAt)) / 1000)
+  const left = plannedMin * 60 - elapsed
+  return left >= 0
+    ? { state: 'left', text: mmss(left) }       // 24:13
+    : { state: 'over', text: '+' + mmss(-left) } // +04:12
+}
+// The screen calls it every second and on each "visibilitychange".
+</script>
+    </doc-code>
+    <doc-claim at="src/components/workout-header.tsx:16">
+      <p><b>workout-header.tsx:16</b> · the clock of today counts ticks</p>
+      <doc-code src="src/components/workout-header.tsx" lines="11-19" hl="16">
+        <doc-pin line="16" tone="risk" title="One tick, one second">iOS stops the ticks when the screen goes off.</doc-pin>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>After zero, the clock shows the time over in red.</p>
+    <doc-mock frame="none" w="360" caption="The same session at 34 min 12 s."><template>
+<div class="app">
+  <div class="hero">
+    <b>Full body · 30 min</b>
+    <div class="clk"><span class="clock over">+04:12</span><small>over</small></div>
+    <div class="bar"><i style="width:80%"></i></div>
+    <small>4 of 5 done</small>
+  </div>
+</div></template>
+    </doc-mock>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The session stays the same after iOS closes the app.</p>
+    <doc-calls title="Keep the session" caption="The server holds every tick. The phone holds a copy.">
+<script type="text/plain">
+~ <SessionPage/>                                   @ src/app/(app)/workout/page.tsx:24
+-   sessionStorage.getItem('activeWorkout')        @ src/app/(app)/workout/page.tsx:71   -- iOS clears it
++   **saveLocal**(session)                         @ src/lib/active-session.ts:1          -- localStorage
++   PATCH /api/session/[id]/exercise/[exerciseId]  @ src/app/api/session/[id]/exercise/[exerciseId]/route.ts:1
+
+~ <TrainPage/>                                     @ src/app/(app)/train/page.tsx:22
++   GET /api/session                               @ src/app/api/session/route.ts:1      -- a running session opens Session
+</script>
+    </doc-calls>
+    <doc-claim at="src/app/(app)/train/page.tsx:60">
+      <p><b>train/page.tsx:60</b> · the session of today lives in tab storage</p>
+      <doc-code src="src/app/(app)/train/page.tsx" lines="56-66" hl="60">
+        <doc-pin line="60" tone="risk" title="sessionStorage">Lost when iOS closes the app.</doc-pin>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 3 · End rules ═════ -->
+<doc-claim>
+  <p>END SESSION and three rules decide what counts.</p>
+  <doc-machine name="session" caption="Tap a state to see its screen.">
+<script type="text/plain">
+machine session initial running
+state running          # The clock runs. The day counts after 5 minutes.
+state ending           # The End sheet is open.
+state saved final      # Saved with its real minutes.
+state discarded final  # Under 5 minutes. Nothing stays.
+state closed final     # Open for 3 hours. Saved at its planned length.
+
+| running | ending    | saved |
+| closed  | discarded | .     |
+
+running -end->     ending    : END SESSION
+ending  -keep->    running   : Keep going
+ending  -save->    saved     : 5 min +
+ending  -discard-> discarded : under 5 min
+running -stale->   closed    : 3 h
+</script>
+    <div data-state="running"><doc-mock frame="none" w="360"><template>
+<div class="app"><div class="hero"><b>Full body · 30 min</b><div class="clk"><span class="clock">24:13</span><small>left</small></div><small>2 of 5 done</small></div></div></template></doc-mock></div>
+    <div data-state="ending"><doc-mock frame="none" w="360"><template>
+<div class="app"><div class="sheet"><h3>End session?</h3><div class="big">47 min</div><span class="muted">4 of 5 done</span><div class="pill">End session</div><div class="pill sec">Keep going</div></div></div></template></doc-mock></div>
+    <div data-state="discarded"><doc-mock frame="none" w="360"><template>
+<div class="app"><div class="sheet"><h3>End session?</h3><span class="muted">Under 5 minutes, so it won't be saved.</span><div class="pill">End and discard</div><div class="pill sec">Keep going</div></div></div></template></doc-mock></div>
+    <div data-state="saved"><doc-mock frame="none" w="360"><template>
+<div class="app"><div class="hero"><span class="logo inv"><span class="blk r"><i>24</i></span><span class="blk w"><i>7</i></span><span class="wm">GymPal</span></span><div>December: <b>4 visits</b></div></div><div class="tile row"><div><div class="cap">Last session</div><b>Sun 6 Dec · 47 min · 5 exercises</b></div><span class="muted">›</span></div></div></template></doc-mock></div>
+    <div data-state="closed"><doc-mock frame="none" w="360"><template>
+<div class="app"><div class="sheet"><h3>Sat 5 Dec 2026</h3><div class="big">30 min</div><span class="muted">0 of 5 done</span><div class="pill txt">Remove visit</div></div></div></template></doc-mock></div>
+  </doc-machine>
+
+  <doc-claim>
+    <p>A session that ends under 5 minutes leaves nothing.</p>
+    <doc-code title="sessions.ts · endSession · sketch" lang="ts">
+<script type="text/plain">
+export async function endSession(userId: string, id: string) {
+  const s = await getOwnSession(userId, id)          // 404 if not this user's
+  const seconds = Math.floor((Date.now() - s.startedAt.getTime()) / 1000)
+  if (seconds < 300) {
+    await deleteSession(userId, id)                  // its exercises go with it
+    return { saved: false }
+  }
+  await closeSession(userId, id, seconds)
+  return { saved: true, seconds }
+}
+</script>
+    </doc-code>
+    <doc-ask id="floor">
+      <p>From how many minutes does a session count?</p>
+      <div class="opts-row">
+        <label><input type="radio" name="floor" value="5" checked> 5 minutes</label>
+        <label><input type="radio" name="floor" value="1"> 1 minute</label>
+      </div>
+    </doc-ask>
+    <doc-claim at="src/app/api/workout/session/route.ts:47">
+      <p><b>route.ts:47</b> · the 15-minute rule of today goes</p>
+      <doc-code src="src/app/api/workout/session/route.ts" lines="37-53" hl="39,47-52">
+        <doc-pin line="47" tone="risk" title="Deletes real visits">Measured with the broken clock.</doc-pin>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A session open for 3 hours closes at its planned length.</p>
+    <doc-code title="sessions.ts · closeStale · sketch" lang="sql">
+<script type="text/plain">
+-- runs before every read of sessions, visits or numbers
+UPDATE workout_sessions
+SET completed_at    = started_at + make_interval(mins => duration),
+    actual_duration = duration * 60
+WHERE clerk_user_id = $1
+  AND completed_at IS NULL
+  AND started_at < now() - interval '3 hours';
+</script>
+    </doc-code>
+    <doc-ask id="fallback">
+      <p>After how long does a forgotten session close?</p>
+      <div class="opts-row">
+        <label><input type="radio" name="fallback" value="3" checked> 3 hours</label>
+        <label><input type="radio" name="fallback" value="2"> 2 hours</label>
+        <label><input type="radio" name="fallback" value="4"> 4 hours</label>
+      </div>
+    </doc-ask>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A day counts as one visit, and its sessions add their minutes.</p>
+    <doc-code title="visits.ts · visit days of a month · sketch" lang="sql">
+<script type="text/plain">
+SELECT DISTINCT (started_at AT TIME ZONE 'Europe/Tallinn')::date AS day
+FROM workout_sessions
+WHERE clerk_user_id = $1
+  AND started_at >= $2 AND started_at < $3          -- month bounds, Estonian time
+  AND (source = 'manual'
+       OR actual_duration >= 300
+       OR (completed_at IS NULL AND started_at <= now() - interval '5 minutes'));
+</script>
+    </doc-code>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 4 · Progress ═════ -->
+<doc-claim>
+  <p>Progress shows each month as a calendar with the visit days crossed out.</p>
+  <doc-mock frame="none" w="360" caption="December 2026. The visits on 1, 3 and 5 Dec are examples."><template>
+<div class="app">
+  <div class="seg"><span class="on">Month</span><span>Summary</span></div>
+  <div class="tile">
+    <div class="mh"><span>‹</span><div><b>December 2026</b><small>Visits: 3</small></div><span>›</span></div>
+    <div class="cal">
+      <span class="h">Mo</span><span class="h">Tu</span><span class="h">We</span><span class="h">Th</span><span class="h">Fr</span><span class="h">Sa</span><span class="h">Su</span>
+      <span class="d"></span><span class="d x" data-ref="x"><span>1</span></span><span class="d">2</span><span class="d x"><span>3</span></span><span class="d">4</span><span class="d x"><span>5</span></span><span class="d t" data-ref="today"><span>6</span></span>
+      <span class="d f">7</span><span class="d f">8</span><span class="d f">9</span><span class="d f">10</span><span class="d f">11</span><span class="d f">12</span><span class="d f">13</span>
+      <span class="d f">14</span><span class="d f">15</span><span class="d f">16</span><span class="d f">17</span><span class="d f">18</span><span class="d f">19</span><span class="d f">20</span>
+      <span class="d f">21</span><span class="d f">22</span><span class="d f">23</span><span class="d f">24</span><span class="d f">25</span><span class="d f">26</span><span class="d f">27</span>
+      <span class="d f">28</span><span class="d f">29</span><span class="d f">30</span><span class="d f">31</span><span class="d"></span><span class="d"></span><span class="d"></span>
+    </div>
+  </div>
+</div></template>
+    <doc-pin ref="x" anchor="bl" title="Visit day">Red X across the date.</doc-pin>
+    <doc-pin ref="today" anchor="tr" title="Today">Navy ring.</doc-pin>
+  </doc-mock>
+  <doc-ask id="marker">
+    <p>How does a visit day look?</p>
+    <label><input type="radio" name="marker" value="x" checked> A red X across the date <small>"crossed out", as you said</small></label>
+    <label><input type="radio" name="marker" value="circle"> A red filled circle, white date <small>as in your sauna app</small></label>
+  </doc-ask>
+
+  <doc-claim>
+    <p>A tap on a day adds or removes a visit.</p>
+    <doc-mock frame="none" w="360" caption="Top: a day with no visit. Bottom: a day with a visit."><template>
+<div class="app">
+  <div class="sheet"><h3>Thu 3 Dec 2026</h3><span class="muted">No visit.</span><div class="pill" data-ref="add">Add visit</div><span class="muted">Counts as 45 min.</span></div>
+  <div class="sheet"><h3>Sat 5 Dec 2026</h3><div class="big">47 min</div><span class="muted">4 of 5 done</span><div class="pill txt" data-ref="rm">Remove visit</div></div>
+</div></template>
+      <doc-pin ref="add" anchor="r" title="Fixed 45 minutes">No time to type.</doc-pin>
+      <doc-pin ref="rm" anchor="r" title="Asks once">Then deletes the sessions of that day.</doc-pin>
+    </doc-mock>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A visit that the owner adds counts as 45 minutes.</p>
+    <doc-code title="visits.ts · addVisit · sketch" lang="sql">
+<script type="text/plain">
+-- only on a day with no visit; else 409
+INSERT INTO workout_sessions
+  (clerk_user_id, duration, source, started_at, completed_at, actual_duration, exercise_count)
+VALUES
+  ($1, 45, 'manual',
+   timestamp '2026-12-03 12:00' AT TIME ZONE 'Europe/Tallinn',
+   timestamp '2026-12-03 12:45' AT TIME ZONE 'Europe/Tallinn',
+   2700, 0);
+</script>
+    </doc-code>
+  </doc-claim>
+
+  <doc-claim>
+    <p>Summary shows the membership numbers overall and by month.</p>
+    <doc-mock frame="none" w="360" caption="Membership from 29 Nov 2026, 6 months, €120. Visits and price are examples."><template>
+<div class="app">
+  <div class="seg"><span>Month</span><span class="on">Summary</span></div>
+  <div class="hero">
+    <div class="row"><b style="font-size:22px">Day 8 of 181</b><small>173 days left</small></div>
+    <div class="bar"><i style="width:4.4%"></i></div>
+    <small>29 Nov 2026 to 28 May 2027</small>
+  </div>
+  <div class="cap">Overall</div>
+  <div class="grid2">
+    <div class="tile stat"><div class="k">Visits</div><b>3</b><small>in this membership</small></div>
+    <div class="tile stat"><div class="k">Gym time</div><b>2 h 21 min</b><small>in total</small></div>
+    <div class="tile stat"><div class="k">Average</div><b>47 min</b><small>per visit</small></div>
+    <div class="tile stat" data-ref="cost"><div class="k">Cost per visit</div><b>€40.00</b><small>€120 ÷ 3 visits</small></div>
+    <div class="tile stat wide"><div class="k">Last visit</div><b>1 day ago</b></div>
+  </div>
+  <div class="cap">By month</div>
+  <div class="tile" style="display:grid;gap:8px">
+    <div class="mrow"><span>Nov 2026</span><div class="bar lt"><i style="width:0%"></i></div><span class="muted">0 visits</span></div>
+    <div class="mrow now"><span><b>Dec 2026</b></span><div class="bar lt"><i style="width:25%"></i></div><span><b>3 · 2 h 21 min</b></span></div>
+    <div class="mrow"><span>Jan 2027</span><div class="bar lt"></div><span></span></div>
+    <div class="mrow"><span>Feb 2027</span><div class="bar lt"></div><span></span></div>
+    <div class="mrow"><span>Mar 2027</span><div class="bar lt"></div><span></span></div>
+    <div class="mrow"><span>Apr 2027</span><div class="bar lt"></div><span></span></div>
+    <div class="mrow"><span>May 2027</span><div class="bar lt"></div><span></span></div>
+  </div>
+</div></template>
+      <doc-pin ref="cost" anchor="tr" title="Goes down">With every visit. See 4.4.</doc-pin>
+    </doc-mock>
+  </doc-claim>
+
+  <doc-claim>
+    <p>Cost per visit gets smaller with each visit.</p>
+    <doc-code title="summary.ts · sketch" lang="ts">
+<script type="text/plain">
+const costPerVisitCents =
+  priceCents != null && visits > 0 ? Math.round(priceCents / visits) : null
+// €120.00 price: 1 visit → €120.00 · 4 visits → €30.00 · 40 visits → €3.00
+// null: no price → no tile; 0 visits → "No visits yet"
+</script>
+    </doc-code>
+  </doc-claim>
+
+  <doc-claim>
+    <p>Settings holds the membership: start date, length and price.</p>
+    <doc-mock frame="none" w="360" caption="The membership sheet. Length is 1 to 24 months."><template>
+<div class="app">
+  <div class="sheet">
+    <h3>Membership</h3>
+    <label class="field"><span>Start date</span><div>29 Nov 2026</div></label>
+    <label class="field"><span>Length</span><div>6 months</div></label>
+    <label class="field"><span>Price</span><div>€120.00</div></label>
+    <span class="muted" data-ref="ends">Ends 28 May 2027</span>
+    <div class="pill">Save</div>
+    <div class="pill sec">Cancel</div>
+  </div>
+</div></template>
+      <doc-pin ref="ends" anchor="r" title="Live end date">Changes with the fields.</doc-pin>
+    </doc-mock>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 5 · Look ═════ -->
+<doc-claim>
+  <p>Every screen uses the 24/7 Fitness colours, font and slanted blocks.</p>
+  <doc-mock frame="none" w="440" caption="Logo on light and on navy, the app icon, the tab icon and the tab bar."><template>
+<div class="app">
+  <div class="tile"><span class="logo"><span class="blk r"><i>24</i></span><span class="blk n"><i>7</i></span><span class="wm">GymPal</span></span></div>
+  <div class="hero"><span class="logo inv"><span class="blk r"><i>24</i></span><span class="blk w"><i>7</i></span><span class="wm">GymPal</span></span></div>
+  <div class="row" style="justify-content:flex-start;gap:18px">
+    <div class="icon" data-ref="icon"><span class="logo"><span class="blk r"><i>24</i></span><span class="blk n"><i>7</i></span></span></div>
+    <div class="fav tile" data-ref="fav"><span class="logo" style="transform:scale(.42)"><span class="blk r"><i>24</i></span><span class="blk n"><i>7</i></span></span></div>
+  </div>
+  <div class="tabs"><span class="on">Train</span><span>Progress</span><span>Exercises</span><span>Vault</span><span>Settings</span></div>
+</div></template>
+    <doc-pin ref="icon" anchor="tr" title="App icon">Home screen, 180 to 512 px.</doc-pin>
+    <doc-pin ref="fav" anchor="r" title="Tab icon">Browser tab, 32 px.</doc-pin>
+  </doc-mock>
+  <doc-ask id="logo">
+    <p>In which order does the logo read?</p>
+    <label><input type="radio" name="logo" value="blocks-first" checked> 24 7 GymPal <small>the same order as "24 7 fitness"</small></label>
+    <label><input type="radio" name="logo" value="name-first"> GymPal 24 7 <small>the order of the app name</small></label>
+  </doc-ask>
+
+  <doc-claim>
+    <p>One token file holds every colour, corner and the font.</p>
+    <doc-code title="tokens.css · sketch" lang="css">
+<script type="text/plain">
+@theme {
+  --color-brand: #de1d3d;          /* 24/7 red: main actions, time over, this month */
+  --color-brand-pressed: #b8122f;
+  --color-navy: #1a3b59;           /* 24/7 navy: header tile, titles, the 7 block */
+  --color-navy-pressed: #0e2132;
+  --color-ground: #eef1f5;         /* page */
+  --color-surface: #ffffff;        /* tiles and sheets */
+  --color-ink: #14202b;
+  --color-muted: #5b6b7a;
+  --radius-tile: 16px;
+  --radius-control: 999px;         /* round buttons, not their square bars */
+  --font-sans: var(--font-lato);   /* 400, 700; 900 italic for the logo */
+}
+</script>
+    </doc-code>
+  </doc-claim>
+
+  <doc-claim>
+    <p>On a desktop, Month and Summary sit side by side.</p>
+    <doc-mock frame="browser" url="gym-app-eight-phi.vercel.app/progress" w="1000" thumbnail caption="Progress at 1440 px, scaled down."><template>
+<div class="app" style="border-radius:0;padding:18px;gap:14px">
+  <div class="top"><span class="logo"><span class="blk r"><i>24</i></span><span class="blk n"><i>7</i></span><span class="wm">GymPal</span></span><span>Train</span><span class="on">Progress</span><span>Exercises</span><span>Vault</span><span>Settings</span></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+    <div class="tile">
+      <div class="mh"><span>‹</span><div><b>December 2026</b><small>Visits: 3</small></div><span>›</span></div>
+      <div class="cal">
+        <span class="h">Mo</span><span class="h">Tu</span><span class="h">We</span><span class="h">Th</span><span class="h">Fr</span><span class="h">Sa</span><span class="h">Su</span>
+        <span class="d"></span><span class="d x"><span>1</span></span><span class="d">2</span><span class="d x"><span>3</span></span><span class="d">4</span><span class="d x"><span>5</span></span><span class="d t"><span>6</span></span>
+        <span class="d f">7</span><span class="d f">8</span><span class="d f">9</span><span class="d f">10</span><span class="d f">11</span><span class="d f">12</span><span class="d f">13</span>
+        <span class="d f">14</span><span class="d f">15</span><span class="d f">16</span><span class="d f">17</span><span class="d f">18</span><span class="d f">19</span><span class="d f">20</span>
+        <span class="d f">21</span><span class="d f">22</span><span class="d f">23</span><span class="d f">24</span><span class="d f">25</span><span class="d f">26</span><span class="d f">27</span>
+        <span class="d f">28</span><span class="d f">29</span><span class="d f">30</span><span class="d f">31</span><span class="d"></span><span class="d"></span><span class="d"></span>
+      </div>
+    </div>
+    <div style="display:grid;gap:10px;align-content:start">
+      <div class="hero"><div class="row"><b style="font-size:22px">Day 8 of 181</b><small>173 days left</small></div><div class="bar"><i style="width:4.4%"></i></div><small>29 Nov 2026 to 28 May 2027</small></div>
+      <div class="grid2">
+        <div class="tile stat"><div class="k">Visits</div><b>3</b></div>
+        <div class="tile stat"><div class="k">Gym time</div><b>2 h 21 min</b></div>
+        <div class="tile stat"><div class="k">Average</div><b>47 min</b></div>
+        <div class="tile stat"><div class="k">Cost per visit</div><b>€40.00</b></div>
+      </div>
+    </div>
+  </div>
+</div></template>
+    </doc-mock>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ shared ═════ -->
+<doc-claim aux="shared">
+  <p>Shared: three new settings fields and two new session fields.</p>
+  <doc-schema id="schema" lang="sql" diff title="user_settings and workout_sessions" caption="Green is new. Red goes away.">
+<script type="text/plain">
+ CREATE TABLE user_settings (
+   clerk_user_id          text NOT NULL UNIQUE,
+   default_duration       int NOT NULL DEFAULT 45,
++  membership_start       date,
++  membership_months      int CHECK (membership_months BETWEEN 1 AND 24),
++  membership_price_cents int CHECK (membership_price_cents >= 0)
+ );
+ CREATE TABLE workout_sessions (
+   duration        int NOT NULL,              -- planned minutes
+-  started_at      timestamp NOT NULL,
++  started_at      timestamptz NOT NULL,      -- old values read as UTC
+-  completed_at    timestamp,
++  completed_at    timestamptz,
+   actual_duration int,                       -- counted seconds
++  source          text NOT NULL DEFAULT 'workout',  -- 'workout' or 'manual'
++  title           text                       -- vault name
+   -- … 5 more, unchanged
+ );
+</script>
+  </doc-schema>
+</doc-claim>
+
+<doc-claim aux="scope">
+  <p>Not changing: the exercises, the generator, Vault, sign-in and the stack.</p>
+  <ul>
+    <li>The 36 exercises, their 72 photos and the exercise detail. Only the look changes.</li>
+    <li>The generator: 5, 6 or 7 exercises; 3 × 12, 3 × 12 or 4 × 10. A swap keeps the sets and reps of the session.</li>
+    <li>Vault: save, list, use and delete. Delete gets an owner check.</li>
+    <li>Sign-in with Google through Clerk.</li>
+    <li>Next.js, Tailwind, Neon and Vercel. Next.js goes to 16.5.0.</li>
+    <li>No weekly numbers, no Estonian text, no demo or concept label, no sounds and no door opening.</li>
+  </ul>
+</doc-claim>
+
+</doc-plan>
+</main>
+</body>
+</html>
