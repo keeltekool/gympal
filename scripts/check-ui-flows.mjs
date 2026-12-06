@@ -1,8 +1,8 @@
 // GymPal 24/7 click-through suite (CLAUDE.md §2). Signs in as the Clerk test user, never the owner, and
 // deletes that user's sessions, vault rows and settings at the start and the end of every run.
 // Usage: node scripts/check-ui-flows.mjs <base URL> [--only flow,flow] [--width 375]
-// Flows: api, regression, train, session, resilience, progress, summary, exercises, vault, settings, signin, desktop
-// (desktop runs from 1024 px only). Without --width every flow runs at 375 and 1440; --width 1920 is the wide check. Prints FAIL lines and a count; exit 1 on any FAIL.
+// Without --width every flow (the keys of `flows` below) runs at 375 and 1440; --width 1920 is the wide check. The
+// `desktop` flow runs from 1024 px only. Prints FAIL lines and a count; exit 1 on any FAIL.
 // Screenshots: %TEMP%/gympal-ui-shots.
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
@@ -40,10 +40,11 @@ function ok(cond, name, detail) {
 const OTHER = 'user_check_other'
 
 const clearSessions = () => sql`DELETE FROM workout_sessions WHERE clerk_user_id IN (${uid}, ${OTHER})`
+const clearVault = () => sql`DELETE FROM vault_workouts WHERE clerk_user_id IN (${uid}, ${OTHER})`
 
 async function cleanup() {
   await clearSessions()
-  await sql`DELETE FROM vault_workouts WHERE clerk_user_id IN (${uid}, ${OTHER})`
+  await clearVault()
   await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
 }
 
@@ -71,17 +72,23 @@ async function until(fn, ms = 8000) {
 /** The font family Chrome paints the first match of `selector` with (what is drawn, not what the CSS asks for). */
 async function paintedFont(page, selector) {
   const cdp = await page.context().newCDPSession(page)
-  await cdp.send('DOM.enable')
-  await cdp.send('CSS.enable')
-  const { root } = await cdp.send('DOM.getDocument')
-  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })
-  const { fonts } = nodeId ? await cdp.send('CSS.getPlatformFontsForNode', { nodeId }) : { fonts: [] }
-  await cdp.detach()
-  return fonts.map((x) => x.familyName).join()
+  try {
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
+    const { root } = await cdp.send('DOM.getDocument')
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+    const { fonts } = nodeId ? await cdp.send('CSS.getPlatformFontsForNode', { nodeId }) : { fonts: [] }
+    return fonts.map((x) => x.familyName).join()
+  } finally {
+    await cdp.detach()
+  }
 }
 
 /** A label of a Segmented control (its text may carry a count). */
 const segment = (group, text) => group.locator('label').filter({ hasText: text })
+/** The exercise detail's facts: behind the Info tab on the phone, beside the photos from 1024 px. */
+const openInfo = async (detail, width) => { if (width < 1024) await segment(detail.getByRole('radiogroup', { name: 'Show' }), 'Info').click() }
+const exerciseRows = (page) => page.locator('main ul button')
 
 const clockText = (page) => page.getByText(/^\+?\d{1,2}:\d{2}(:\d{2})?$/).first()
 const toSeconds = (text) => text.replace('+', '').split(':').map(Number).reduce((s, n) => s * 60 + n, 0)
@@ -249,7 +256,7 @@ const flows = {
     const listed = r.body?.find?.((w) => w.name === 'Mine')
     ok(listed?.exercises.length === 1 && listed.exercises[0].movementPattern === 'core' && listed.exercises[0].tier === 'B' && !('clerkUserId' in listed),
       t('vault: the list reads each workout through the catalog'), listed)
-    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
+    await clearVault()
 
     // Two starts at once (a double tap, two devices): one session, both get it
     const [a, b] = await Promise.all([call(page, 'POST', '/api/session', { minutes: 30 }), call(page, 'POST', '/api/session', { minutes: 45 })])
@@ -435,7 +442,7 @@ const flows = {
     // A name opens the exercise detail (spec 4.3, 4.8) with this session's sets × reps; Back returns to the session
     await page.getByRole('button', { name: names[0], exact: true }).click()
     const detail = sheet(page)
-    if (width < 1024) await segment(detail.getByRole('radiogroup', { name: 'Show' }), 'Info').click()
+    await openInfo(detail, width)
     ok(await seen(detail.getByRole('heading', { name: names[0] })) && await seen(detail.getByText('3 × 12', { exact: true })), t('session: a name opens the exercise detail with this session\'s 3 × 12'))
     await detail.getByRole('button', { name: 'Back' }).click()
     ok(await until(async () => !(await detail.isVisible())) && await seen(clockText(page)), t('detail: Back returns to the running session'))
@@ -801,10 +808,10 @@ const flows = {
     ok(await seen(page.getByText('36 exercises in the library')), t('exercises: count line'))
     // Red on production 6 Dec: every screen was painted in the system font (the Lato variable sat on <body>)
     const font = await paintedFont(page, 'h1')
-    ok(font === 'Lato', t('the app is painted in Lato (found in Phase 3)'), font)
+    ok(font === 'Lato', t('the app is painted in Lato'), font)
 
     const tabs = page.getByRole('radiogroup', { name: 'Body group' })
-    const rows = page.locator('main ul button')
+    const rows = exerciseRows(page)
     for (const [tab, count, first] of [
       ['Upper body', 19, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row']],
       ['Lower body', 14, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift']],
@@ -824,7 +831,7 @@ const flows = {
     ok(await seen(detail.getByRole('heading', { name: 'Plank' })), t('detail: opens with the name'))
     ok(await seen(detail.getByRole('img', { name: 'Plank, start position' })) && await seen(detail.getByRole('img', { name: 'Plank, end position' })), t('detail: both photos'))
     ok((await detail.locator('ol > li').count()) >= 2 && await seen(detail.locator('ol > li').first()), t('detail: numbered instructions'))
-    if (width < 1024) await segment(detail.getByRole('radiogroup', { name: 'Show' }), 'Info').click()
+    await openInfo(detail, width)
     const facts = ['Primary muscles', 'Secondary muscles', 'Equipment', 'Level', 'Effort guidance']
     const shown = await Promise.all(facts.map((x) => seen(detail.getByText(x, { exact: true }))))
     ok(shown.every(Boolean), t('detail: muscles, equipment, level and effort guidance'), facts.filter((_, i) => !shown[i]))
@@ -843,7 +850,7 @@ const flows = {
 
   /** Vault (spec 4.9; plan Task 3.2): save from a session, list, open, use, delete. */
   async vault(browser, width, t) {
-    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}` // rows saved by earlier flows
+    await clearVault() // rows saved by earlier flows
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     const empty = page.getByText('No saved workouts. Save one from a session with Save to Vault.', { exact: true })
@@ -899,7 +906,7 @@ const flows = {
     await ctx.close()
   },
 
-    /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */
+  /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */
   async settings(browser, width, t) {
     await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
     const { ctx, page } = await newPage(browser, width)
@@ -977,7 +984,7 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     const landed = []
     for (const route of ['/', '/train', '/workout', '/progress', '/exercises', '/vault', '/settings']) {
-      await page.goto(`${base}${route}`)
+      await page.goto(`${base}${route}`, { waitUntil: 'commit' }) // the redirect is settled once the page commits
       landed.push(new URL(page.url()).pathname)
     }
     ok(landed.every((p) => p === '/sign-in'), t('logged out: every screen opens sign-in'), landed)
@@ -1012,7 +1019,7 @@ const flows = {
   async desktop(browser, width, t) {
     if (width < 1024) return
     await clearSessions()
-    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
+    await clearVault()
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     const box = async (loc) => (await loc.first().boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
@@ -1065,7 +1072,7 @@ const flows = {
 
     // Exercises: three columns; the detail is a centred dialog with the photos beside the facts, no tabs
     await page.goto(`${base}/exercises`)
-    const rows = page.locator('main ul button')
+    const rows = exerciseRows(page)
     const [r0, r1, r2, r3] = await Promise.all([0, 1, 2, 3].map((i) => box(rows.nth(i))))
     ok(leftOf(r0, r1) && leftOf(r1, r2) && below(r3, r0), t('desktop: Exercises is a three-column grid'), { r0, r1, r2, r3 })
     await frame('Exercises')
@@ -1092,7 +1099,7 @@ const flows = {
     await page.getByRole('button', { name: /^Older/ }).click()
     ok(await seen(panel.getByRole('heading', { name: 'Older' })) && await seen(panel.getByText('30 min · 1 exercise', { exact: true })), t('desktop: picking a workout shows it on the right'))
     await frame('Vault')
-    await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
+    await clearVault()
 
     // Settings: two columns; the membership sheet centred
     await page.goto(`${base}/settings`)

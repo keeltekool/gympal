@@ -12,7 +12,6 @@ import { plural } from '@/lib/time'
 import type { VaultWorkout } from '@/lib/vault'
 
 const meta = (w: VaultWorkout) => `${w.duration} min · ${plural(w.exercises.length, 'exercise')}`
-const isDesktop = () => window.matchMedia('(min-width: 64rem)').matches // Tailwind's lg
 
 /**
  * Vault (spec 4.9): saved workouts; USE THIS WORKOUT starts a session, Delete removes it. On the phone a row opens its
@@ -20,15 +19,17 @@ const isDesktop = () => window.matchMedia('(min-width: 64rem)').matches // Tailw
  */
 export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
   const router = useRouter()
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null) // the phone: the row open under itself
+  const [selectedId, setSelectedId] = useState<string | null>(null) // desktop: the one shown on the right
   const [deleted, setDeleted] = useState<string[]>([]) // gone from the screen at once; the page is read again behind it
   const [busy, setBusy] = useState<'start' | 'delete' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const shown = workouts.filter((w) => !deleted.includes(w.id))
-  const picked = shown.find((w) => w.id === openId) ?? shown[0]
+  const picked = shown.find((w) => w.id === selectedId) ?? shown[0]
 
   function pick(id: string) {
-    setOpenId((open) => (open === id && !isDesktop() ? null : id)) // a second tap closes the row on the phone
+    setExpandedId((open) => (open === id ? null : id)) // a second tap closes the row
+    setSelectedId(id)
     setError(null)
   }
 
@@ -81,7 +82,7 @@ export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
         <div className="mt-4 grid items-start gap-4 lg:mt-6 lg:grid-cols-[2fr_3fr]">
           <ul className="grid gap-2">
             {shown.map((w) => {
-              const open = openId === w.id
+              const open = expandedId === w.id
               return (
                 <li key={w.id} className="on-surface rounded-tile bg-surface">
                   <button

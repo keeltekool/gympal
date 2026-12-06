@@ -15,12 +15,14 @@ const GROUPS: { value: Group; label: string; patterns: MovementPattern[] }[] = [
   { value: 'lower', label: 'Lower body', patterns: ['squat', 'hinge', 'lunge'] },
   { value: 'core', label: 'Core', patterns: ['core'] },
 ]
-const TIER = { A: 0, B: 1, C: 2 }
-/** Each group's exercises, A tier first (the catalog's own order within a tier). */
+/** Each group's exercises in the catalog's order, which lists the A tier first, then B, then C (the suite checks it). */
 const LISTS = Object.fromEntries(
-  GROUPS.map((g) => [g.value, exercises.filter((x) => g.patterns.includes(x.movementPattern)).sort((a, b) => TIER[a.tier] - TIER[b.tier])]),
+  GROUPS.map((g) => [g.value, exercises.filter((x) => g.patterns.includes(x.movementPattern))]),
 ) as Record<Group, Exercise[]>
-const TABS = GROUPS.map((g) => ({ value: g.value, label: g.label, note: String(LISTS[g.value].length) }))
+const TABS = GROUPS.map((g) => ({
+  value: g.value,
+  label: <>{g.label}<span className="font-normal tabular-nums">{LISTS[g.value].length}</span></>,
+}))
 
 /** Exercises (spec 4.8): the library by body group, A tier first; a row opens the exercise detail. */
 export function ExercisesScreen() {

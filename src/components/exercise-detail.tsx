@@ -6,9 +6,10 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from './ui/Button'
 import { Segmented } from './ui/Segmented'
 import { Tile } from './ui/Tile'
+import { useBackdropClose } from './ui/useBackdropClose'
 import { cn } from '@/lib/cn'
 
-export type ExerciseDetailData = {
+type ExerciseDetailData = {
   name: string
   localImages: [string, string]
   instructions: string[]
@@ -31,8 +32,8 @@ const TABS = [{ value: 'howto', label: 'How to' }, { value: 'info', label: 'Info
  */
 export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetailData; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const pressedBackdrop = useRef(false)
-  const [tab, setTab] = useState<'howto' | 'info'>('howto')
+  const backdrop = useBackdropClose(ref, onClose)
+  const [tab, setTab] = useState<(typeof TABS)[number]['value']>('howto')
   const titleId = useId()
 
   useEffect(() => {
@@ -44,8 +45,7 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
       ref={ref}
       onClose={onClose}
       aria-labelledby={titleId}
-      onPointerDown={(e) => { pressedBackdrop.current = e.target === ref.current }}
-      onClick={(e) => { if (e.target === ref.current && pressedBackdrop.current) onClose() }}
+      {...backdrop}
       className="m-0 h-dvh max-h-none w-full max-w-none border-0 bg-ground p-0 text-ink backdrop:bg-backdrop lg:m-auto lg:h-[min(90dvh,46rem)] lg:max-w-5xl lg:rounded-sheet"
     >
       <div className="flex h-full flex-col">
@@ -67,7 +67,7 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
               <div className="grid gap-3 sm:grid-cols-2">
                 {exercise.localImages.map((src, i) => (
                   <figure key={src} className="overflow-hidden rounded-tile bg-surface">
-                    <Image src={src} alt={`${exercise.name}, ${i ? 'end' : 'start'} position`} width={600} height={600} className="h-auto w-full object-cover" />
+                    <Image src={src} alt={`${exercise.name}, ${i ? 'end' : 'start'} position`} width={600} height={600} sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw" className="h-auto w-full object-cover" />
                     <figcaption className="px-4 py-2 text-caption font-bold uppercase tracking-caps text-muted">
                       {i ? 'End position' : 'Start position'}
                     </figcaption>
