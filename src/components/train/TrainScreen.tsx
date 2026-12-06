@@ -62,7 +62,7 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
 
         {lastSession && (
           <Link
-            href={`/progress?day=${lastSession.day}`}
+            href={`/calendar?day=${lastSession.day}`}
             className={cn(tileClass, 'focus-ring flex items-center gap-3 transition-colors hover:bg-sunken lg:col-start-2')}
           >
             <span className="min-w-0 flex-1">

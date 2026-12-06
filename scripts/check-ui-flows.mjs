@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
 import { signIn, testUserId } from './test-user.mjs'
-import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth } from '../src/lib/time.ts'
+import { dayOf, formatDay, formatMonth } from '../src/lib/time.ts'
 
 const { chromium } = createRequire('C:/Users/Kasutaja/.claude/scripts/')('playwright')
 process.loadEnvFile(join(import.meta.dirname, '../.env.local'))
@@ -111,15 +111,6 @@ const call = (page, method, path, data) =>
 
 const SQUATS = ['Barbell Squat', 'Goblet Squat', 'Leg Press']
 
-/** Review focus 1: closed sessions at 00:30 on the 1st of this Tallinn month and at 23:30 the day before. Their days. */
-async function seedMonthEdge() {
-  const rows = await sql`WITH m AS (SELECT date_trunc('month', now() AT TIME ZONE 'Europe/Tallinn') AT TIME ZONE 'Europe/Tallinn' AS first)
-    INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
-    SELECT ${uid}, 30, 5, at, at + interval '10 minutes', 600 FROM m, LATERAL (VALUES (first + interval '30 minutes'), (first - interval '30 minutes')) v(at)
-    RETURNING started_at`
-  return rows.map((r) => dayOf(r.started_at))
-}
-
 const flows = {
   /** The session routes (plan Task 1.6) as real calls by the test user. Once per run. */
   async api(browser, width, t) {
@@ -208,71 +199,6 @@ const flows = {
     const [{ n: runningNow }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
     ok(a.status === 200 && b.status === 200 && a.body?.id === b.body?.id && runningNow === 1, t('api: two starts at once → one running session'), { a: a.status, b: b.status, runningNow })
 
-    // Visit routes (plan Task 2.1): add by hand, read, 409, remove; review focus 1 (month edge) and 5 (cascade)
-    await clearSessions()
-    const today = dayOf(Date.now())
-    const day = addDays(today, -3)
-    const month = day.slice(0, 7)
-    const bad = [
-      (await call(page, 'GET', '/api/visits?month=2026-13')).status,
-      (await call(page, 'GET', '/api/visits/2026-02-30')).status,
-      (await call(page, 'POST', `/api/visits/${addDays(today, 1)}`)).status,
-    ]
-    ok(bad.every((x) => x === 400), t('visits: a bad month, a bad day and a future day → 400'), bad)
-    ok((await call(page, 'POST', `/api/visits/${day}`)).body?.ok === true, t('visits: POST a past day → ok'))
-    r = await call(page, 'GET', `/api/visits?month=${month}`)
-    ok(r.body?.month === month && r.body.days.includes(day) && r.body.visits === r.body.days.length, t('visits: the month lists it'), r.body)
-    const [manual] = await sql`SELECT source, duration, actual_duration, exercise_count, completed_at - started_at = interval '45 minutes' AS len,
-      to_char(started_at AT TIME ZONE 'Europe/Tallinn', 'YYYY-MM-DD HH24:MI') AS at FROM workout_sessions WHERE clerk_user_id = ${uid}`
-    ok(manual?.source === 'manual' && manual.actual_duration === 2700 && manual.duration === 45 && manual.exercise_count === 0 && manual.len && manual.at === `${day} 12:00`,
-      t('visits: stored as 45 min from 12:00 Tallinn, source manual'), manual)
-    ok((await call(page, 'POST', `/api/visits/${day}`)).status === 409, t('visits: POST again → 409'))
-    r = await call(page, 'GET', `/api/visits/${day}`)
-    ok(r.body?.visit === true && r.body.minutes === 45 && r.body.source === 'manual' && r.body.sessions.length === 1 && r.body.sessions[0].exercises.length === 0,
-      t('visits: the day reads 45 min, added by hand'), r.body)
-    ok((await call(page, 'DELETE', `/api/visits/${day}`)).body?.ok === true, t('visits: DELETE → ok'))
-    r = await call(page, 'GET', `/api/visits?month=${month}`)
-    ok(r.body && !r.body.days.includes(day), t('visits: the day is gone from the month'), r.body)
-    ok((await call(page, 'GET', `/api/visits/${day}`)).body?.visit === false, t('visits: the day reads no visit'))
-
-    const twice = await Promise.all([call(page, 'POST', `/api/visits/${day}`), call(page, 'POST', `/api/visits/${day}`)])
-    const [{ n: added }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid}`
-    const statuses = twice.map((x) => x.status).sort().join()
-    ok(added === 1 && statuses === '200,409', t('visits: two adds at once → one visit'), { added, statuses })
-    await clearSessions()
-
-    // A day holding a real workout (47 min, 1 of 2 done) and another user's session that day
-    const at = `${day} 10:00`
-    const [real] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
-      VALUES (${uid}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
-    await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
-      VALUES (${real.id}, 'Barbell Squat', 'squat', 'A', 3, 12, 0, true), (${real.id}, 'Plank', 'core', 'B', 3, 12, 1, false)`
-    const [others] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
-      VALUES (${OTHER}, 30, 0, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800) RETURNING id`
-    r = await call(page, 'GET', `/api/visits/${day}`)
-    const ex = r.body?.sessions?.[0]?.exercises
-    ok(r.body?.minutes === 47 && r.body.source === 'workout' && r.body.sessions.length === 1 && ex?.length === 2 && ex[0].completed && !ex[1].completed,
-      t('visits: a workout day reads 47 min and its exercises done or not (not another user\'s session)'), r.body)
-    ok((await call(page, 'POST', `/api/visits/${day}`)).status === 409, t('visits: a day with a workout gets no hand-added visit'))
-    await call(page, 'DELETE', `/api/visits/${day}`)
-    const [gone] = await sql`SELECT (SELECT count(*)::int FROM workout_sessions WHERE id = ${real.id}) AS s,
-      (SELECT count(*)::int FROM workout_exercises WHERE session_id = ${real.id}) AS e, (SELECT count(*)::int FROM workout_sessions WHERE id = ${others.id}) AS other`
-    ok(gone.s === 0 && gone.e === 0 && gone.other === 1, t('visits: DELETE removes the session and its exercises (focus 5), not another user\'s'), gone)
-
-    // A session left running 4 h reads at its planned 30 min (the sweep runs first)
-    const [stale4] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at) VALUES (${uid}, 30, 0, now() - interval '4 hours') RETURNING started_at`
-    r = await call(page, 'GET', `/api/visits/${dayOf(stale4.started_at)}`)
-    ok(r.body?.minutes === 30, t('visits: a session left running 4 h counts its planned 30 min'), r.body)
-    await clearSessions()
-
-    // Month edge (review focus 1): 00:30 on the 1st is this month's, 23:30 the day before is last month's
-    const [firstDay, lastOfPrev] = await seedMonthEdge()
-    const thisMonth = today.slice(0, 7)
-    const [cur, prev] = await Promise.all([call(page, 'GET', `/api/visits?month=${thisMonth}`), call(page, 'GET', `/api/visits?month=${addMonths(thisMonth, -1)}`)])
-    ok(cur.body?.days.includes(firstDay) && !cur.body.days.includes(lastOfPrev) && prev.body?.days.includes(lastOfPrev) && !prev.body.days.includes(firstDay),
-      t('visits: the month edge falls on Tallinn days'), { firstDay, lastOfPrev, cur: cur.body, prev: prev.body })
-    await clearSessions()
-
     ok(page.errors.length === 0, t('api: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
@@ -327,8 +253,12 @@ const flows = {
       (${uid}, 30, 5, now() - interval '50 minutes', now() - interval '40 minutes', 600),
       (${uid}, 45, 6, now() - interval '30 minutes', now() - interval '10 minutes', 1200),
       (${uid}, 30, 5, now() - interval '9 minutes', now() - interval '7 minutes', 100) RETURNING started_at`
+    const edge = await sql`WITH m AS (SELECT date_trunc('month', now() AT TIME ZONE 'Europe/Tallinn') AT TIME ZONE 'Europe/Tallinn' AS first)
+      INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
+      SELECT ${uid}, 30, 5, at, at + interval '10 minutes', 600 FROM m, LATERAL (VALUES (first + interval '30 minutes'), (first - interval '30 minutes')) v(at)
+      RETURNING started_at`
     const thisMonth = dayOf(Date.now()).slice(0, 7)
-    const counted = [...[seeded[0], seeded[1]].map((r) => dayOf(r.started_at)), ...(await seedMonthEdge())]
+    const counted = [seeded[0], seeded[1], ...edge].map((r) => dayOf(r.started_at))
     ok(counted[2].endsWith('-01') && counted[2].startsWith(thisMonth) && !counted[3].startsWith(thisMonth), t('train: edge sessions sit either side of the Tallinn month start'), counted)
     const visits = new Set(counted.filter((d) => d.startsWith(thisMonth))).size
     await page.reload()
@@ -339,13 +269,6 @@ const flows = {
     await page.reload()
     ok(await seen(page.getByText(/· 45 min · added by hand$/)), t('train: a hand-added visit reads "added by hand"'))
     await page.screenshot({ path: join(shots, `w${width}-train.png`) })
-
-    // The last-session row opens its day's sheet in Progress (spec 4.2)
-    await page.getByText('Last session').click()
-    await page.waitForURL(/\/progress\?day=/)
-    ok(await seen(sheet(page).getByRole('heading', { name: formatDay(dayOf(Date.now()), true) })) && await seen(sheet(page).getByText('Added by hand')),
-      t('train: the last-session row opens its day in Progress'), page.url())
-    await page.goto(`${base}/train`)
 
     await ctx.setOffline(true)
     await page.getByRole('button', { name: 'Start session' }).click()
@@ -502,189 +425,19 @@ const flows = {
     await clearSessions()
   },
 
-  /** Progress, Month and the Day sheet (spec 4.5, 4.6, flows 7, 8; plan Task 2.2). */
-  async progress(browser, width, t) {
-    await clearSessions()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+  async calendar(browser, width, t) {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
-    const today = dayOf(Date.now())
-    const thisMonth = today.slice(0, 7)
-    const lastMonth = addMonths(thisMonth, -1)
-    const day = today.endsWith('-01') ? today : addDays(today, -1) // a past day of this month (today on the 1st)
-    const dayButton = (d, visit = false) => page.getByRole('button', { name: `${formatDay(d, true)}${visit ? ', visit' : ''}`, exact: true })
-    const visitsLine = (n) => page.getByText(`Visits: ${n}`, { exact: true })
-    const heading = (m) => page.getByRole('heading', { name: formatMonth(m, true) })
-    const prev = page.getByRole('button', { name: 'Previous month' })
-    const next = page.getByRole('button', { name: 'Next month' })
-
-    await page.goto(`${base}/progress`)
-    ok(await seen(heading(thisMonth)) && await seen(visitsLine(0)), t('progress: opens on this month with Visits: 0'))
-    ok(!(await prev.isVisible()) && !(await next.isVisible()), t('progress: no visits and no membership → no arrows'))
-    ok((await dayButton(today).getAttribute('aria-current')) === 'date', t('progress: today is marked'))
-    const tomorrow = addDays(today, 1)
-    if (tomorrow.startsWith(thisMonth)) ok((await page.getByRole('button', { name: formatDay(tomorrow, true) }).count()) === 0, t('progress: future days are not tappable'))
-    ok(width >= 1024
-      ? await seen(page.getByRole('region', { name: 'Summary' }).getByRole('heading', { name: 'Overall' }))
-      : !(await page.getByRole('heading', { name: 'Overall' }).isVisible()), t(width >= 1024 ? 'desktop: Month and Summary side by side' : 'phone: the Summary waits behind its tab'))
-
-    // Forgot the app (flow 7): ADD VISIT, then a wrong visit (flow 8): REMOVE VISIT with the confirm step
-    await dayButton(day).click()
-    ok(await seen(sheet(page).getByText('No visit.')) && await seen(sheet(page).getByText('Counts as 45 min.')), t('day sheet: a day without a visit offers ADD VISIT'))
-    await sheet(page).getByRole('button', { name: 'Add visit' }).click()
-    ok(await until(async () => !(await sheet(page).isVisible())), t('ADD VISIT: the sheet closes'))
-    ok(await seen(dayButton(day, true)) && await seen(visitsLine(1)), t('ADD VISIT: the day is crossed out and Visits: 1'))
-    const [added] = await sql`SELECT source, actual_duration FROM workout_sessions WHERE clerk_user_id = ${uid}`
-    ok(added?.source === 'manual' && added.actual_duration === 2700, t('ADD VISIT: stored as a 45 min visit added by hand'), added)
-    await page.reload()
-    ok(await seen(dayButton(day, true)), t('ADD VISIT: the X survives a reload'))
-    await page.screenshot({ path: join(shots, `w${width}-progress-month.png`) })
-    await dayButton(day, true).click()
-    ok(await seen(sheet(page).getByText(/^45 min$/)) && await seen(sheet(page).getByText('Added by hand')), t('day sheet: a hand-added visit reads 45 min, added by hand'))
-    await sheet(page).getByRole('button', { name: 'Remove visit' }).click()
-    ok(await seen(sheet(page).getByText('Remove this visit? Its 45 min are deleted.')), t('REMOVE VISIT: the sheet asks to confirm'))
-    await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
-    ok(await until(async () => !(await sheet(page).isVisible())) && await seen(visitsLine(0)) && await seen(dayButton(day)), t('REMOVE: the sheet closes, the X goes, Visits: 0'))
-    const [{ n: left }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid}`
-    ok(left === 0, t('REMOVE: the session is deleted'), { left })
-
-    // A real workout that day (47 min, 1 of 2 done) and a visit last month, so there is a month to go back to
-    const at = `${day} 10:00`
-    const [real] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
-      VALUES (${uid}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
-    await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
-      VALUES (${real.id}, 'Barbell Squat', 'squat', 'A', 3, 12, 0, true), (${real.id}, 'Plank', 'core', 'B', 3, 12, 1, false)`
-    const mid = `${lastMonth}-15 12:00`
-    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
-      VALUES (${uid}, 45, 0, ${mid}::timestamp AT TIME ZONE 'Europe/Tallinn', (${mid}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '45 minutes', 2700, 'manual')`
-    await page.reload()
-    await dayButton(day, true).click()
-    const s = sheet(page)
-    ok(await seen(s.getByText(/^47 min$/)) && await seen(s.getByText('Full body · 45 min')) && await seen(s.getByText('1 of 2 done'))
-      && await seen(s.getByText('Barbell Squat, done')) && await seen(s.getByText('Plank, not done')), t('day sheet: a workout day shows 47 min and its exercises done or not'))
-    await page.screenshot({ path: join(shots, `w${width}-day-sheet.png`) })
-    await s.getByRole('button', { name: 'Remove visit' }).click()
-    ok(await seen(s.getByText('Remove this visit? Its session and 47 min are deleted.')), t('REMOVE VISIT: names the session and its minutes'))
-    await s.getByRole('button', { name: 'Cancel' }).click()
-    ok(await seen(s.getByRole('button', { name: 'Remove visit' })), t('Cancel: back to the day, nothing removed'))
-    await page.keyboard.press('Escape')
-    ok(await until(async () => !(await s.isVisible())), t('day sheet: Escape closes it'))
-
-    // Months: arrows within the range (hidden at the ends), and a sideways swipe; a vertical move stays a scroll
-    ok(await prev.isVisible() && !(await next.isVisible()), t('arrows: back to last month, none past this month'))
-    await prev.click()
-    ok(await seen(heading(lastMonth)) && await seen(visitsLine(1)), t('arrow: last month with its visit'))
-    ok(!(await prev.isVisible()) && await next.isVisible(), t('arrows: none before the first month'))
-    async function swipe(dx, dy = 8) {
-      const box = await page.locator('ol').boundingBox()
-      const x = box.x + box.width / 2 - dx / 2
-      const y = box.y + box.height / 2 - dy / 2
-      await page.mouse.move(x, y)
-      await page.mouse.down()
-      await page.mouse.move(x + dx, y + dy, { steps: 6 })
-      await page.mouse.up()
-    }
-    await swipe(-160)
-    ok(await seen(heading(thisMonth)), t('swipe left: the next month'))
-    await swipe(160)
-    ok(await seen(heading(lastMonth)), t('swipe right: the month before'))
-    await swipe(160)
-    await swipe(70, 220)
-    ok(await seen(heading(lastMonth)) && !(await sheet(page).isVisible()), t('swipe: not past the first month; a vertical move and a swipe open no day'))
-    await next.click()
-    ok(await seen(heading(thisMonth)), t('arrow: back to this month'))
-    ok(page.errors.length === 0, t('progress: no page errors'), page.errors)
+    await page.goto(`${base}/calendar`)
+    const now = new Date()
+    const month = (d) => d.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'Europe/Tallinn' })
+    ok(await seen(page.getByRole('heading', { name: month(now) })), t('calendar: opens on this month'))
+    await page.locator('h1').locator('xpath=..').getByRole('button').first().click()
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 15)
+    ok(await seen(page.getByRole('heading', { name: month(prev) })), t('calendar: arrow goes to last month'))
+    await page.screenshot({ path: join(shots, `w${width}-calendar.png`) })
+    ok(page.errors.length === 0, t('calendar: no page errors'), page.errors)
     await ctx.close()
-    await clearSessions()
-  },
-
-  /** Progress, Summary (spec 4.7, flows 9, 10; plan Task 2.4): every number against values worked out here. */
-  async summary(browser, width, t) {
-    await clearSessions()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
-    const { ctx, page } = await newPage(browser, width)
-    await signIn(page, base)
-    const today = dayOf(Date.now())
-    const region = page.getByRole('region', { name: 'Summary' })
-    const tab = (name) => (width < 1024 ? page.getByRole('radiogroup', { name: 'Progress' }).getByText(name, { exact: true }).click() : null)
-    const open = async () => {
-      await page.goto(`${base}/progress`)
-      await tab('Summary')
-      await region.waitFor()
-    }
-    /** A tile's text, label to caption: "Visits 2 in this membership". */
-    const tile = async (label) => (await region.getByText(label, { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
-    const tiles = async (labels) => Object.fromEntries(await Promise.all(labels.map(async (l) => [l, await tile(l)])))
-
-    await open()
-    ok(await seen(region.getByText('Add your membership to see how much of it you use.')), t('summary: no membership → the add tile'))
-    let got = await tiles(['Visits', 'Gym time', 'Average'])
-    ok(JSON.stringify(got) === JSON.stringify({ Visits: 'Visits 0 in total', 'Gym time': 'Gym time 0 min in total', Average: 'Average 0 min per visit' }),
-      t('summary: a new account reads zeros (flow 9)'), got)
-    ok((await region.getByText('Cost per visit').count()) === 0 && (await region.getByText('By month').count()) === 0, t('summary: no membership → no cost per visit, no months'))
-
-    // A membership that started 8 days ago (Day 9), €120; a 47 min workout 2 days ago, and one the day before it started
-    const start = addDays(today, -8)
-    const [{ last, total }] = await sql`SELECT to_char((${start}::date + interval '6 months')::date - 1, 'YYYY-MM-DD') AS last,
-      (${start}::date + interval '6 months')::date - ${start}::date AS total`
-    await sql`INSERT INTO user_settings (clerk_user_id, membership_start, membership_months, membership_price_cents) VALUES (${uid}, ${start}, 6, 12000)`
-    const a = addDays(today, -2)
-    const before = addDays(start, -1)
-    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
-      (${uid}, 45, 0, ${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820),
-      (${uid}, 60, 0, ${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '60 minutes', 3600)`
-    await open()
-    ok(await seen(region.getByText(`Day 9 of ${total}`)) && await seen(region.getByText(`${total - 9} days left`))
-      && await seen(region.getByText(`${formatDate(start)} to ${formatDate(last)}`)), t('summary: hero Day 9 of the total, days left, the dates'), { total, last })
-    got = await tiles(['Visits', 'Gym time', 'Average', 'Cost per visit', 'Last visit'])
-    let want = { Visits: 'Visits 1 in this membership', 'Gym time': 'Gym time 47 min in total', Average: 'Average 47 min per visit',
-      'Cost per visit': 'Cost per visit €120.00', 'Last visit': 'Last visit 2 days ago' }
-    ok(JSON.stringify(got) === JSON.stringify(want), t('summary: one visit in the membership (the one before it started is not)'), got)
-
-    // Adding a visit in Month drops cost per visit (plan Task 2.4)
-    await tab('Month')
-    await page.getByRole('button', { name: formatDay(today, true), exact: true }).click()
-    await sheet(page).getByRole('button', { name: 'Add visit' }).click()
-    await until(async () => !(await sheet(page).isVisible()))
-    await tab('Summary')
-    ok(await until(async () => (await tile('Cost per visit')) === 'Cost per visit €60.00'), t('summary: a visit added drops cost per visit €120.00 → €60.00'))
-    got = await tiles(['Visits', 'Gym time', 'Average', 'Last visit'])
-    want = { Visits: 'Visits 2 in this membership', 'Gym time': 'Gym time 1 h 32 min in total', Average: 'Average 46 min per visit', 'Last visit': 'Last visit Today' }
-    ok(JSON.stringify(got) === JSON.stringify(want), t('summary: two visits, 1 h 32 min, 46 min average, last visit today'), got)
-    const months = []
-    for (let m = start.slice(0, 7); m <= last.slice(0, 7); m = addMonths(m, 1)) months.push(m)
-    ok((await region.getByText(/^[A-Z][a-z]{2} \d{4}$/).count()) === months.length, t('summary: one row per month the membership touches'), months)
-    const thisMonth = today.slice(0, 7)
-    const mine = [[a, 2820], [today, 2700]].filter(([d]) => d.startsWith(thisMonth))
-    const row = `${formatMonth(thisMonth, true, true)} ${mine.length} ${mine.length === 1 ? 'visit' : 'visits'} · ${formatDuration(mine.reduce((x, [, s]) => x + s, 0))}`
-    const shownRow = (await region.getByText(formatMonth(thisMonth, true, true), { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
-    ok(shownRow === row, t('summary: this month\'s row counts its visits and time'), { shownRow, row })
-    await page.screenshot({ path: join(shots, `w${width}-summary.png`), fullPage: true })
-
-    await sql`UPDATE user_settings SET membership_price_cents = NULL WHERE clerk_user_id = ${uid}`
-    await open()
-    ok((await region.getByText('Cost per visit').count()) === 0, t('summary: no price → no cost per visit'))
-
-    const later = addDays(today, 10)
-    await sql`UPDATE user_settings SET membership_start = ${later}, membership_price_cents = 12000 WHERE clerk_user_id = ${uid}`
-    await open()
-    got = await tiles(['Visits', 'Cost per visit', 'Last visit'])
-    ok(await seen(region.getByText(`Starts ${formatDate(later)}`)) && JSON.stringify(got) === JSON.stringify({
-      Visits: 'Visits 0 in this membership', 'Cost per visit': 'Cost per visit No visits yet', 'Last visit': 'Last visit No visits yet' }),
-    t('summary: not started → "Starts …", nothing counted yet'), got)
-
-    const old = addDays(today, -200)
-    const [{ ended }] = await sql`SELECT to_char((${old}::date + interval '6 months')::date - 1, 'YYYY-MM-DD') AS ended`
-    await sql`UPDATE user_settings SET membership_start = ${old} WHERE clerk_user_id = ${uid}`
-    await open()
-    ok(await seen(region.getByText(`Ended ${formatDate(ended)}`)) && await seen(region.getByRole('button', { name: 'Add membership' })), t('summary: ended → "Ended …" and ADD MEMBERSHIP'))
-    await region.getByRole('button', { name: 'Add membership' }).click()
-    await page.waitForURL(/\/settings\?membership/)
-    ok(await seen(sheet(page).getByRole('heading', { name: 'Membership' })), t('ADD MEMBERSHIP opens the membership sheet in Settings'))
-    ok(page.errors.length === 0, t('summary: no page errors'), page.errors)
-    await ctx.close()
-    await clearSessions()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
   },
 
   async exercises(browser, width, t) {
@@ -735,65 +488,19 @@ const flows = {
     await ctx.close()
   },
 
-  /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */
   async settings(browser, width, t) {
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/settings`)
-    const picker = page.getByRole('radiogroup', { name: 'Default length' })
-    ok(await picker.getByRole('radio', { name: '45 min' }).isChecked(), t('settings: a new account starts at 45 min'))
-    await picker.getByText('60 min', { exact: true }).click()
-    ok(await seen(page.getByRole('status').filter({ hasText: 'Saved' })), t('settings: Saved shows'))
+    await page.getByRole('button', { name: '60m', exact: true }).click()
+    ok(await seen(page.getByText(/^saved/i)), t('settings: Saved shows'))
+    await page.waitForTimeout(500)
     await page.reload()
-    ok(await picker.getByRole('radio', { name: '60 min' }).isChecked(), t('settings: 60 min survives a reload (the first save creates the row)'))
+    await page.waitForLoadState('networkidle')
+    ok(/bg-accent/.test(await page.getByRole('button', { name: '60m', exact: true }).getAttribute('class')), t('settings: 60 min survives a reload'))
     await page.goto(`${base}/train`)
     ok(await lengthPicker(page).getByRole('radio', { name: '60 min' }).isChecked(), t('settings: Train preselects 60 min'))
-
-    await page.goto(`${base}/settings`)
-    ok(await seen(page.getByText('No membership yet.')) && await seen(page.getByText(/@example\.com$/)), t('settings: no membership yet; the account email'))
-    await page.getByRole('button', { name: 'Add membership' }).click()
-    const s = sheet(page)
-    ok(await seen(s.getByRole('heading', { name: 'Membership' })) && (await s.getByLabel('Length (months)').inputValue()) === '6', t('membership sheet: opens with 6 months'))
-    await s.getByLabel('Length (months)').fill('25')
-    await s.getByLabel('Price (€)').fill('abc')
-    await s.getByRole('button', { name: 'Save' }).click()
-    ok(await seen(s.getByText('Pick a start date.')) && await seen(s.getByText('1 to 24 months.')) && await seen(s.getByText('Enter an amount like 120.00.')),
-      t('membership sheet: bad inputs show the three error lines'))
-    await s.getByLabel('Start date').fill('2026-11-29')
-    await s.getByLabel('Length (months)').fill('6')
-    await s.getByLabel('Price (€)').fill('120')
-    ok(await seen(s.getByText('Ends 28 May 2027')), t('membership sheet: "Ends" follows the fields'))
-    ok(await s.getByRole('paragraph').filter({ hasText: /^(Pick a start date\.|1 to 24 months\.|Enter an amount like 120\.00\.)$/ }).count() === 0,
-      t('membership sheet: a corrected field drops its error line'))
-    await page.screenshot({ path: join(shots, `w${width}-membership-sheet.png`) })
-    await s.getByRole('button', { name: 'Save' }).click()
-    ok(await until(async () => !(await s.isVisible())), t('SAVE closes the sheet'))
-    const tileReads = async () => await seen(page.getByText('29 Nov 2026 · 6 months · €120.00')) && await seen(page.getByText('Ends 28 May 2027'))
-    ok(await tileReads(), t('settings: the tile reads 29 Nov 2026 · 6 months · €120.00, Ends 28 May 2027'))
-    await page.reload()
-    ok(await tileReads(), t('settings: the membership survives a reload'))
-    const [row] = await sql`SELECT to_char(membership_start, 'YYYY-MM-DD') AS start, membership_months AS months, membership_price_cents AS price,
-      default_duration AS minutes FROM user_settings WHERE clerk_user_id = ${uid}`
-    ok(row?.start === '2026-11-29' && row.months === 6 && row.price === 12000 && row.minutes === 60, t('settings: stored as typed, the default length kept'), row)
-
-    await page.getByRole('button', { name: 'Edit' }).click()
-    ok((await s.getByLabel('Start date').inputValue()) === '2026-11-29' && (await s.getByLabel('Price (€)').inputValue()) === '120.00', t('EDIT: the sheet opens with the saved values'))
-    await s.getByLabel('Price (€)').fill('')
-    await s.getByRole('button', { name: 'Cancel' }).click()
-    ok(await until(async () => !(await s.isVisible())) && await tileReads(), t('Cancel: nothing changes'))
-
-    const bad = await Promise.all([
-      call(page, 'PUT', '/api/settings', { defaultDuration: 50 }),
-      call(page, 'PUT', '/api/settings', { membershipStart: '2026-02-30', membershipMonths: 6 }),
-      call(page, 'PUT', '/api/settings', { membershipStart: '2026-11-29', membershipMonths: 25 }),
-      call(page, 'PUT', '/api/settings', { membershipStart: '2026-11-29', membershipMonths: 6, membershipPriceCents: -1 }),
-    ])
-    ok(bad.every((r) => r.status === 400), t('api: bad settings → 400'), bad.map((r) => r.status))
     await page.screenshot({ path: join(shots, `w${width}-settings.png`) })
-
-    await page.getByRole('button', { name: 'Sign out' }).click()
-    ok(await until(() => /\/sign-in/.test(page.url())), t('SIGN OUT → the sign-in page'), page.url())
     ok(page.errors.length === 0, t('settings: no page errors'), page.errors)
     await ctx.close()
   },

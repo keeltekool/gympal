@@ -1,32 +1,42 @@
-import { badRequest, body, json, requireUser } from '@/lib/api'
-import { isDuration } from '@/lib/durations'
-import { getSettings, saveSettings } from '@/lib/settings'
-import { isDay } from '@/lib/time'
+import { NextRequest, NextResponse } from 'next/server'
+import { auth } from '@clerk/nextjs/server'
+import { db } from '@/db'
+import { userSettings } from '@/db/schema'
+import { eq } from 'drizzle-orm'
 
-/** Default length and membership. */
+// GET — get user settings (creates default if none exists)
 export async function GET() {
-  const userId = await requireUser()
-  if (typeof userId !== 'string') return userId
-  return json(await getSettings(userId))
+  const { userId } = await auth()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  let settings = await db.query.userSettings.findFirst({
+    where: eq(userSettings.clerkUserId, userId),
+  })
+
+  if (!settings) {
+    const [created] = await db.insert(userSettings).values({
+      clerkUserId: userId,
+    }).returning()
+    settings = created
+  }
+
+  return NextResponse.json(settings)
 }
 
-/** `{ defaultDuration }` or `{ membershipStart, membershipMonths, membershipPriceCents }` (spec 4.10); returns the settings. */
-export async function PUT(req: Request) {
-  const userId = await requireUser()
-  if (typeof userId !== 'string') return userId
-  const b = await body(req)
-  if (b && 'defaultDuration' in b) {
-    const minutes = b.defaultDuration
-    if (!isDuration(minutes)) return badRequest('defaultDuration must be 30, 45 or 60')
-    return json(await saveSettings(userId, { defaultDuration: minutes }))
+// PUT — update user settings
+export async function PUT(req: NextRequest) {
+  const { userId } = await auth()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { defaultDuration } = await req.json()
+
+  if (![30, 45, 60].includes(defaultDuration)) {
+    return NextResponse.json({ error: 'Invalid duration' }, { status: 400 })
   }
-  const start = b?.membershipStart
-  const months = b?.membershipMonths
-  const price = b?.membershipPriceCents ?? null
-  if (typeof start !== 'string' || !isDay(start)) return badRequest('membershipStart must be YYYY-MM-DD')
-  if (!Number.isInteger(months) || (months as number) < 1 || (months as number) > 24) return badRequest('membershipMonths must be 1 to 24')
-  if (price !== null && !(Number.isInteger(price) && (price as number) >= 0 && (price as number) <= 999_999)) {
-    return badRequest('membershipPriceCents must be empty or 0 to 999999')
-  }
-  return json(await saveSettings(userId, { membershipStart: start, membershipMonths: months as number, membershipPriceCents: price as number | null }))
+
+  await db.update(userSettings)
+    .set({ defaultDuration, updatedAt: new Date() })
+    .where(eq(userSettings.clerkUserId, userId))
+
+  return NextResponse.json({ ok: true })
 }
