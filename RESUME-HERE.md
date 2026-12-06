@@ -1,17 +1,14 @@
 # GymPal 24/7: RESUME HERE
 
 > Fresh-session entry point. Read top to bottom, then the "Read next" files in order.
-> Settled decisions are settled: do not re-ask, do not re-litigate. Updated 6 Dec 2026.
+> Settled decisions are settled: do not re-ask, do not re-litigate. Updated 6 Dec 2026 (after Gate 1).
 
 ## State
 
-- Prod: https://gym-app-eight-phi.vercel.app (still the old GymPal; nothing of the rebuild is built yet).
-- Repo: `C:\Users\Kasutaja\Claude_Projects\gym-app`, GitHub `keeltekool/gympal`, branch `master`.
-- Last commits (docs only): `1f61432` spec + review page + plan, `a76e7a6` why the build matters + Fable reviewer, `049b402` spec appendices A-F + plan approvals, then this handoff commit.
-- Tree: clean apart from ignored pack outputs (`docs/*.packed.html`, `docs/*.artifact.html`).
-- Gates: none run yet. `scripts/check-ui-flows.mjs` does not exist yet (Task 1.1 creates it).
-- Where we stopped: spec complete and approved, plan written with every approval granted. **Next: Phase 1, Task 1.1.**
-- Context of the session that wrote this: about 400k of 1M tokens; handed over before Phase 1 on purpose so Phase 1 gets a clean window.
+- Prod: https://gym-app-eight-phi.vercel.app now runs **Phase 1 of GymPal 24/7** (new Train, Session, design system, logo, icons). Deployment `dpl_7ywFFHpxBVSLZHPunnrJjDkHgbro`, commit `ffee885`; `668ef3b` (plan record) pushed after it.
+- Repo: `C:\Users\Kasutaja\Claude_Projects\gym-app`, GitHub `keeltekool/gympal`, branch `master`, pushed, tree clean.
+- **Gate 1 closed 6 Dec 2026**: lint 0 errors, `npm test` clean, `next build` + `next start`, suite 149/149 at 375 and 1440 locally and on production through `ship.mjs` (verify-deploy 14/14). Full record with every review finding and its response: the plan, "Gate 1 record".
+- Where we stopped: handed over at the Gate 1 close because context passed 500k (CLAUDE.md §10). **Next: Phase 2, Task 2.1.**
 
 ## What this project is (30 seconds)
 
@@ -19,82 +16,93 @@ GymPal was the owner's first gym app (03/2026): it generates a full-body workout
 
 ## Current state: done / undone
 
-Done (6 Dec 2026):
-- Full read of the old code and a code-health review (spec Appendix C: 16 findings).
-- 24/7 Fitness style mapping from their live CSS, site and App Store screenshots (spec Appendix B).
-- Spec `docs/SPEC.md`: complete, grilled, approved on the review page ("yes to all"), with appendices A (decision log), B (style reference), C (code findings), D (environment and data), E (proposed and dropped), F (owner's own steps).
-- Review page (private artifact): https://claude.ai/code/artifact/42f3f4b6-f661-4f3a-b661-c9c64defb5ac (source `docs/spec-review.html`).
-- Build plan `docs/plans/2026-12-06-gympal-24-7.md`: 3 phases, approvals section, every task with files, interfaces and proof.
-- Reference images in `docs/reference/` (24/7 website, App Store, door screen; the owner's sauna app month view and cards).
-- `~/.claude/scripts/review.mjs` now takes `REVIEW_MODEL` (owner's yes, 6 Dec); default stays Opus 5.5. Not yet committed in the claude-setup repo (SessionEnd auto-sync commits it).
+Done (6 Dec 2026, all on production):
+- Phase 1, Tasks 1.1-1.8 ticked in the plan; Gate 1 closed (see State).
+- Suite `scripts/check-ui-flows.mjs` with flows `api, regression, train, session, resilience, calendar, exercises, vault, settings`; signs in as the Clerk test user (`scripts/test-user.mjs`, STACK.md "Test user"). About 2 min for both widths locally.
+- Migrations `0001_gympal_24_7.sql` and `0002_exercise_session_index.sql` applied to the live Neon DB through `node scripts/migrate.mjs` (tracked in table `schema_migrations`).
+- The owner's 5 Dec session is closed at 30 min (3-hour rule, approval 3, applied by hand 6 Dec because the old production app could not START while it was open). 5 Dec is a visit.
+- Vercel production and preview hold `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up` (set 6 Dec; before that, logged-out visits went to Clerk's Account Portal).
+- Project and global STACK.md updated (stack-sync), MEMORY.md pointer renamed "GymPal 24/7".
 
-Undone: everything in the plan. Phase 1 (Tasks 1.1-1.8, Gate 1), Phase 2 (2.1-2.5, Gate 2), Phase 3 (3.1-3.4, Gate 3 + Finish).
+Undone, in order:
+- **Phase 2** (Tasks 2.1-2.5, Gate 2): visit routes, Progress Month, membership in Settings, Summary, delete the old calendar and `/api/workout/*`.
+- **Phase 3** (Tasks 3.1-3.4, Gate 3): Exercises and detail, Vault, sign-in (with the two Clerk items added at Gate 1), desktop compositions.
+- **Finish**: full journey from an empty test user at 375 and 1440 headed, `REVIEW_MODEL=claude-fable-5-2 node ~/.claude/scripts/review.mjs` with a response to every finding, `/simplify`, `ship.mjs` full, stack-sync, `/wrap-up`.
 
 ## Read next (in this order)
 
-1. `docs/SPEC.md`: the whole product, top to bottom, including Appendices A-F. Appendix A is the owner's decision log; Appendix E lists what must not be proposed again.
-2. `docs/plans/2026-12-06-gympal-24-7.md`: the approvals (granted), global constraints, and the task list. Tick tasks in this file as they land and commit the ticks with the code.
-3. `STACK.md` (project) and `C:\Users\Kasutaja\Claude_Projects\STACK.md` (global gotchas: Clerk test users, Next 16 `proxy`, drizzle push risks, `fra1`, Playwright WebKit limits, `page.clock`).
-4. `C:\Users\Kasutaja\Claude_Projects\cv-tailor-plus\DESIGN.md`: the design-system shape to copy (tokens, components, drift check), not its colours or font.
-5. The old code you rebuild: `src/app/(app)/workout/page.tsx`, `src/app/(app)/train/page.tsx`, `src/app/api/workout/*`, `src/db/schema.ts`, `src/lib/workout-generator.ts`, `src/lib/exercises.ts`. Run `git show` before rewriting a file and checklist its features (CLAUDE.md §7).
+1. `docs/plans/2026-12-06-gympal-24-7.md`: approvals (all granted), global constraints, Phase 1 deviations and the **Gate 1 record**, then Phase 2 and 3 tasks. Tick tasks as they land; commit the ticks with the code.
+2. `docs/SPEC.md`: §4.5-4.7 and 4.10 (Phase 2 screens), §5 rules and JSON, §8 routes, Appendix A (decision log), Appendix E (do not propose again).
+3. `STACK.md` (project: commands, test user, gotchas) and `C:\Users\Kasutaja\Claude_Projects\STACK.md` Global Gotchas (Clerk `protect()` 404, Clerk token identification, 42P10, Playwright bfcache, Git Bash path rewriting).
+4. The Phase 1 code Phase 2 builds on: `src/lib/visits.ts` (`COUNTED`, `DAY`, `inMonth`, `closeStale`, `monthVisitDays`, `trainSummary`), `src/lib/sessions.ts`, `src/lib/settings.ts`, `src/lib/time.ts`, `src/components/ui/*` (Button incl. `danger`, Tile/HeroTile, Sheet, Segmented, Stat), `src/components/shell/{AppNav,Screen}.tsx`, `src/lib/api-client.ts`, `src/app/tokens.css`.
+5. `docs/reference/sauna-app-month-view.png` and `sauna-app-cards.png` before Tasks 2.2 and 2.4.
 
 ## Critical context that must not be lost
 
-**Why it matters.** This build is the owner's showcase for a job at 24/7 Fitness (recruiter interview about 13 Dec 2026). Polish wins over speed (spec tenet 8). It is also the base for many later ideas, so the code must be simple and maintainable.
+**Why it matters.** This build is the owner's showcase for a job at 24/7 Fitness (recruiter interview about 13 Dec 2026). Polish wins over speed (spec tenet 8). It is also the base for later ideas, so the code stays simple and maintainable.
 
 **Owner's orders for this build (overrides of global defaults):**
-- `code-reviewer` at every gate (1, 2 and 3) runs with `model: "fable"`, `effort: "high"`. Brief: inputs only (project path, `docs/SPEC.md`, the plan, the phase's diff range), never pre-rated.
+- `code-reviewer` at every gate runs with `model: "fable"`, `effort: "high"`. Brief: inputs only (project path, `docs/SPEC.md`, the plan, the phase's diff range), never pre-rated.
 - Finish review: `REVIEW_MODEL=claude-fable-5-2 node ~/.claude/scripts/review.mjs`.
-- All approvals in the plan's "Approvals" section are granted: migration on the live Neon DB, Clerk test user, the 5 Dec session closing at 30 min, Next.js 16.5.0, deleting replaced code, `fra1`, commit and push at every gate with no "go" stop between phases. Work through all three phases without asking; ask only for new scope.
+- All approvals in the plan's "Approvals" section are granted: migrations on the live Neon DB, the Clerk test user, Next 16.5.0, deleting replaced code, `fra1`, commit and push at every gate with no "go" stop between phases. Work through Phase 2, Phase 3 and the Finish without asking; ask only for new scope.
 
 **Settled product decisions (detail in spec Appendix A):**
-- Name **GymPal 24/7** (his dictation says "Chimple"/"Simple"; the typed correction is GymPal 24/7). Manifest short name "GymPal".
-- English only. No Estonian, no Russian, no switch.
-- Nothing says demo, concept or prototype. Nothing is built for the recruiter.
-- START SESSION is the check-in; no separate check-in button. END SESSION is mandatory. Time between them counts minute by minute.
-- Clock counts down from the pick, then time over in red (`+04:12`); no sounds; no switching length.
-- Rules: one visit per day (Europe/Tallinn); a session ended under 5 minutes is deleted; a day's sessions add up; a session open 3 hours closes at its planned length; a hand-added visit is always 45 minutes (12:00 Tallinn), no editing; remove visit deletes every session that day.
-- Progress tab: `Month | Summary` on the phone, side by side on desktop. Month view like the owner's sauna app (`docs/reference/sauna-app-month-view.png`), red X across the date (number readable on top), today navy ring, swipe and arrows, no time stats in it. Summary: membership hero (Day N of total, days left, dates), Overall tiles (Visits, Gym time, Average, Cost per visit, Last visit), By month rows. **Nothing weekly anywhere.**
-- Train: navy header with the logo and `December: 3 visits` (replaces the old weekly bar and streak), length picker, START SESSION, last session row.
-- Settings: default length; membership tile + sheet (start date, length 1-24 months default 6, optional price); one membership at a time.
-- Look: light slate ground, white rounded tiles, no borders or shadows, round pill buttons with capital labels, navy `#1a3b59`, red `#de1d3d`, Lato (400/700, 900 italic for the logo). Logo order: red "24" block, "7" block, "GymPal" (on navy the 7 block is white with a navy 7). App icon and favicon: the two blocks alone.
+- Name **GymPal 24/7**; manifest short name "GymPal". English only. Nothing says demo, concept or prototype. Nothing is built for the recruiter.
+- START SESSION is the check-in; END SESSION is mandatory; time between them counts.
+- Clock counts down from the pick, then time over in red (`+04:12`); no sounds.
+- Rules: one visit per Tallinn day; a session ended under 5 min is deleted; a day's sessions add up; a session open 3 h closes at its planned length; a hand-added visit is 45 min at 12:00 Tallinn, no editing; remove visit deletes every session that day.
+- Progress: `Month | Summary` on the phone, side by side from `lg`. Month like the sauna app: red X across the date (number readable), today navy ring, swipe and arrows, no time in it. Summary: membership hero (Day N of total, days left, dates), Overall tiles (Visits, Gym time, Average, Cost per visit, Last visit), By month rows. **Nothing weekly anywhere.** (Spec §10 says "Train: … this week" for desktop: read it as "this month"; nothing weekly.)
+- Settings: default length; membership tile + sheet (start date, 1-24 months default 6, optional price); one membership at a time.
+- Look: light slate ground, white rounded tiles, no borders or shadows, round pill buttons with capital labels, navy `#1a3b59`, red `#de1d3d`, Lato 400/700; logo red "24" block, "7" block, "GymPal".
 
-**Settled technical decisions (spec §5, §7, §8; plan constraints):**
-- Rebuild the core in the same repo; keep stack, catalog, 72 photos, generator, swap, shuffle, Vault, Clerk.
-- The clock is `now - started_at` from the server; recomputed every second and on `visibilitychange`. The running session is copied to `localStorage`, pending ticks flushed on `online`.
-- `started_at`/`completed_at` become `timestamptz` (old values read as UTC); new columns `source` ('workout' | 'manual'), `title`; `user_settings` gets `membership_start`, `membership_months`, `membership_price_cents`. Migration as a plain SQL file run by a node script, never `drizzle-kit push` on data.
-- Visit and month math in SQL with `AT TIME ZONE 'Europe/Tallinn'`; time cutoffs as `now() - interval` in SQL.
-- Membership period: start + N calendar months (31st clamps to month end), last day = that − 1 day; 29 Nov 2026 + 6 months = 29 Nov to 28 May, 181 days.
-- Cost per visit = price ÷ visits in the period; By-month bars scale to max(busiest month, 12).
-- New routes `/api/session`, `/api/session/[id]/end`, `/api/session/[id]/exercise/[exerciseId]`, `/api/session/[id]/shuffle`, `/api/train`, `/api/visits`, `/api/visits/[date]`, `/api/summary`, `/api/settings`; old `/api/workout/*` deleted in Phase 2. Every query filters on the Clerk user id.
-- Tests sign in as a separate Clerk test user (development instance) with a sign-in token; tests never touch the owner's visits. The 3-hour rule is tested by inserting a session 4 hours back for the test user.
-- Bug fixes get Playwright regression steps that fail on today's production before the fix (plan Task 1.1 steps a, b, c).
+**Settled technical decisions, including those made in Phase 1 (plan deviations are recorded there):**
+- Visit and month math in SQL with `AT TIME ZONE`; the zone is inlined (`ZONE = sql.raw(...)` in `visits.ts`), never a bound parameter, so the same expression can sit in SELECT DISTINCT / GROUP BY / ORDER BY. `MIN_SECONDS` (300) lives in `src/lib/session-clock.ts` and is shared by SQL and the End sheet. `closeStale()` returns a statement; it runs first in `getRunning()` and `endSession()` batches; Train calls `getRunning()` before `trainSummary()`.
+- Every DB call path is one or two Neon round trips (`db.batch` for dependent statements). Keep it that way.
+- The proxy does **not** `protect()` `/api`: routes answer 401 themselves (`requireUser()` in `src/lib/api.ts`). Client calls go through `api()` in `src/lib/api-client.ts`, which refreshes Clerk's token on 401 and repeats once. Use it for every new client fetch.
+- Ids from the phone are never trusted alone; routes 404 anything not the user's (`isId`, user filter in every statement).
+- Swap: the phone picks with `pickSwapExercise` and sends `{ swapTo }`; the server checks it against `swapCandidates`. No `/api/train`: Train is a server component. Session lives in its own route group `src/app/(session)/workout` (no nav by structure).
+- Design system: tokens in `src/app/tokens.css`, components in `src/components/ui/`. A control's fill follows its surface through `--inset` (`Tile`, `Sheet` carry `on-surface`); no `onGround` props. `cn()` does not merge classes: never pass a `className` that fights a component's own display or colour; wrap instead. Screens use `Screen` from `src/components/shell/Screen.tsx`. New pattern → component first, then the screen. `npm test` refuses colour literals, palette classes, shadows, arbitrary type/radius, `dark:` (hex in comments too, e.g. "#418").
+- The logo and icons are generated: `node scripts/make-icons.mjs` (opentype.js dev dependency; the font comes from Google Fonts at run time). Lato 900 is not loaded anywhere.
+- Tests: bug fixes get a step that runs red on the old build first. Each flow cleans the test user's rows; the vault flow clears vault rows first. Ownership tests use the made-up user `user_check_other`, never the owner.
 
-**Data facts:** Neon `gympal` (`lucky-lake-11063794`), PG 17.12, 7.6 MB. One session (owner, 2026-12-05 12:12 UTC, 30 min, never ended, 0/5 ticked), 5 exercise rows, 1 vault row, 1 settings row. Clerk app `app_3B1tF1MuLepM04cOUisKwrwdL6Y`, development keys in production. Not Supabase.
+**Phase 2 notes worked out already (so they are not rediscovered):**
+- `src/app/api/settings/route.ts` PUT is old code that only **updates** an existing row; `getSettings()` no longer creates rows. Task 2.3's PUT must upsert (`onConflictDoUpdate` on `clerk_user_id`).
+- Nav: `src/components/shell/AppNav.tsx` TABS has Progress → `/calendar`; switch to `/progress` in 2.5 when the old calendar goes. Train's last-session link (`TrainScreen.tsx`) points at `/calendar?day=…`; switch to `/progress?day=…` in 2.2.
+- Old code to delete in 2.5: `src/app/(app)/calendar/`, `src/app/api/workout/history`, `src/app/api/workout/session/[id]`, and the legacy token aliases at the end of `@theme` in `tokens.css` once no screen uses them (Exercises, Vault, Settings still do until Phase 3; Settings is rebuilt in 2.3).
+- The suite's `calendar` and `settings` flows test the old screens: rewrite them for Progress and the new Settings. Gate 2 ship: `ship.mjs --flows progress,settings,summary` plus the flows the phase touches (`train` for the month line and link, `api` for the visit routes) and routes `/progress /settings /train`.
+- The plan's review focus 1 (Tallinn month edge) already has a `train` step; Task 2.1's `/api/visits` steps should reuse the same edge rows. Focus 4 (31st and leap years) is a unit check in 2.3. Focus 5 (remove visit cascades exercises) is a step in 2.1.
+- `Stat`, Button `variant="danger"` (REMOVE VISIT) and `formatMonth`/`formatDay` exist for Phase 2.
 
-**Owner interaction:** dictates in English, messages pack several asks; answer every one. Short question rounds, yes/no with a default. No time estimates. Status lines say what each step serves. He wants independent progress: no "reply go" stops inside the approved plan.
+**Data facts:** Neon `gympal` (`lucky-lake-11063794`), PG 17. Owner `user_3B213EClIPPgveIzQsbifvj1HrL`: one session (5 Dec, 30 min, closed), 1 vault row, 1 settings row (no membership yet). Test user `user_3N6JPStxCwQcQqfbhpS6Bfhc6Uj` (rows deleted after every run). Clerk app `app_3B1tF1MuLepM04cOUisKwrwdL6Y`, development keys in production (stays, spec §7).
+
+**Owner interaction:** dictates in English, messages pack several asks; answer every one. Short question rounds, yes/no with a default. No time estimates. Status lines say what each step serves. Independent progress: no "reply go" stops inside the approved plan.
 
 ## Gotchas from this session
 
-- A long `cat >> file <<'EOF'` heredoc full of quotes and backticks failed in the Bash tool ("unexpected EOF"). Use Write or Edit for text with quotes, backticks or `\\`.
-- `.env.local`: read only with Grep in count mode. To query the DB from a script, read `DATABASE_URL` inside the script and import `@neondatabase/serverless` through an absolute Windows file URL (`file:///C:/Users/Kasutaja/Claude_Projects/gym-app/node_modules/@neondatabase/serverless/index.mjs`); a `file:////c/...` Git Bash path fails.
-- The html-plan pack: `node C:/Users/Kasutaja/.claude/plugins/cache/claude-community/html-plan/1.0.0/skills/html-plan/runtime/pack.mjs docs/spec-review.html --root <repo> --artifact`; republish `docs/spec-review.artifact.html` to the same artifact URL if the page changes.
-- `review.mjs` takes no arguments; the model override is the `REVIEW_MODEL` env var.
-- The 24/7 timetable page (`/tunnip/`) is a third-party Compucash widget; it rendered blank in devtools. Not needed.
-- Lato on Google Fonts has only 100, 300, 400, 700, 900: no 500 or 600.
+- **ship.mjs exit code hidden by a pipe:** `ship.mjs … | tail` always exits 0. Redirect to a file and print `$?`, or read the "SHIP PASS/FAIL" line.
+- **Git Bash rewrites `/…` arguments** (`vercel env add … --value "/sign-in"` stored `C:/Program Files/Git/sign-in`): prefix `MSYS_NO_PATHCONV=1`, read values back with `vercel env pull` (then delete the pulled file; read only the needed lines).
+- **Shell edits of TS/TSX with backticks or `${}`** break inside `node -e "…"` and heredocs (a template URL vanished). Use Edit/Write for those lines.
+- **CRLF files:** old repo files have CRLF; string replaces with `\n` silently miss. Check the result (grep) after every scripted edit.
+- **Auto-mode classifier** blocked running a library downloaded from a CDN inside Node. Install packages through npm instead.
+- **Clerk test user:** email is off in this instance, so tokens need the one-time email trick (STACK.md "Test user"). `clearCookies({ name: /^__session/ })` simulates a lapsed token in tests.
+- **Old Train race** (gone now): the old page overwrote a clicked length when settings loaded late. Server-rendered presets avoid that class of race; keep presets server-side.
+- **This PC's clock trails the DB by about 0.2 s:** time-based assertions allow a second of slack (`+00:59` passes as "+01:00").
+- **`node scripts/check-ui-flows.mjs` prints a MODULE_TYPELESS warning** because it imports `src/lib/time.ts`: harmless.
+- **Local server:** `npx next start -p 3000` in the background; before every rebuild, kill whatever listens on :3000 (`netstat -ano | grep ":3000 .*LISTENING"` → `taskkill //F //T //PID`).
 
 ## Pending owner items
 
-- [ ] After Phase 1 is live: delete the app from the iPhone home screen and add it again from Safari (new icon).
-- [ ] At the next gym session after Phase 1: check the clock after the screen wakes and that ticks survive reopening the app.
+- [ ] Phase 1 is live: delete the app from the iPhone home screen and add it again from Safari (new icon).
+- [ ] At the next gym session: check the clock after the screen wakes, and that ticks survive reopening the app.
+- [ ] Say if the two new error lines are not wanted: "Couldn't shuffle. Check your connection." and "Couldn't save. Check your connection." (added at Gate 1 as error handling, same wording as the approved START error).
 - [ ] After Phase 2 is live: enter the real membership start date, length and price in Settings.
 
 ## The continuation prompt (paste into the fresh window)
 
 ```
-Build GymPal 24/7. Read C:\Users\Kasutaja\Claude_Projects\gym-app\RESUME-HERE.md first and follow it exactly: settled decisions are settled, do not re-ask them.
-Mission: run the approved plan C:\Users\Kasutaja\Claude_Projects\gym-app\docs\plans\2026-12-06-gympal-24-7.md from Phase 1, Task 1.1 (click-through suite with a Clerk test user; regression steps a, b, c must fail on production first), through Gate 1, and keep going into Phase 2 and Phase 3 and the Finish without stopping. Tick tasks in the plan as they land.
-Sources: docs/SPEC.md (complete, appendices A-F), docs/reference/, C:\Users\Kasutaja\Claude_Projects\cv-tailor-plus\DESIGN.md (shape only), project and global STACK.md.
-Gates: as written in the plan. Clean lint and build on next start, Playwright flows at 375 in scripts/check-ui-flows.mjs, npm test design drift check, /simplify, code-reviewer with model "fable" and effort "high" at every gate (owner's order for this build), ship.mjs tier full at Gate 1. Finish: REVIEW_MODEL=claude-fable-5-2 node ~/.claude/scripts/review.mjs.
+Continue the GymPal 24/7 build. Read C:\Users\Kasutaja\Claude_Projects\gym-app\RESUME-HERE.md first and follow it exactly: settled decisions are settled, do not re-ask them.
+Mission: Phase 1 is shipped and Gate 1 is closed. Run Phase 2 of C:\Users\Kasutaja\Claude_Projects\gym-app\docs\plans\2026-12-06-gympal-24-7.md from Task 2.1 (visit routes) through Gate 2, then Phase 3 and the Finish without stopping. Tick tasks in the plan as they land; record deviations in the plan before the code.
+Sources: docs/SPEC.md (§4.5-4.7, 4.10, §5, §8; appendices A, E), docs/reference/sauna-app-month-view.png and sauna-app-cards.png, project STACK.md and C:\Users\Kasutaja\Claude_Projects\STACK.md (Global Gotchas), C:\Users\Kasutaja\Claude_Projects\cv-tailor-plus\DESIGN.md (shape only).
+Gates: as written in the plan. Lint and build on next start, flows in scripts/check-ui-flows.mjs at 375 (bug fixes red first), npm test, /simplify, code-reviewer with model "fable" and effort "high" at every gate (owner's order for this build). Gate 2 tier feature: ship.mjs --flows progress,settings,summary,train,api with routes /progress /settings /train. Phase 3 and Finish tier full; Finish review REVIEW_MODEL=claude-fable-5-2 node ~/.claude/scripts/review.mjs.
 Standing rules: every approval in the plan's Approvals section is granted; ask only for new scope. English only; nothing says demo; nothing weekly. Go.
 ```
