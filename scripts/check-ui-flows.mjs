@@ -1,6 +1,6 @@
 // GymPal 24/7 click-through suite (CLAUDE.md §2). Signs in as the Clerk test user, never the owner, and
 // deletes that user's sessions, vault rows and settings at the start and the end of every run.
-// Usage: node scripts/check-ui-flows.mjs <base URL> [--only flow,flow] [--width 375]
+// Usage: node scripts/check-ui-flows.mjs <base URL> [--only flow,flow] [--width 375] [--headed]
 // Without --width every flow (the keys of `flows` below) runs at 375 and 1440; --width 1920 is the wide check. The
 // `desktop` flow runs from 1024 px only. Prints FAIL lines and a count; exit 1 on any FAIL.
 // Screenshots: %TEMP%/gympal-ui-shots.
@@ -1143,9 +1143,148 @@ const flows = {
     await ctx.close()
     await clearSessions()
   },
+
+  /** The Finish journey (plan, Gate 3 and Finish): the whole app in one pass from an empty account, as its user goes. */
+  async journey(browser, width, t) {
+    await cleanup()
+    const { ctx, page } = await newPage(browser, width)
+    const desktop = width >= 1024
+    const today = todayIn()
+    const yesterday = addDays(today, -1)
+    const thisMonth = today.slice(0, 7)
+    const month = formatMonth(thisMonth)
+    const visitsLine = (n) => page.getByText(`${month}: ${n} ${n === 1 ? 'visit' : 'visits'}`, { exact: true })
+    const go = async (name) => {
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+      await page.waitForURL(new RegExp(`/${name.toLowerCase()}`))
+    }
+    const region = page.getByRole('region', { name: 'Summary' })
+    const view = async (name) => { if (!desktop) await segment(page.getByRole('radiogroup', { name: 'Progress' }), name).click() }
+    const tile = async (label) => (await region.getByText(label, { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
+    const dayButton = (d, visit = false) => page.getByRole('button', { name: `${formatDay(d, true)}${visit ? ', visit' : ''}`, exact: true })
+    /** Yesterday's cell: one month back when today is the 1st. */
+    const toYesterday = async () => { if (!yesterday.startsWith(thisMonth)) await page.getByRole('button', { name: 'Previous month' }).click() }
+    const closed = () => until(async () => !(await sheet(page).isVisible()))
+
+    // Logged out the app opens on sign-in; signed in, on an empty Train
+    await page.goto(`${base}/`)
+    ok(/\/sign-in/.test(page.url()) && await seen(page.getByRole('heading', { name: 'Sign in to GymPal 24/7' }), 15000), t('journey: logged out, the app opens on sign-in'))
+    await signIn(page, base)
+    await page.goto(`${base}/`)
+    ok(/\/train$/.test(page.url()) && await seen(visitsLine(0)) && (await page.getByText('Last session').count()) === 0, t('journey: signed in, Train reads 0 visits and no last session'))
+    await snap(page, `w${width}-journey-1-train-empty.png`)
+
+    // The Summary asks for the membership; it is saved in Settings, with a 30 min default
+    await go('Progress')
+    await view('Summary')
+    await region.getByRole('button', { name: 'Add membership' }).click()
+    await page.waitForURL(/\/settings\?open=membership/)
+    const start = addDays(today, -8)
+    await sheet(page).getByLabel('Start date').fill(start)
+    await sheet(page).getByLabel('Price (€)').fill('120')
+    await sheet(page).getByRole('button', { name: 'Save' }).click()
+    await closed()
+    ok(await seen(page.getByText(`${formatDate(start)} · 6 months · €120.00`)), t('journey: the membership is saved in Settings'))
+    await page.getByRole('radiogroup', { name: 'Default length' }).getByText('30 min', { exact: true }).click()
+    ok(await seen(page.getByRole('status').filter({ hasText: 'Saved' })), t('journey: the default length is saved'))
+
+    // The gym visit: Start, tick, swap, read an exercise, save to the Vault; 47 minutes later the app is reopened
+    await go('Train')
+    ok(await lengthPicker(page).getByRole('radio', { name: '30 min' }).isChecked(), t('journey: Train preselects 30 min'))
+    await page.getByRole('button', { name: 'Start session' }).click()
+    await page.waitForURL(/\/workout/)
+    await tickButton(page, 0).waitFor()
+    const names = await exerciseNames(page)
+    ok(names.length === 5 && /^(30:00|29:5\d)$/.test(await clockText(page).innerText()), t('journey: START SESSION opens Session at 30:00 with 5 exercises'))
+    await tickButton(page, 0).click()
+    await page.getByRole('button', { name: `Swap ${names[1]}` }).click()
+    await page.getByRole('button', { name: names[2], exact: true }).click()
+    ok(await seen(sheet(page).getByRole('heading', { name: names[2] })), t('journey: an exercise name opens its detail'))
+    await sheet(page).getByRole('button', { name: 'Back' }).click()
+    await closed()
+    await page.getByRole('button', { name: 'Save to Vault' }).click()
+    ok(await seen(page.getByRole('button', { name: 'Saved' })), t('journey: the workout is saved to the Vault'))
+    const kept = await exerciseNames(page)
+    await until(async () => (await storedRows())[1]?.name === kept[1] && (await storedRows())[0]?.completed === true)
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '47 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await page.reload()
+    await tickButton(page, 0).waitFor()
+    const over = await clockText(page).innerText()
+    ok(/^\+1[67]:\d\d$/.test(over) && await seen(page.getByText('over', { exact: true })) && (await tickButton(page, 0).getAttribute('aria-checked')) === 'true'
+      && (await exerciseNames(page)).join() === kept.join(), t('journey: reopened 47 min in, the clock is 17 min over and the tick and the swap are there'), over)
+    await snap(page, `w${width}-journey-2-session-over.png`)
+    for (let i = 1; i < 5; i++) await tickButton(page, i).click()
+    ok(await seen(sheet(page).getByRole('heading', { name: 'Workout complete' })) && await seen(sheet(page).getByText(/^47 min$/)) && await seen(sheet(page).getByText('5 of 5 done')),
+      t('journey: the last tick opens "Workout complete", 47 min, 5 of 5 done'))
+    await sheet(page).getByRole('button', { name: 'End session' }).click()
+    await page.waitForURL(/\/train/)
+    ok(await seen(visitsLine(1)) && await seen(page.getByText(`${formatDay(today)} · 47 min · 5 exercises`)), t('journey: Train reads 1 visit and the last session'))
+
+    // The record: the day is crossed out, its sheet lists the session; yesterday is added by hand
+    await page.getByText('Last session').click()
+    await page.waitForURL(/\/progress\?day=/)
+    ok(await seen(sheet(page).getByText(/^47 min$/)) && await seen(sheet(page).getByText('5 of 5 done')), t('journey: the last-session row opens its day: 47 min, 5 of 5 done'))
+    await page.keyboard.press('Escape')
+    await closed()
+    ok(await seen(dayButton(today, true)) && await seen(page.getByText('Visits: 1', { exact: true })), t('journey: today is crossed out, Visits: 1'))
+    await toYesterday()
+    await dayButton(yesterday).click()
+    await sheet(page).getByRole('button', { name: 'Add visit' }).click()
+    await closed()
+    ok(await seen(dayButton(yesterday, true)), t('journey: yesterday, added by hand, is crossed out'))
+    await snap(page, `w${width}-journey-3-month.png`)
+
+    // The numbers: Day 9, two visits, 47 + 45 min, €120 over two visits
+    await view('Summary')
+    await until(async () => (await tile('Cost per visit')) === 'Cost per visit €60.00')
+    const got = Object.fromEntries(await Promise.all(['Visits', 'Gym time', 'Average', 'Cost per visit', 'Last visit'].map(async (l) => [l, await tile(l)])))
+    const want = { Visits: 'Visits 2 in this membership', 'Gym time': 'Gym time 1 h 32 min in total', Average: 'Average 46 min per visit', 'Cost per visit': 'Cost per visit €60.00', 'Last visit': 'Last visit Today' }
+    ok(JSON.stringify(got) === JSON.stringify(want) && await seen(region.getByText(/^Day 9 of \d+$/)), t('journey: the Summary reads Day 9, 2 visits, 1 h 32 min, 46 min average, €60.00 a visit'), got)
+    await snap(page, `w${width}-journey-4-summary.png`, { fullPage: true })
+
+    // The Vault starts the saved workout; an accidental start is discarded and changes nothing
+    await go('Vault')
+    const row = page.getByRole('button', { name: /^Full body · 30 min/ })
+    const opened = desktop ? page.getByRole('region', { name: 'Workout' }) : page.getByRole('listitem').filter({ has: row })
+    if (!desktop) await row.click()
+    await opened.getByRole('button', { name: 'Use this workout' }).click()
+    await page.waitForURL(/\/workout/)
+    await tickButton(page, 0).waitFor()
+    ok((await exerciseNames(page)).join() === kept.join() && await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('journey: USE THIS WORKOUT starts the saved workout'))
+    await endSession(page)
+    const inMonth = yesterday.startsWith(thisMonth) ? 2 : 1
+    ok(await seen(visitsLine(inMonth)), t('journey: a start ended under 5 minutes leaves the record as it was'))
+
+    // The library, then the record is corrected: yesterday's visit is removed and the cost per visit goes back up
+    await go('Exercises')
+    await exerciseRows(page).first().click()
+    ok(await seen(sheet(page).getByRole('heading', { name: 'Barbell Bench Press - Medium Grip' })), t('journey: Exercises opens an exercise'))
+    await page.keyboard.press('Escape')
+    await closed()
+    await go('Progress')
+    await toYesterday()
+    await dayButton(yesterday, true).click()
+    await sheet(page).getByRole('button', { name: 'Remove visit' }).click()
+    await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
+    await closed()
+    await view('Summary')
+    ok(await until(async () => (await tile('Cost per visit')) === 'Cost per visit €120.00') && (await tile('Visits')) === 'Visits 1 in this membership', t('journey: the visit removed, 1 visit at €120.00'))
+
+    // Housekeeping: the saved workout is deleted, then sign out
+    await go('Vault')
+    if (!desktop) await row.click()
+    await opened.getByRole('button', { name: 'Delete' }).click()
+    ok(await seen(page.getByText('No saved workouts. Save one from a session with Save to Vault.', { exact: true })), t('journey: the Vault is empty again'))
+    await go('Settings')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    ok(await until(() => /\/sign-in/.test(page.url())), t('journey: SIGN OUT returns to sign-in'), page.url())
+    ok(page.errors.length === 0, t('journey: no page errors'), page.errors)
+    await ctx.close()
+    await cleanup()
+  },
 }
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({ headless: !args.includes('--headed') })
 await cleanup()
 try {
   for (const width of widths) {
