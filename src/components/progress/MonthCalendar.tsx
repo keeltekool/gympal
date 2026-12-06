@@ -65,7 +65,7 @@ export function MonthCalendar({ month, days, today, canPrev, canNext, onMove, on
         onPointerUp={(e) => swipeEnd(e.clientX, e.clientY)}
         onPointerCancel={() => (start.current = null)}
         onClickCapture={(e) => {
-          if (swiped.current && e.detail) e.stopPropagation() // keyboard clicks have detail 0
+          if (swiped.current) e.stopPropagation()
         }}
       >
         <div className="grid grid-cols-7 text-center text-micro font-bold text-muted" aria-hidden="true">
@@ -117,7 +117,7 @@ export function MonthCalendar({ month, days, today, canPrev, canNext, onMove, on
                     aria-label={`${formatDay(day, true)}${visit ? ', visit' : ''}`}
                     aria-current={isToday ? 'date' : undefined}
                     onClick={() => onPick(day, visit)}
-                    className="group focus-ring hit-area relative rounded-control text-body-lg font-bold"
+                    className="group focus-ring rounded-control text-body-lg font-bold"
                   >
                     {face}
                   </button>
