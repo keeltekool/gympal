@@ -5,7 +5,7 @@ import { sessionClock } from '@/lib/session-clock'
 import { useNow } from '@/lib/use-now'
 
 /**
- * The big clock on the navy header (spec 4.3): `24:13 left`, then `+04:12 over` in red. Its own component, so only
+ * The big clock on the navy header (spec 4.3): `24:13 left`, then `+04:12` in red with `over` (the small label stays in the readable muted tone). Its own component, so only
  * the clock re-renders each second, not the exercise list. Invisible until the first tick on the phone (no server
  * time is rendered).
  */
@@ -16,7 +16,7 @@ export function SessionClock({ startedAt, duration }: { startedAt: string; durat
   return (
     <div role="timer" aria-label="Session time" className={cn('mt-1 flex items-baseline justify-end gap-2', !clock && 'invisible')}>
       <span className={cn('text-clock font-bold tabular-nums', over ? 'text-brand-on-navy' : 'text-on-navy')}>{clock?.text ?? '00:00'}</span>
-      <span className={cn('text-small font-bold uppercase tracking-caps', over ? 'text-brand-on-navy' : 'text-on-navy-muted')}>{over ? 'over' : 'left'}</span>
+      <span className="text-small font-bold uppercase tracking-caps text-on-navy-muted">{over ? 'over' : 'left'}</span>
     </div>
   )
 }

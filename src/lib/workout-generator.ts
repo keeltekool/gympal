@@ -7,12 +7,6 @@ export interface GeneratedExercise {
   tier: string
   sets: number
   reps: number
-  equipment: string
-  localImages: [string, string]
-  instructions: string[]
-  primaryMuscles: string[]
-  secondaryMuscles: string[]
-  level: string
 }
 
 
@@ -84,12 +78,6 @@ export function generateWorkout(params: {
       tier: exercise.tier,
       sets,
       reps,
-      equipment: exercise.equipment,
-      localImages: exercise.localImages,
-      instructions: exercise.instructions,
-      primaryMuscles: exercise.primaryMuscles,
-      secondaryMuscles: exercise.secondaryMuscles,
-      level: exercise.level,
     }
   })
 }

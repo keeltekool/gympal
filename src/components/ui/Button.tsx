@@ -22,7 +22,10 @@ export type ButtonProps = ComponentProps<'button'> & {
   full?: boolean
 }
 
+/** A button's look, for the rare link that is one (the not-found page's way back). */
+export const buttonClass = (variant: keyof typeof VARIANT = 'primary', size: keyof typeof SIZE = 'md') => cn(BASE, VARIANT[variant], SIZE[size])
+
 /** Every labelled action. Labels are written in sentence case and shown in capitals (spec §4). */
 export function Button({ variant = 'primary', size = 'md', full = false, className, type = 'button', ...props }: ButtonProps) {
-  return <button type={type} className={cn(BASE, VARIANT[variant], SIZE[size], full && 'w-full', className)} {...props} />
+  return <button type={type} className={cn(buttonClass(variant, size), full && 'w-full', className)} {...props} />
 }

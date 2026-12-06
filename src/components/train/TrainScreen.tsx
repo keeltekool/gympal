@@ -13,7 +13,7 @@ import { Screen } from '@/components/shell/Screen'
 import { cn } from '@/lib/cn'
 import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
 import { api, OFFLINE } from '@/lib/api-client'
-import { formatDay, formatMonth } from '@/lib/time'
+import { formatDay, formatMonth, plural } from '@/lib/time'
 import type { LastSession } from '@/lib/visits'
 
 
@@ -69,7 +69,7 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
               <span className="block text-small font-bold text-muted">Last session</span>
               <span className="mt-0.5 block text-body-lg font-bold">
                 {formatDay(lastSession.day)} · {lastSession.minutes} min ·{' '}
-                {lastSession.source === 'manual' ? 'added by hand' : `${lastSession.exercises} exercises`}
+                {lastSession.source === 'manual' ? 'added by hand' : plural(lastSession.exercises, 'exercise')}
               </span>
             </span>
             <ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />

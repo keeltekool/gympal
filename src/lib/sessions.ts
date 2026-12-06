@@ -68,9 +68,9 @@ export async function getRunning(userId: string): Promise<Session | null> {
   return row ? toSession(row, exercises) : null
 }
 
-/** Exercise names of the last two sessions, so a new workout rotates (the generator's own rule). */
+/** Exercise names of the last two workouts (a hand-added visit has none), so a new workout rotates (the generator's own rule). */
 async function recentNames(userId: string) {
-  const last = db.select({ id: s.id }).from(s).where(eq(s.clerkUserId, userId)).orderBy(sql`${s.startedAt} DESC`).limit(2)
+  const last = db.select({ id: s.id }).from(s).where(and(eq(s.clerkUserId, userId), eq(s.source, 'workout'))).orderBy(sql`${s.startedAt} DESC`).limit(2)
   return (await db.select({ name: e.exerciseName }).from(e).where(inArray(e.sessionId, last))).map((r) => r.name)
 }
 
@@ -171,7 +171,7 @@ export async function shuffleSession(userId: string, sessionId: string): Promise
   const [, exercises] = await db.batch([
     db.delete(e).where(eq(e.sessionId, sessionId)),
     db.insert(e).values(rowsOf(sessionId, list)).returning(EXERCISE),
-    db.update(s).set({ exerciseCount: list.length, completedCount: 0 }).where(eq(s.id, sessionId)),
+    db.update(s).set({ exerciseCount: list.length, completedCount: 0, title: null }).where(eq(s.id, sessionId)), // generated now, not the Vault's
   ])
   return byOrder(exercises)
 }

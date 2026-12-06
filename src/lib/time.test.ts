@@ -1,10 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addMonths, dayOf, formatDay, monthOf } from './time.ts'
+import { addMonths, dayOf, formatDay } from './time.ts'
 
 test('a session at 00:30 on 1 Jan in Tallinn counts in January (plan review focus 1)', () => {
   assert.equal(dayOf('2025-12-31T22:30:00Z'), '2026-01-01')
-  assert.equal(monthOf('2025-12-31T22:30:00Z'), '2026-01')
   assert.equal(dayOf('2025-12-31T21:59:00Z'), '2025-12-31')
 })
 

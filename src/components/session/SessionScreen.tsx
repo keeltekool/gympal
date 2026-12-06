@@ -107,7 +107,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
     const mine = local?.session.id === next.id
     // `saved` may not be read back yet after a reopen; the phone's copy still knows
     show(next, [...(mine ? local.pending : []), op], saved || (mine && local.saved))
-    flush()
+    flush().then((refused) => refused && reconcile()) // the server refused it: show what the server has
     if (!allDone(before) && allDone(next)) openEnd()
   }
 
@@ -125,7 +125,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
     const res = await api(`/api/session/${session.id}/shuffle`, 'POST').catch(() => null)
     if (res?.ok) {
       changes.current++
-      show({ ...current.current, exercises: await res.json() }, [], saved)
+      show({ ...current.current, title: null, exercises: await res.json() }, [], saved) // a generated workout, not the Vault's
     } else setActionError(OFFLINE.shuffle)
     setShuffling(false)
   }

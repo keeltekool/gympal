@@ -7,9 +7,6 @@ const DAY = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', mo
 /** The Tallinn calendar day of an instant: 'YYYY-MM-DD'. */
 export const dayOf = (t: Date | string | number) => DAY.format(new Date(t))
 
-/** The Tallinn month of an instant: 'YYYY-MM'. */
-export const monthOf = (t: Date | string | number) => dayOf(t).slice(0, 7)
-
 /** Today in Tallinn: 'YYYY-MM-DD'. */
 export const today = () => dayOf(Date.now())
 

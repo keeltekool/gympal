@@ -29,7 +29,10 @@ let passed = 0
 let failed = 0
 
 function ok(cond, name, detail) {
-  if (cond) passed++
+  if (cond) {
+    passed++
+    if (process.env.VERBOSE) console.log(`ok   ${name}`)
+  }
   else {
     failed++
     console.log(`FAIL ${name}${detail === undefined ? '' : ` — ${JSON.stringify(detail).slice(0, 300)}`}`)
@@ -265,10 +268,32 @@ const flows = {
     ok(r.status === 200 && mine?.name === 'Mine' && JSON.stringify(mine.exercises) === '[{"name":"Plank","sets":3,"reps":12}]',
       t('vault: a save keeps only catalog names with sane sets × reps'), { status: r.status, mine })
     r = await call(page, 'GET', '/api/vault')
+    // Finish review R10: the same save again (a retry after a lost reply, a second device) stores nothing new
+    const again = await call(page, 'POST', '/api/vault', { name: 'Mine', duration: 45, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] })
+    const [{ n: mineRows }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE clerk_user_id = ${uid} AND name = 'Mine'`
+    ok(again.status === 200 && again.body?.id === r.body?.find?.((w) => w.name === 'Mine')?.id && mineRows === 1, t('vault: the same workout saved twice is one row (finish review R10)'), { status: again.status, mineRows })
     const listed = r.body?.find?.((w) => w.name === 'Mine')
     ok(listed?.exercises.length === 1 && listed.exercises[0].movementPattern === 'core' && listed.exercises[0].tier === 'B' && !('clerkUserId' in listed),
       t('vault: the list reads each workout through the catalog'), listed)
+    // Finish review R11: Shuffle in a session started from the Vault gives a generated workout, so the Vault's name goes
+    const fromVault = (await call(page, 'POST', '/api/session', { vaultId: listed?.id })).body
+    await call(page, 'POST', `/api/session/${fromVault?.id}/shuffle`)
+    r = await call(page, 'GET', '/api/session')
+    ok(fromVault?.title === 'Mine' && r.body?.id === fromVault.id && r.body.title === null && r.body.exercises.length === 6, t('api: a shuffled Vault session drops the Vault name (finish review R11)'), { before: fromVault?.title, after: r.body?.title })
+    await clearSessions()
     await clearVault()
+
+    // Finish review R12: a hand-added visit has no exercises and is not one of the two workouts a new one rotates away from
+    for (const [daysAgo, name, tier] of [[3, 'Barbell Squat', 'A'], [2, 'Goblet Squat', 'B']]) {
+      const [w] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
+        VALUES (${uid}, 30, 1, now() - make_interval(days => ${daysAgo}), now() - make_interval(days => ${daysAgo}) + interval '30 minutes', 1800) RETURNING id`
+      await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index) VALUES (${w.id}, ${name}, 'squat', ${tier}, 3, 12, 0)`
+    }
+    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
+      VALUES (${uid}, 45, 0, now() - interval '1 day', now() - interval '1 day' + interval '45 minutes', 2700, 'manual')`
+    r = await call(page, 'POST', '/api/session', { minutes: 30 })
+    ok(r.body?.exercises?.[0]?.exerciseName === 'Leg Press', t('api: a new workout rotates away from the last two workouts, a hand-added visit between or not (finish review R12)'), r.body?.exercises?.[0]?.exerciseName)
+    await clearSessions()
 
     // Two starts at once (a double tap, two devices): one session, both get it
     const [a, b] = await Promise.all([call(page, 'POST', '/api/session', { minutes: 30 }), call(page, 'POST', '/api/session', { minutes: 45 })])
@@ -369,6 +394,16 @@ const flows = {
     await reopened.waitForLoadState('networkidle')
     ok(/\/workout/.test(reopened.url()), t('(c) reopening the app returns to the running session'), reopened.url())
     await snap(reopened, `w${width}-regression-reopened.png`)
+
+    // Finish review R8: iOS resumes the home-screen app the next day; a screen read on the server must read itself again
+    await clearSessions()
+    await reopened.goto(`${base}/progress`)
+    await reopened.waitForLoadState('networkidle')
+    let reread = false
+    reopened.on('request', (req) => { if (req.url().includes('/progress?_rsc=')) reread = true })
+    await reopened.clock.fastForward('24:00:00')
+    await reopened.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    ok(await until(() => reread, 6000), t('the app resumed the next day reads its screen again (finish review R8)'))
     await ctx.close()
     await clearSessions()
   },
@@ -383,6 +418,13 @@ const flows = {
     ok(await seen(page.getByText(`${month}: 0 visits`)), t(`train: no sessions → "${month}: 0 visits"`))
     ok((await page.getByText('Last session').count()) === 0, t('train: no sessions → no last-session row'))
     await snap(page, `w${width}-train-empty.png`)
+
+    // Finish review R14: one exercise is "1 exercise"
+    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, title)
+              VALUES (${uid}, 30, 1, now() - interval '20 minutes', now() - interval '10 minutes', 600, 'One lift')`
+    await page.reload()
+    ok(await seen(page.getByText(/· 10 min · 1 exercise$/)), t('train: a one-exercise session reads "1 exercise" (finish review R14)'))
+    await clearSessions()
 
     // Two counted sessions (5 min or more) and one too short: the month line counts days, not sessions.
     // Plus the Tallinn month edge (review focus 1): 00:30 on the 1st counts in this month (22:30 UTC the day before),
@@ -423,6 +465,22 @@ const flows = {
     ok(await seen(page.getByText('Couldn\'t start. Check your connection.')), t('train: START offline → the connection error'))
     await ctx.setOffline(false)
 
+    // Finish review R3: a connection that stalls (no answer, no failure) gives up after 10 s and says so
+    await page.reload()
+    await page.route('**/api/session', (route) => (route.request().method() === 'POST' ? new Promise((r) => setTimeout(r, 20000)).then(() => route.abort().catch(() => {})) : route.continue()))
+    await page.getByRole('button', { name: 'Start session' }).click()
+    ok(await seen(page.getByText('Couldn\'t start. Check your connection.'), 15000) && await page.getByRole('button', { name: 'Start session' }).isEnabled(),
+      t('train: START on a stalled connection gives up and shows the error (finish review R3)'))
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.reload()
+
+    // Finish review R2: an unknown address is a page of the app with a way back, not the framework's stock page
+    const unknown = await page.goto(`${base}/no-such-page`)
+    ok(unknown.status() === 404 && await seen(page.getByRole('heading', { name: 'Page not found' })) && await seen(page.getByRole('img', { name: 'GymPal 24/7' })), t('an unknown address shows the app\'s own page (finish review R2)'))
+    await page.getByRole('link', { name: 'Go to Train' }).click().catch(() => {})
+    ok(await until(() => /\/train$/.test(page.url()), 5000), t('the not-found page leads back to Train'), page.url())
+    await page.goto(`${base}/train`)
+
     await startSession(page, 30)
     ok(/^(30:00|29:5\d)$/.test(await clockText(page).innerText()), t('train: START SESSION opens Session at 30:00'))
     await page.goto(`${base}/train`)
@@ -453,6 +511,16 @@ const flows = {
     await page.goBack()
     ok(await seen(page.getByRole('button', { name: `${formatDay(todayIn(), true)}, visit`, exact: true })), t('Back to Progress after END SESSION shows today crossed out (review I1)'))
     await clearSessions()
+
+    // Finish review R6: while a session runs the app shows only Session (spec §4); Back to a kept screen returns to it
+    await page.goto(`${base}/progress`)
+    await tapTrain(page)
+    await startSession(page, 30, false)
+    await page.goBack()
+    ok(await until(() => /\/workout/.test(page.url())), t('Back during a session returns to the Session screen (finish review R6)'), page.url())
+    if (!/\/workout/.test(page.url())) await page.goto(`${base}/workout`)
+    await tickButton(page, 0).waitFor()
+    await endSession(page)
 
     await startSession(page, 30)
     ok(await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('session: header names the workout'))
@@ -485,12 +553,18 @@ const flows = {
     await tickButton(page, 2).click()
     ok((await tickButton(page, 2).getAttribute('aria-checked')) === 'true', t('offline: the tick shows at once'))
     ok(!(await storedRows())[2]?.completed, t('offline: not on the server yet'))
+    // A swap made offline shows at once too (spec 4.3) and reaches the server with the tick (finish review R15)
+    const before3 = (await exerciseNames(page))[3]
+    await page.getByRole('button', { name: `Swap ${before3}` }).click()
+    const offlineSwap = (await exerciseNames(page))[3]
+    ok(offlineSwap !== before3 && (await storedRows())[3]?.name === before3, t('offline: a swap shows at once, not on the server yet'))
     await page.getByRole('button', { name: 'End session' }).click()
     await sheet(page).getByRole('button', { name: 'End and discard' }).click()
     ok(await seen(page.getByText('Couldn\'t end the session. Check your connection.')), t('offline: End shows the connection error'))
     ok(await sheet(page).isVisible(), t('offline: the End sheet stays open'))
     await ctx.setOffline(false)
     ok(await until(async () => (await storedRows())[2]?.completed === true), t('offline: the tick reaches the server once online'))
+    ok(await until(async () => (await storedRows())[3]?.name === offlineSwap), t('offline: the swap reaches the server once online'))
     await sheet(page).getByRole('button', { name: 'Keep going' }).click()
     ok(await until(async () => !(await sheet(page).isVisible())), t('End sheet: Keep going closes it, nothing changes'))
     ok((await storedRows()).length === 5, t('End sheet: the session still runs'))
@@ -542,6 +616,19 @@ const flows = {
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
     ok(await until(() => /\/train/.test(page.url())), t('a page restored from the back/forward cache leaves an ended session for Train'), page.url())
 
+    // Forgotten End (flow 6, finish review R15), seen in the app: the Session screen wakes after 4 hours, the session
+    // has closed at its planned 30 min, Train names it and its day is a visit
+    await clearSessions()
+    await startSession(page, 30)
+    const [left4h] = await sql`UPDATE workout_sessions SET started_at = now() - interval '4 hours' WHERE clerk_user_id = ${uid} AND completed_at IS NULL RETURNING started_at`
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    ok(await until(() => /\/train/.test(page.url())), t('forgotten End: the Session screen waking after 4 h goes to Train'), page.url())
+    const forgotten = dayOf(left4h.started_at)
+    ok(await seen(page.getByText(`${formatDay(forgotten)} · 30 min · 5 exercises`)), t('forgotten End: Train names the session at its planned 30 min'))
+    await page.getByText('Last session').click()
+    await page.waitForURL(/\/progress\?day=/)
+    ok(await seen(sheet(page).getByText(/^30 min$/)) && await seen(page.getByRole('button', { name: `${formatDay(forgotten, true)}, visit`, exact: true })), t('forgotten End: its day is a visit of 30 min'))
+
     ok(page.errors.length === 0, t('session: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
@@ -586,6 +673,45 @@ const flows = {
     await page.waitForTimeout(4000)
     ok(await seen(page.getByRole('button', { name: 'Saved' }), 1000), t('"Saved" survives a tick made while the app reopens'))
     await page.unroute('**/api/session')
+
+    // Finish review R4: a tick is still on its way when Shuffle replaces the list; the next tick must not be dropped
+    // with it. The first tick's request is held 3 s, the shuffle's answer 1 s
+    await page.reload()
+    await tickButton(page, 0).waitFor()
+    const unticked = async () => { for (let i = 0; i < 5; i++) if ((await tickButton(page, i).getAttribute('aria-checked')) !== 'true') return i }
+    await page.route('**/api/session/*/exercise/*', async (route) => {
+      await new Promise((r) => setTimeout(r, 3000))
+      await route.continue().catch(() => {})
+    })
+    await page.route('**/api/session/*/shuffle', async (route) => {
+      const res = await route.fetch()
+      await new Promise((r) => setTimeout(r, 1000))
+      await route.fulfill({ response: res }).catch(() => {})
+    })
+    const first = await unticked()
+    await page.getByRole('button', { name: 'Shuffle' }).click()
+    await tickButton(page, first).click()
+    await until(async () => (await exerciseNames(page)).length === 5 && (await page.getByText('0 of 5 done').count()) === 1, 6000)
+    await tickButton(page, 1).click()
+    ok(await until(async () => (await storedRows())[1]?.completed === true, 12000), t('a tick made right after a shuffle reaches the server (finish review R4)'))
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+
+    // Finish review R9: a phone that refuses to store the session copy (private mode, storage full) still sends ticks
+    const { ctx: bare, page: second } = await newPage(browser, width)
+    await second.addInitScript(() => {
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'gympal.session') throw new DOMException('refused', 'QuotaExceededError')
+        return setItem.call(this, key, value)
+      }
+    })
+    await signIn(second, base)
+    await second.goto(`${base}/workout`)
+    await tickButton(second, 3).waitFor()
+    const was = (await storedRows())[3]?.completed
+    await tickButton(second, 3).click()
+    ok(await until(async () => (await storedRows())[3]?.completed === !was, 10000), t('a tick is sent when the phone cannot store the session copy (finish review R9)'))
+    await bare.close()
 
     ok(page.errors.length === 0, t('resilience: no page errors'), page.errors)
     await ctx.close()
