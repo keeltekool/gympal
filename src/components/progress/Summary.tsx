@@ -7,12 +7,9 @@ import { HeroTile, Tile } from '@/components/ui/Tile'
 import { cn } from '@/lib/cn'
 import { formatEuros } from '@/lib/membership'
 import type { Summary as SummaryData } from '@/lib/summary'
-import { formatDate, formatDuration, formatMonth, plural } from '@/lib/time'
+import { formatDate, formatDuration, formatMonth } from '@/lib/time'
 
-/** The numbers of a formatted value at stat size, the words and signs around them smaller, like the sauna app's
- *  cards: "3 h 12 min", "€30.00", "2 days ago". */
-const units = (text: string) =>
-  text.split(/(\d[\d.,]*)/).map((part, i) => (i % 2 ? part : part && <span key={i} className="text-body-lg">{part}</span>))
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const NO_VISITS = <span className="text-body-lg">No visits yet</span>
 
 /**
@@ -53,16 +50,16 @@ export function Summary({ data, month }: { data: SummaryData; month: string }) {
       <h2 className="mt-3 text-heading font-bold">Overall</h2>
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Visits" value={String(data.visits)} caption={m ? 'in this membership' : 'in total'} />
-        <Stat label="Gym time" value={units(formatDuration(data.seconds))} caption="in total" />
-        <Stat label="Average" value={units(formatDuration(data.averageSeconds))} caption="per visit" />
+        <Stat label="Gym time" value={formatDuration(data.seconds)} caption="in total" />
+        <Stat label="Average" value={formatDuration(data.averageSeconds)} caption="per visit" />
         {m?.priceCents != null && (
-          <Stat label="Cost per visit" value={data.costPerVisitCents === null ? NO_VISITS : units(formatEuros(data.costPerVisitCents))} />
+          <Stat label="Cost per visit" value={data.costPerVisitCents === null ? NO_VISITS : formatEuros(data.costPerVisitCents)} />
         )}
         {m && (
           <Stat
             label="Last visit"
             className={cn(m.priceCents != null && 'col-span-2')}
-            value={data.daysSinceLastVisit === null ? NO_VISITS : data.daysSinceLastVisit === 0 ? 'Today' : units(`${plural(data.daysSinceLastVisit, 'day')} ago`)}
+            value={data.daysSinceLastVisit === null ? NO_VISITS : data.daysSinceLastVisit === 0 ? 'Today' : `${plural(data.daysSinceLastVisit, 'day')} ago`}
           />
         )}
       </div>

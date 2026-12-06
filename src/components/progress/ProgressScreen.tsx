@@ -3,18 +3,16 @@
 import { useRef, useState } from 'react'
 import { Screen } from '@/components/shell/Screen'
 import { Segmented } from '@/components/ui/Segmented'
-import { ErrorLine } from '@/components/ui/ErrorLine'
-import { api, OFFLINE } from '@/lib/api-client'
+import { api } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
 import type { Summary as SummaryData } from '@/lib/summary'
 import { addMonths } from '@/lib/time'
-import type { DayDetail } from '@/lib/visits'
 import { DaySheet } from './DaySheet'
 import { MonthCalendar } from './MonthCalendar'
 import { Summary } from './Summary'
 
 type Month = { month: string; days: string[] }
-type Picked = { day: string; visit: boolean; detail?: DayDetail; open: boolean; n: number }
+type Picked = { day: string; visit: boolean; open: boolean; n: number }
 const VIEWS = [{ value: 'month', label: 'Month' }, { value: 'summary', label: 'Summary' }] as const
 
 /**
@@ -27,16 +25,14 @@ export function ProgressScreen({ today, first, initial, summary: initialSummary,
   first: string
   initial: Month
   summary: SummaryData
-  openDay: DayDetail | null
+  openDay: { day: string; visit: boolean } | null
 }) {
   const current = today.slice(0, 7)
   const [view, setView] = useState<'month' | 'summary'>('month')
   const [shown, setShown] = useState(initial)
   const [summary, setSummary] = useState(initialSummary)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [picked, setPicked] = useState<Picked | null>(
-    openDay && { day: openDay.date, visit: openDay.visit, detail: openDay, open: true, n: 0 },
-  )
+  const [picked, setPicked] = useState<Picked | null>(openDay && { ...openDay, open: true, n: 0 })
   const wanted = useRef(initial.month) // the month asked for last; quick taps move on from it, not from the shown one
   const shownMonth = useRef(initial.month)
 
@@ -95,13 +91,13 @@ export function ProgressScreen({ today, first, initial, summary: initialSummary,
             onMove={move}
             onPick={(day, visit) => setPicked((p) => ({ day, visit, open: true, n: (p?.n ?? 0) + 1 }))}
           />
-          {loadFailed && <ErrorLine className="mt-3 text-center">{OFFLINE.load}</ErrorLine>}
+          {loadFailed && <p role="alert" className="mt-3 text-center text-small font-bold text-danger">Couldn&apos;t load. Check your connection.</p>}
         </div>
         <div className={cn(view !== 'summary' && 'hidden lg:block')}>
           <Summary data={summary} month={current} />
         </div>
       </div>
-      {picked && <DaySheet key={picked.n} day={picked.day} visit={picked.visit} loaded={picked.detail} open={picked.open} onClose={close} onChanged={changed} />}
+      {picked && <DaySheet key={picked.n} day={picked.day} visit={picked.visit} open={picked.open} onClose={close} onChanged={changed} />}
     </Screen>
   )
 }

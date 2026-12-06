@@ -4,13 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bookmark, Check, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { ErrorLine } from '@/components/ui/ErrorLine'
 import { HeroTile } from '@/components/ui/Tile'
 import { Screen } from '@/components/shell/Screen'
 import { ExerciseDetail } from '@/components/exercise-detail'
 import { applyOp, clearLocal, flush, readLocal, writeLocal, type Op } from '@/lib/active-session'
 import { getExerciseByName, type MovementPattern } from '@/lib/exercises'
-import { api, OFFLINE } from '@/lib/api-client'
+import { api } from '@/lib/api-client'
 import type { Session, SessionExercise } from '@/lib/sessions'
 import { pickSwapExercise, swapCandidates } from '@/lib/workout-generator'
 import { EndSheet } from './EndSheet'
@@ -126,7 +125,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
     if (res?.ok) {
       changes.current++
       show({ ...current.current, exercises: await res.json() }, [], saved)
-    } else setActionError(OFFLINE.shuffle)
+    } else setActionError('Couldn\'t shuffle. Check your connection.')
     setShuffling(false)
   }
 
@@ -141,7 +140,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
         return { name: x.exerciseName, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, equipment: info?.equipment, localImages: info?.localImages }
       }),
     }).catch(() => null)
-    if (!res?.ok) return setActionError(OFFLINE.save)
+    if (!res?.ok) return setActionError('Couldn\'t save. Check your connection.')
     changes.current++
     const local = readLocal()
     show(current.current, local?.session.id === session.id ? local.pending : [], true)
@@ -204,7 +203,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
             Shuffle
           </Button>
         </div>
-        {actionError && <ErrorLine className="mb-2">{actionError}</ErrorLine>}
+        {actionError && <p role="alert" className="mb-2 text-small font-bold text-danger">{actionError}</p>}
 
         <ul className="grid gap-2 lg:grid-cols-2 lg:gap-3">
           {session.exercises.map((x, i) => (

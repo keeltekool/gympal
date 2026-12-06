@@ -1,7 +1,6 @@
 import { badRequest, body, json, requireUser } from '@/lib/api'
 import { isDuration } from '@/lib/durations'
 import { getSettings, saveSettings } from '@/lib/settings'
-import { isMonths, isPriceCents } from '@/lib/membership'
 import { isDay } from '@/lib/time'
 
 /** Default length and membership. */
@@ -25,7 +24,9 @@ export async function PUT(req: Request) {
   const months = b?.membershipMonths
   const price = b?.membershipPriceCents ?? null
   if (typeof start !== 'string' || !isDay(start)) return badRequest('membershipStart must be YYYY-MM-DD')
-  if (!isMonths(months)) return badRequest('membershipMonths must be 1 to 24')
-  if (price !== null && !isPriceCents(price)) return badRequest('membershipPriceCents must be empty or 0 to 999999')
-  return json(await saveSettings(userId, { membershipStart: start, membershipMonths: months, membershipPriceCents: price }))
+  if (!Number.isInteger(months) || (months as number) < 1 || (months as number) > 24) return badRequest('membershipMonths must be 1 to 24')
+  if (price !== null && !(Number.isInteger(price) && (price as number) >= 0 && (price as number) <= 999_999)) {
+    return badRequest('membershipPriceCents must be empty or 0 to 999999')
+  }
+  return json(await saveSettings(userId, { membershipStart: start, membershipMonths: months as number, membershipPriceCents: price as number | null }))
 }

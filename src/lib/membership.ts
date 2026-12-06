@@ -12,12 +12,6 @@ export function membershipPeriod(start: string, months: number) {
   return { start, last: addDays(end, -1), days: daysBetween(start, end) }
 }
 
-/** A membership length: whole months, 1 to 24 (spec 4.10). */
-export const isMonths = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 24
-
-/** A stored price: whole cents, 0 to 9999.99 €. */
-export const isPriceCents = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 999_999
-
 /** A typed price in euros ("120", "120.00", "120,5": iPhones in Estonia type a comma) as cents; '' is no price (null),
  *  anything else outside 0 to 9999.99 is undefined. */
 export function parsePrice(text: string): number | null | undefined {

@@ -5,17 +5,16 @@ import { addMonths, daysBetween } from './time.ts'
 
 export type VisitDay = { day: string; seconds: number }
 export type Membership = { start: string; months: number; priceCents: number | null }
-export type MembershipSummary = {
-  start: string
-  end: string
-  dayN: number
-  daysTotal: number
-  daysLeft: number
-  state: 'upcoming' | 'active' | 'ended'
-  priceCents: number | null
-}
 export type Summary = {
-  membership: MembershipSummary | null
+  membership: {
+    start: string
+    end: string
+    dayN: number
+    daysTotal: number
+    daysLeft: number
+    state: 'upcoming' | 'active' | 'ended'
+    priceCents: number | null
+  } | null
   visits: number
   seconds: number
   averageSeconds: number
@@ -35,7 +34,7 @@ export function summarize(days: VisitDay[], membership: Membership | null, today
   const last = counted.at(-1)?.day
 
   const months: Summary['months'] = []
-  let state: MembershipSummary['state'] = 'active'
+  let state: NonNullable<Summary['membership']>['state'] = 'active'
   let dayN = 0
   if (period) {
     for (let m = period.start.slice(0, 7); m <= period.last.slice(0, 7); m = addMonths(m, 1)) {

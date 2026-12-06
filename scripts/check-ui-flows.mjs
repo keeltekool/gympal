@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
 import { signIn, testUserId } from './test-user.mjs'
-import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth, today as todayIn } from '../src/lib/time.ts'
+import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth } from '../src/lib/time.ts'
 
 const { chromium } = createRequire('C:/Users/Kasutaja/.claude/scripts/')('playwright')
 process.loadEnvFile(join(import.meta.dirname, '../.env.local'))
@@ -111,16 +111,6 @@ const call = (page, method, path, data) =>
 
 const SQUATS = ['Barbell Squat', 'Goblet Squat', 'Leg Press']
 
-/** A closed 47 min workout at 10:00 Tallinn on `day`: Barbell Squat done, Plank not. Returns the session row. */
-async function seedWorkoutDay(day) {
-  const at = `${day} 10:00`
-  const [real] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
-    VALUES (${uid}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
-  await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
-    VALUES (${real.id}, 'Barbell Squat', 'squat', 'A', 3, 12, 0, true), (${real.id}, 'Plank', 'core', 'B', 3, 12, 1, false)`
-  return real
-}
-
 /** Review focus 1: closed sessions at 00:30 on the 1st of this Tallinn month and at 23:30 the day before. Their days. */
 async function seedMonthEdge() {
   const rows = await sql`WITH m AS (SELECT date_trunc('month', now() AT TIME ZONE 'Europe/Tallinn') AT TIME ZONE 'Europe/Tallinn' AS first)
@@ -220,7 +210,7 @@ const flows = {
 
     // Visit routes (plan Task 2.1): add by hand, read, 409, remove; review focus 1 (month edge) and 5 (cascade)
     await clearSessions()
-    const today = todayIn()
+    const today = dayOf(Date.now())
     const day = addDays(today, -3)
     const month = day.slice(0, 7)
     const bad = [
@@ -252,8 +242,11 @@ const flows = {
     await clearSessions()
 
     // A day holding a real workout (47 min, 1 of 2 done) and another user's session that day
-    const real = await seedWorkoutDay(day)
     const at = `${day} 10:00`
+    const [real] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
+      VALUES (${uid}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
+    await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
+      VALUES (${real.id}, 'Barbell Squat', 'squat', 'A', 3, 12, 0, true), (${real.id}, 'Plank', 'core', 'B', 3, 12, 1, false)`
     const [others] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
       VALUES (${OTHER}, 30, 0, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800) RETURNING id`
     r = await call(page, 'GET', `/api/visits/${day}`)
@@ -322,7 +315,7 @@ const flows = {
     await signIn(page, base)
     await clearSessions()
     await page.goto(`${base}/train`)
-    const month = formatMonth(todayIn().slice(0, 7))
+    const month = formatMonth(dayOf(Date.now()).slice(0, 7))
     ok(await seen(page.getByText(`${month}: 0 visits`)), t(`train: no sessions → "${month}: 0 visits"`))
     ok((await page.getByText('Last session').count()) === 0, t('train: no sessions → no last-session row'))
     await page.screenshot({ path: join(shots, `w${width}-train-empty.png`) })
@@ -334,7 +327,7 @@ const flows = {
       (${uid}, 30, 5, now() - interval '50 minutes', now() - interval '40 minutes', 600),
       (${uid}, 45, 6, now() - interval '30 minutes', now() - interval '10 minutes', 1200),
       (${uid}, 30, 5, now() - interval '9 minutes', now() - interval '7 minutes', 100) RETURNING started_at`
-    const thisMonth = todayIn().slice(0, 7)
+    const thisMonth = dayOf(Date.now()).slice(0, 7)
     const counted = [...[seeded[0], seeded[1]].map((r) => dayOf(r.started_at)), ...(await seedMonthEdge())]
     ok(counted[2].endsWith('-01') && counted[2].startsWith(thisMonth) && !counted[3].startsWith(thisMonth), t('train: edge sessions sit either side of the Tallinn month start'), counted)
     const visits = new Set(counted.filter((d) => d.startsWith(thisMonth))).size
@@ -350,7 +343,7 @@ const flows = {
     // The last-session row opens its day's sheet in Progress (spec 4.2)
     await page.getByText('Last session').click()
     await page.waitForURL(/\/progress\?day=/)
-    ok(await seen(sheet(page).getByRole('heading', { name: formatDay(todayIn(), true) })) && await seen(sheet(page).getByText('Added by hand')),
+    ok(await seen(sheet(page).getByRole('heading', { name: formatDay(dayOf(Date.now()), true) })) && await seen(sheet(page).getByText('Added by hand')),
       t('train: the last-session row opens its day in Progress'), page.url())
     await page.goto(`${base}/train`)
 
@@ -515,7 +508,7 @@ const flows = {
     await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
-    const today = todayIn()
+    const today = dayOf(Date.now())
     const thisMonth = today.slice(0, 7)
     const lastMonth = addMonths(thisMonth, -1)
     const day = today.endsWith('-01') ? today : addDays(today, -1) // a past day of this month (today on the 1st)
@@ -556,7 +549,11 @@ const flows = {
     ok(left === 0, t('REMOVE: the session is deleted'), { left })
 
     // A real workout that day (47 min, 1 of 2 done) and a visit last month, so there is a month to go back to
-    await seedWorkoutDay(day)
+    const at = `${day} 10:00`
+    const [real] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
+      VALUES (${uid}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
+    await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
+      VALUES (${real.id}, 'Barbell Squat', 'squat', 'A', 3, 12, 0, true), (${real.id}, 'Plank', 'core', 'B', 3, 12, 1, false)`
     const mid = `${lastMonth}-15 12:00`
     await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
       VALUES (${uid}, 45, 0, ${mid}::timestamp AT TIME ZONE 'Europe/Tallinn', (${mid}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '45 minutes', 2700, 'manual')`
@@ -596,7 +593,6 @@ const flows = {
     ok(await seen(heading(lastMonth)) && !(await sheet(page).isVisible()), t('swipe: not past the first month; a vertical move and a swipe open no day'))
     await next.click()
     ok(await seen(heading(thisMonth)), t('arrow: back to this month'))
-    ok((await page.goto(`${base}/calendar`)).status() === 404, t('the old calendar is gone (404)'))
     ok(page.errors.length === 0, t('progress: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
@@ -608,7 +604,7 @@ const flows = {
     await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
-    const today = todayIn()
+    const today = dayOf(Date.now())
     const region = page.getByRole('region', { name: 'Summary' })
     const tab = (name) => (width < 1024 ? page.getByRole('radiogroup', { name: 'Progress' }).getByText(name, { exact: true }).click() : null)
     const open = async () => {

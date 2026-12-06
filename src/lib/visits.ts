@@ -3,30 +3,30 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm
 import { db } from '@/db'
 import { userSettings, workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import { MIN_SECONDS } from './session-clock'
-import { summarize, type Membership, type Summary, type VisitDay } from './summary'
-import { addDays, addMonths, dayOf, today, TZ } from './time'
+import { summarize, type Summary } from './summary'
+import { addDays, addMonths, dayOf, monthOf, today as todayIn, TZ } from './time'
 
 // The zone as a literal, not a parameter: the same expression in SELECT DISTINCT and ORDER BY (or GROUP BY) must
 // read identically, and two parameters never do (Postgres 42P10). A constant from this file, never user input.
 const ZONE = sql.raw(`'${TZ}'`)
 
 /** A session that counts: closed with 5 min or more, running for 5 min or more, or added by hand. */
-const COUNTED = sql`(${s.source} = 'manual'
+export const COUNTED = sql`(${s.source} = 'manual'
   OR (${s.completedAt} IS NOT NULL AND ${s.actualDuration} >= ${MIN_SECONDS})
   OR (${s.completedAt} IS NULL AND ${s.startedAt} <= now() - make_interval(secs => ${MIN_SECONDS})))`
 
 /** The Tallinn day of a session's start, as 'YYYY-MM-DD' text. */
-const DAY = sql<string>`to_char(${s.startedAt} AT TIME ZONE ${ZONE}, 'YYYY-MM-DD')`
+export const DAY = sql<string>`to_char(${s.startedAt} AT TIME ZONE ${ZONE}, 'YYYY-MM-DD')`
 
 /** A session's counted seconds: its saved time, or the time so far while it runs. */
-const SECONDS = sql<number>`coalesce(${s.actualDuration}, extract(epoch FROM now() - ${s.startedAt})::int)`
+export const SECONDS = sql<number>`coalesce(${s.actualDuration}, extract(epoch FROM now() - ${s.startedAt})::int)`
 
 /** Sessions starting from Tallinn day `from` up to, not including, day `to` ('YYYY-MM-DD'): an index-friendly range. */
-const startsBetween = (from: string, to: string) => sql`${s.startedAt} >= (${from}::timestamp AT TIME ZONE ${ZONE})
+export const startsBetween = (from: string, to: string) => sql`${s.startedAt} >= (${from}::timestamp AT TIME ZONE ${ZONE})
   AND ${s.startedAt} < (${to}::timestamp AT TIME ZONE ${ZONE})`
 
 /** Sessions starting inside a Tallinn month ('YYYY-MM'). */
-const inMonth = (month: string) => startsBetween(`${month}-01`, `${addMonths(month, 1)}-01`)
+export const inMonth = (month: string) => startsBetween(`${month}-01`, `${addMonths(month, 1)}-01`)
 
 /** Sessions starting on a Tallinn day ('YYYY-MM-DD'). */
 const onDay = (day: string) => startsBetween(day, addDays(day, 1))
@@ -56,7 +56,7 @@ export type LastSession = { day: string; minutes: number; exercises: number; sou
 
 /** Train's data (spec 4.2): this month's visits and the last finished session. The caller has swept (getRunning). */
 export async function trainSummary(userId: string) {
-  const month = today().slice(0, 7)
+  const month = monthOf(Date.now())
   const [days, [last]] = await Promise.all([
     monthVisitDays(userId, month),
     db
@@ -100,7 +100,8 @@ export async function dayDetail(userId: string, day: string): Promise<DayDetail>
     source: rows.length ? (rows.every((r) => r.source === 'manual') ? 'manual' : 'workout') : null,
     sessions: rows.map((r) => ({
       source: r.source, title: r.title, duration: r.duration, minutes: Math.floor(r.seconds / 60),
-      exercises: exercises.filter((x) => x.sessionId === r.id),
+      exercises: exercises.filter((x) => x.sessionId === r.id)
+        .map((x) => ({ exerciseName: x.exerciseName, sets: x.sets, reps: x.reps, completed: x.completed })),
     })),
   }
 }
@@ -125,12 +126,18 @@ export async function removeVisit(userId: string, day: string) {
   await db.delete(s).where(and(eq(s.clerkUserId, userId), onDay(day)))
 }
 
+/** The first day with a visit, or null: where Progress's months begin (with the membership start). */
+export async function firstVisitDay(userId: string): Promise<string | null> {
+  const [row] = await db.select({ day: sql<string | null>`min(${DAY})` }).from(s).where(and(eq(s.clerkUserId, userId), COUNTED))
+  return row?.day ?? null
+}
+
 /**
- * Every visit day with its counted seconds, and the membership, after the 3-hour sweep: one round trip. Progress takes
- * its month, its first month and the Summary from it; /api/summary the Summary.
+ * Progress, Summary (spec 4.7): every visit day with its counted seconds and the membership, after the 3-hour sweep, in
+ * one round trip; summarize() does the arithmetic.
  * ponytail: reads every visit day (a few hundred a year); sum per month in SQL if years of data make it slow.
  */
-export async function visitHistory(userId: string): Promise<{ days: VisitDay[]; membership: Membership | null }> {
+export async function getSummary(userId: string, today = todayIn()): Promise<Summary> {
   const [, days, [m]] = await db.batch([
     closeStale(userId),
     db.select({ day: DAY, seconds: sql<number>`sum(${SECONDS})::int` })
@@ -138,11 +145,5 @@ export async function visitHistory(userId: string): Promise<{ days: VisitDay[]; 
     db.select({ start: userSettings.membershipStart, months: userSettings.membershipMonths, priceCents: userSettings.membershipPriceCents })
       .from(userSettings).where(eq(userSettings.clerkUserId, userId)),
   ])
-  return { days, membership: m?.start && m.months ? { start: m.start, months: m.months, priceCents: m.priceCents } : null }
-}
-
-/** Progress, Summary (spec 4.7). */
-export async function getSummary(userId: string): Promise<Summary> {
-  const { days, membership } = await visitHistory(userId)
-  return summarize(days, membership, today())
+  return summarize(days, m?.start && m.months ? { start: m.start, months: m.months, priceCents: m.priceCents } : null, today)
 }
