@@ -1,4 +1,4 @@
-import { getExercisesByPattern, type Exercise, type MovementPattern } from './exercises'
+import { getExercisesByPattern, TIER_ORDER, type Exercise, type MovementPattern } from './exercises'
 import type { Duration } from './durations'
 
 export interface GeneratedExercise {
@@ -49,8 +49,7 @@ function pickExercise(
   const candidates = getExercisesByPattern(pattern)
 
   // Sort by tier: A first, then B, then C
-  const tierOrder = { A: 0, B: 1, C: 2 }
-  const sorted = [...candidates].sort((a, b) => tierOrder[a.tier] - tierOrder[b.tier])
+  const sorted = [...candidates].sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier])
 
   // Try to find one not recently used and not already picked this session
   const fresh = sorted.find(

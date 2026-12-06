@@ -70,6 +70,32 @@
   --container-app: 75rem;
 }
 
+/* Desktop reads from further away: every type step grows from lg (64rem). Utilities read these variables, so screens
+   need no lg: type classes. */
+@media (min-width: 64rem) {
+  :root {
+    --text-clock: 88px;
+    --text-stat: 36px;
+    --text-stat--line-height: 42px;
+    --text-display: 34px;
+    --text-display--line-height: 40px;
+    --text-title: 24px;
+    --text-title--line-height: 30px;
+    --text-heading: 20px;
+    --text-heading--line-height: 26px;
+    --text-body-lg: 18px;
+    --text-body-lg--line-height: 26px;
+    --text-body: 16px;
+    --text-body--line-height: 24px;
+    --text-small: 14px;
+    --text-small--line-height: 20px;
+    --text-caption: 13px;
+    --text-caption--line-height: 18px;
+    --text-micro: 12px;
+    --text-micro--line-height: 16px;
+  }
+}
+
 /* The fill of a control (Segmented track, secondary Button): white on the page ground, sunken on a white tile or sheet.
    Tiles and sheets carry `on-surface`, so a control takes the right fill wherever it sits, with no prop. */
 :root {

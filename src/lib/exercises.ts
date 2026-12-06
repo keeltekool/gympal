@@ -1,5 +1,7 @@
 export type MovementPattern = 'squat' | 'hinge' | 'push' | 'pull' | 'core' | 'lunge'
 export type Tier = 'A' | 'B' | 'C'
+/** A before B before C: the generator's first choice and the library's order. */
+export const TIER_ORDER: Record<Tier, number> = { A: 0, B: 1, C: 2 }
 
 export interface Exercise {
   name: string

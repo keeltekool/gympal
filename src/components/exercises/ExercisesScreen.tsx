@@ -7,7 +7,7 @@ import { Screen } from '@/components/shell/Screen'
 import { Segmented } from '@/components/ui/Segmented'
 import { tileClass } from '@/components/ui/Tile'
 import { cn } from '@/lib/cn'
-import { exercises, type Exercise, type MovementPattern } from '@/lib/exercises'
+import { exercises, TIER_ORDER, type Exercise, type MovementPattern } from '@/lib/exercises'
 
 type Group = 'upper' | 'lower' | 'core'
 const GROUPS: { value: Group; label: string; patterns: MovementPattern[] }[] = [
@@ -15,9 +15,9 @@ const GROUPS: { value: Group; label: string; patterns: MovementPattern[] }[] = [
   { value: 'lower', label: 'Lower body', patterns: ['squat', 'hinge', 'lunge'] },
   { value: 'core', label: 'Core', patterns: ['core'] },
 ]
-/** Each group's exercises in the catalog's order, which lists the A tier first, then B, then C (the suite checks it). */
+/** Each group's exercises, A tier first (the catalog's own order within a tier). */
 const LISTS = Object.fromEntries(
-  GROUPS.map((g) => [g.value, exercises.filter((x) => g.patterns.includes(x.movementPattern))]),
+  GROUPS.map((g) => [g.value, exercises.filter((x) => g.patterns.includes(x.movementPattern)).sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier])]),
 ) as Record<Group, Exercise[]>
 const TABS = GROUPS.map((g) => ({
   value: g.value,
@@ -45,7 +45,7 @@ export function ExercisesScreen() {
             <button
               type="button"
               onClick={() => setDetail(x)}
-              className={cn(tileClass, 'focus-ring flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-sunken active:bg-sunken')}
+              className={cn(tileClass, 'focus-ring flex h-full w-full items-center gap-3 text-left transition-colors hover:bg-sunken active:bg-sunken')}
             >
               <Image src={x.localImages[0]} alt="" width={56} height={56} className="size-14 shrink-0 rounded-photo bg-sunken object-cover" />
               <span className="min-w-0">

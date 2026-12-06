@@ -139,6 +139,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
       exercises: session.exercises.map((x) => ({ name: x.exerciseName, sets: x.sets, reps: x.reps })),
     }).catch(() => null)
     if (!res?.ok) return setActionError(OFFLINE.save)
+    router.refresh() // a Vault page kept for Back must list it (Gate 3 review I1)
     changes.current++
     const local = readLocal()
     show(current.current, local?.session.id === session.id ? local.pending : [], true)
@@ -158,6 +159,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
       if (res.ok || res.status === 404) {
         clearLocal()
         router.replace('/train')
+        router.refresh() // Progress and Vault pages kept for Back are read again (Gate 3 review I1)
         return
       }
     } catch {}

@@ -33,13 +33,15 @@ export const clerkAppearance: ComponentProps<typeof ClerkProvider>['appearance']
     // The card takes the tile's width (Clerk's own is a fixed 25rem, wider than a phone's tile)
     rootBox: { width: '100%' },
     cardBox: { width: '100%', maxWidth: '100%' },
-    // The app's round control, 44 px tall, with a line like the inputs' in place of Clerk's drop shadow (its own rule
-    // for the button is more specific, hence !important)
+    // The app's secondary control on a tile: round, 44 px tall, a sunken fill, no shadow (Clerk's own shadow rule for
+    // the button is more specific than this one, hence !important)
     socialButtonsBlockButton: {
       height: '2.75rem',
       borderRadius: 'var(--radius-control)',
-      color: 'var(--color-ink)',
-      boxShadow: 'inset 0 0 0 1px var(--color-line) !important',
+      color: 'var(--color-navy)',
+      backgroundColor: 'var(--color-sunken)',
+      boxShadow: 'none !important',
+      '&:hover': { backgroundColor: 'var(--color-sunken-pressed)' },
     },
   },
 }

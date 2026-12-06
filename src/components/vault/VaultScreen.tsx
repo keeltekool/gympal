@@ -63,7 +63,7 @@ export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
           </li>
         ))}
       </ol>
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-4 flex items-center gap-4">
         <Button className="flex-1 lg:flex-none" disabled={busy !== null} onClick={() => start(w.id)}>
           {busy === 'start' ? 'Starting…' : 'Use this workout'}
         </Button>
@@ -90,7 +90,8 @@ export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
                     aria-expanded={open}
                     onClick={() => pick(w.id)}
                     className={cn(
-                      'focus-ring flex w-full items-center gap-3 rounded-tile p-tile text-left transition-colors hover:bg-sunken',
+                      'focus-ring flex w-full items-center gap-3 rounded-tile p-tile text-left transition-colors',
+                      !open && 'hover:bg-sunken', // an open row is one tile with its exercises
                       w.id === picked.id && 'lg:bg-brand-tint lg:hover:bg-brand-tint', // the one shown on the right
                     )}
                   >

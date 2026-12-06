@@ -32,7 +32,8 @@ const TABS = [{ value: 'howto', label: 'How to' }, { value: 'info', label: 'Info
  */
 export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetailData; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const backdrop = useBackdropClose(ref, onClose)
+  const close = () => ref.current?.close() // the dialog's own close: focus goes back to the opener, then onClose
+  const backdrop = useBackdropClose(ref, close)
   const [tab, setTab] = useState<(typeof TABS)[number]['value']>('howto')
   const titleId = useId()
 
@@ -51,7 +52,7 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
       <div className="flex h-full flex-col">
         <div className="safe-top shrink-0">
           <div className="mx-auto max-w-3xl px-4 pt-3 pb-3 lg:max-w-none lg:px-6 lg:pt-4">
-            <Button variant="text" onClick={onClose} className="-ml-3">
+            <Button variant="text" onClick={close} className="-ml-3">
               <ArrowLeft />
               Back
             </Button>

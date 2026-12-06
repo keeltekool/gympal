@@ -60,6 +60,12 @@ async function newPage(browser, width) {
   return { ctx, page }
 }
 
+/** A screenshot as evidence, taken once colour and turn transitions (150 ms) have settled. */
+async function snap(page, file, options) {
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: join(shots, file), ...options })
+}
+
 /** Waits up to 5 s for the locator to show. */
 const seen = (loc, timeout = 5000) => loc.waitFor({ timeout }).then(() => true, () => false)
 
@@ -102,8 +108,14 @@ async function shownElapsed(page, plannedMin) {
 
 const lengthPicker = (page) => page.getByRole('radiogroup', { name: 'Workout length' })
 
-async function startSession(page, minutes = 30) {
-  await page.goto(`${base}/train`)
+/** The Train tab (a tap, not a load: the app keeps the pages already visited for Back). */
+async function tapTrain(page) {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Train', exact: true }).click()
+  await page.waitForURL(/\/train/)
+}
+
+async function startSession(page, minutes = 30, load = true) {
+  if (load) await page.goto(`${base}/train`)
   await lengthPicker(page).getByText(`${minutes} min`, { exact: true }).click()
   await page.getByRole('button', { name: 'Start session' }).click()
   await page.waitForURL(/\/workout/)
@@ -356,7 +368,7 @@ const flows = {
     await reopened.goto(`${base}/`)
     await reopened.waitForLoadState('networkidle')
     ok(/\/workout/.test(reopened.url()), t('(c) reopening the app returns to the running session'), reopened.url())
-    await reopened.screenshot({ path: join(shots, `w${width}-regression-reopened.png`) })
+    await snap(reopened, `w${width}-regression-reopened.png`)
     await ctx.close()
     await clearSessions()
   },
@@ -370,7 +382,7 @@ const flows = {
     const month = formatMonth(todayIn().slice(0, 7))
     ok(await seen(page.getByText(`${month}: 0 visits`)), t(`train: no sessions → "${month}: 0 visits"`))
     ok((await page.getByText('Last session').count()) === 0, t('train: no sessions → no last-session row'))
-    await page.screenshot({ path: join(shots, `w${width}-train-empty.png`) })
+    await snap(page, `w${width}-train-empty.png`)
 
     // Two counted sessions (5 min or more) and one too short: the month line counts days, not sessions.
     // Plus the Tallinn month edge (review focus 1): 00:30 on the 1st counts in this month (22:30 UTC the day before),
@@ -390,7 +402,7 @@ const flows = {
               VALUES (${uid}, 45, 0, now() - interval '3 minutes', now() + interval '42 minutes', 2700, 'manual')`
     await page.reload()
     ok(await seen(page.getByText(/· 45 min · added by hand$/)), t('train: a hand-added visit reads "added by hand"'))
-    await page.screenshot({ path: join(shots, `w${width}-train.png`) })
+    await snap(page, `w${width}-train.png`)
 
     // The last-session row opens its day's sheet in Progress (spec 4.2)
     await page.getByText('Last session').click()
@@ -431,13 +443,24 @@ const flows = {
   async session(browser, width, t) {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
+
+    // Gate 3 review I1: a page kept for Back must show the visit a session just made. Red on the build before the fix
+    await page.goto(`${base}/progress`)
+    await tapTrain(page)
+    await startSession(page, 30, false)
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await endSession(page)
+    await page.goBack()
+    ok(await seen(page.getByRole('button', { name: `${formatDay(todayIn(), true)}, visit`, exact: true })), t('Back to Progress after END SESSION shows today crossed out (review I1)'))
+    await clearSessions()
+
     await startSession(page, 30)
     ok(await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('session: header names the workout'))
     const shown = await clockText(page).innerText()
     ok(/^(30:00|29:5\d)$/.test(shown) && await seen(page.getByText('left', { exact: true })), t('session: clock counts down from 30:00'), shown)
     const names = await exerciseNames(page)
     ok(names.length === 5, t('session: 30 min gives 5 exercises'), names)
-    await page.screenshot({ path: join(shots, `w${width}-session.png`) })
+    await snap(page, `w${width}-session.png`)
 
     // A name opens the exercise detail (spec 4.3, 4.8) with this session's sets × reps; Back returns to the session
     await page.getByRole('button', { name: names[0], exact: true }).click()
@@ -479,7 +502,7 @@ const flows = {
     for (let i = 0; i < 5; i++) if ((await tickButton(page, i).getAttribute('aria-checked')) !== 'true') await tickButton(page, i).click()
     ok(await seen(sheet(page).getByRole('heading', { name: 'Workout complete' })), t('End sheet: all ticked → "Workout complete" opens'))
     ok(await seen(sheet(page).getByText(/^6 min$/)) && await seen(sheet(page).getByText('5 of 5 done')), t('End sheet: 6 min, 5 of 5 done'))
-    await page.screenshot({ path: join(shots, `w${width}-end-sheet.png`) })
+    await snap(page, `w${width}-end-sheet.png`)
     await sheet(page).getByRole('button', { name: 'End session' }).click()
     await page.waitForURL(/\/train/)
     const [kept] = await sql`SELECT actual_duration, completed_count FROM workout_sessions WHERE clerk_user_id = ${uid} ORDER BY started_at DESC LIMIT 1`
@@ -502,7 +525,7 @@ const flows = {
     const overText = await clockText(page).innerText()
     // +00:59 is fine: the PC's clock can trail the database's by a fraction of a second
     ok(/^\+0(0:59|1:0\d)$/.test(overText) && await seen(page.getByText('over', { exact: true })), t('time over: about +01:00, "over"'), overText)
-    await page.screenshot({ path: join(shots, `w${width}-time-over.png`) })
+    await snap(page, `w${width}-time-over.png`)
 
     // Back into a session that ended meanwhile (review focus 3): Train, not the old running state
     await page.goto(`${base}/exercises`)
@@ -609,7 +632,7 @@ const flows = {
     ok(added?.source === 'manual' && added.actual_duration === 2700, t('ADD VISIT: stored as a 45 min visit added by hand'), added)
     await page.reload()
     ok(await seen(dayButton(day, true)), t('ADD VISIT: the X survives a reload'))
-    await page.screenshot({ path: join(shots, `w${width}-progress-month.png`) })
+    await snap(page, `w${width}-progress-month.png`)
     await dayButton(day, true).click()
     ok(await seen(sheet(page).getByText(/^45 min$/)) && await seen(sheet(page).getByText('Added by hand')), t('day sheet: a hand-added visit reads 45 min, added by hand'))
     await sheet(page).getByRole('button', { name: 'Remove visit' }).click()
@@ -629,7 +652,7 @@ const flows = {
     const s = sheet(page)
     ok(await seen(s.getByText(/^47 min$/)) && await seen(s.getByText('Full body · 45 min')) && await seen(s.getByText('1 of 2 done'))
       && await seen(s.getByText('Barbell Squat, done')) && await seen(s.getByText('Plank, not done')), t('day sheet: a workout day shows 47 min and its exercises done or not'))
-    await page.screenshot({ path: join(shots, `w${width}-day-sheet.png`) })
+    await snap(page, `w${width}-day-sheet.png`)
     await s.getByRole('button', { name: 'Remove visit' }).click()
     ok(await seen(s.getByText('Remove this visit? Its session and 47 min are deleted.')), t('REMOVE VISIT: names the session and its minutes'))
     await s.getByRole('button', { name: 'Cancel' }).click()
@@ -764,7 +787,7 @@ const flows = {
     const row = `${formatMonth(thisMonth, true, true)} ${mine.length} ${mine.length === 1 ? 'visit' : 'visits'} · ${formatDuration(mine.reduce((x, [, s]) => x + s, 0))}`
     const shownRow = (await region.getByText(formatMonth(thisMonth, true, true), { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
     ok(shownRow === row, t('summary: this month\'s row counts its visits and time'), { shownRow, row })
-    await page.screenshot({ path: join(shots, `w${width}-summary.png`), fullPage: true })
+    await snap(page, `w${width}-summary.png`, { fullPage: true })
 
     await sql`UPDATE user_settings SET membership_price_cents = NULL WHERE clerk_user_id = ${uid}`
     await open()
@@ -824,7 +847,7 @@ const flows = {
     }
     const rowText = (await rows.first().innerText()).replace(/\s+/g, ' ').trim()
     ok(rowText === 'Plank Body Only', t('exercises: a row reads its name and equipment'), rowText)
-    await page.screenshot({ path: join(shots, `w${width}-exercises.png`) })
+    await snap(page, `w${width}-exercises.png`)
 
     await rows.first().click()
     const detail = sheet(page)
@@ -838,9 +861,12 @@ const flows = {
     ok((await detail.getByText('Sets × reps').count()) === 0, t('detail: no sets × reps from the library'))
     await detail.getByText('Effort guidance', { exact: true }).click()
     ok(await seen(detail.getByText(/^Aim for ~80% effort on each set\./)), t('detail: the effort guidance text opens'))
-    await page.screenshot({ path: join(shots, `w${width}-exercise-detail.png`) })
+    await snap(page, `w${width}-exercise-detail.png`)
     await detail.getByRole('button', { name: 'Back' }).click()
     ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByText('36 exercises in the library')), t('detail: Back returns to Exercises'))
+    // Gate 3 review minor 1: red on the build before the fix (Back unmounted the open dialog, so focus fell to the page)
+    const focused = await page.evaluate(() => document.activeElement?.textContent ?? '')
+    ok(focused.startsWith('Plank'), t('detail: Back returns focus to the row that opened it'), focused.slice(0, 40))
     await rows.first().click()
     await page.keyboard.press('Escape')
     ok(await until(async () => !(await detail.isVisible())), t('detail: Escape closes it'))
@@ -857,7 +883,8 @@ const flows = {
     await page.goto(`${base}/vault`)
     ok(await seen(empty), t('vault: nothing saved → the empty line'))
 
-    await startSession(page, 30)
+    await tapTrain(page)
+    await startSession(page, 30, false)
     const names = await exerciseNames(page)
     await page.getByRole('button', { name: 'Save to Vault' }).click()
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('vault: Save to Vault turns into Saved'))
@@ -865,6 +892,9 @@ const flows = {
     ok(stored?.name === 'Full body · 30 min' && stored.duration === 30 && JSON.stringify(stored.exercises) === JSON.stringify(names.map((name) => ({ name, sets: 3, reps: 12 }))),
       t('vault: stored with its name, length and exercises'), stored)
     await endSession(page)
+    // Gate 3 review I1: the Vault page kept for Back must show the workout just saved. Red on the build before the fix
+    await page.goBack()
+    ok(/\/vault$/.test(page.url()) && await seen(page.getByRole('button', { name: /^Full body · 30 min/ })), t('Back to Vault after Save to Vault shows the workout (review I1)'), page.url())
 
     await page.goto(`${base}/vault`)
     const row = page.getByRole('button', { name: /^Full body · 30 min/ })
@@ -879,7 +909,7 @@ const flows = {
     }
     const lines = await opened.locator('ol > li').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
     ok(JSON.stringify(lines) === JSON.stringify(names.map((n) => `${n} 3 × 12`)), t('vault: the opened workout lists its exercises with sets × reps'), lines)
-    await page.screenshot({ path: join(shots, `w${width}-vault.png`) })
+    await snap(page, `w${width}-vault.png`)
 
     await ctx.setOffline(true)
     await opened.getByRole('button', { name: 'Use this workout' }).click()
@@ -942,7 +972,7 @@ const flows = {
     ok(await seen(s.getByText('Ends 28 May 2027')), t('membership sheet: "Ends" follows the fields'))
     ok(await s.getByRole('paragraph').filter({ hasText: /^(Pick a start date\.|1 to 24 months\.|Enter an amount like 120\.00\.)$/ }).count() === 0,
       t('membership sheet: a corrected field drops its error line'))
-    await page.screenshot({ path: join(shots, `w${width}-membership-sheet.png`) })
+    await snap(page, `w${width}-membership-sheet.png`)
     await ctx.setOffline(true)
     await s.getByRole('button', { name: 'Save' }).click()
     ok(await seen(s.getByText('Couldn\'t save. Check your connection.')) && await s.isVisible(), t('offline: SAVE says it could not save and keeps the sheet'))
@@ -971,7 +1001,7 @@ const flows = {
     ])
     bad.push(await call(page, 'PUT', '/api/settings', { defaultDuration: 30, membershipStart: '2026-11-29', membershipMonths: 6 }))
     ok(bad.every((r) => r.status === 400), t('api: bad settings → 400 (a length and a membership at once too)'), bad.map((r) => r.status))
-    await page.screenshot({ path: join(shots, `w${width}-settings.png`) })
+    await snap(page, `w${width}-settings.png`)
 
     await page.getByRole('button', { name: 'Sign out' }).click()
     ok(await until(() => /\/sign-in/.test(page.url())), t('SIGN OUT → the sign-in page'), page.url())
@@ -1003,10 +1033,10 @@ const flows = {
       return !!card && document.documentElement.scrollWidth <= innerWidth && card.left >= 16 && card.right <= innerWidth - 16
     })
     ok(fits, t('sign-in: the card fits the screen'))
-    await page.screenshot({ path: join(shots, `w${width}-sign-in.png`) })
+    await snap(page, `w${width}-sign-in.png`)
     await page.goto(`${base}/sign-up`)
     ok(await seen(page.getByRole('img', { name: 'GymPal 24/7' })) && await seen(page.getByRole('button', { name: /Continue with Google/ }), 15000), t('sign-up: the same frame'))
-    await page.screenshot({ path: join(shots, `w${width}-sign-up.png`) })
+    await snap(page, `w${width}-sign-up.png`)
 
     await signIn(page, base)
     await page.goto(`${base}/sign-in`)
@@ -1032,7 +1062,7 @@ const flows = {
       const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
       const links = await page.getByRole('navigation', { name: 'Main' }).getByRole('link').count()
       ok(Math.abs(main.width - Math.min(width, 1200)) < 2 && noScroll && links === (nav ? 5 : 0), t(`desktop: ${name} fills the content width under the top bar`), { main: main.width, noScroll, links })
-      await page.screenshot({ path: join(shots, `w${width}-desktop-${name.toLowerCase()}.png`) })
+      await snap(page, `w${width}-desktop-${name.toLowerCase()}.png`)
     }
     /** An open sheet is a centred dialog, not a bottom sheet. */
     const centred = async (name) => {
@@ -1083,7 +1113,7 @@ const flows = {
     const facts = await box(detail.getByText('Primary muscles', { exact: true }))
     ok(Math.abs(d.x + d.width / 2 - width / 2) < 2 && d.width <= 1024 && d.y > 20 && leftOf(photo, facts) && (await detail.getByRole('radiogroup').count()) === 0,
       t('desktop: the exercise detail is a centred dialog, photos and steps left, facts right'), { d, photo, facts })
-    await page.screenshot({ path: join(shots, `w${width}-desktop-exercise-detail.png`) })
+    await snap(page, `w${width}-desktop-exercise-detail.png`)
     await page.mouse.click(10, 10)
     ok(await until(async () => !(await detail.isVisible())), t('desktop: a click beside the exercise detail closes it'))
 
