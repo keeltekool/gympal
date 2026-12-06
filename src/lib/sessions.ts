@@ -1,12 +1,15 @@
 // The running visit (spec §3, §5): start, end, tick, swap, shuffle. Every statement filters on the signed-in user;
 // ids from the phone are never trusted alone. Times come from the database (now()), never from a JS Date.
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+// Each call is one or two round trips to Neon: dependent statements go in one db.batch (one transaction, in order).
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { db } from '@/db'
 import { vaultWorkouts, workoutExercises as e, workoutSessions as s } from '@/db/schema'
+import type { Duration } from './durations'
 import { getExerciseByName, type MovementPattern } from './exercises'
-import { generateWorkout, type Duration } from './workout-generator'
+import { MIN_SECONDS } from './session-clock'
 import { closeStale } from './visits'
+import { generateWorkout, swapCandidates } from './workout-generator'
 
 export type SessionExercise = {
   id: string
@@ -29,6 +32,7 @@ export type Session = {
   exercises: SessionExercise[]
 }
 export type StartInput = { minutes: Duration } | { vaultId: string }
+type Planned = { name: string; movementPattern: string; tier: string; sets: number; reps: number }
 
 const EXERCISE = {
   id: e.id, exerciseName: e.exerciseName, movementPattern: e.movementPattern, tier: e.tier,
@@ -36,21 +40,31 @@ const EXERCISE = {
 }
 const mine = (userId: string, id: string) => and(eq(s.id, id), eq(s.clerkUserId, userId))
 const running = (userId: string) => and(eq(s.clerkUserId, userId), isNull(s.completedAt))
-const exercisesOf = (sessionId: string) => db.select(EXERCISE).from(e).where(eq(e.sessionId, sessionId)).orderBy(asc(e.orderIndex))
+const byOrder = (rows: SessionExercise[]) => rows.sort((a, b) => a.orderIndex - b.orderIndex)
+const rowsOf = (sessionId: string, list: Planned[]) =>
+  list.map((x, i) => ({ sessionId, exerciseName: x.name, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, orderIndex: i }))
 /** Keeps completed_count in step with the rows (spec §5). */
-const syncCount = (sessionId: string) =>
-  db.update(s).set({ completedCount: sql`(SELECT count(*)::int FROM ${e} WHERE ${e.sessionId} = ${sessionId} AND ${e.completed})` }).where(eq(s.id, sessionId))
+const syncCount = (userId: string, sessionId: string) =>
+  db.update(s)
+    .set({ completedCount: sql`(SELECT count(*)::int FROM ${e} WHERE ${e.sessionId} = ${sessionId} AND ${e.completed})` })
+    .where(mine(userId, sessionId))
 
-/** The user's running session with its exercises, after closing any left running 3 hours. */
-export async function getRunning(userId: string): Promise<Session | null> {
-  await closeStale(userId)
-  const [row] = await db.select().from(s).where(running(userId)).limit(1)
-  if (!row) return null
+function toSession(row: typeof s.$inferSelect, exercises: SessionExercise[]): Session {
   return {
     id: row.id, duration: row.duration, source: row.source, title: row.title,
     startedAt: row.startedAt.toISOString(), completedAt: null, actualDuration: null,
-    exercises: await exercisesOf(row.id),
+    exercises: byOrder(exercises),
   }
+}
+
+/** The user's running session with its exercises, after closing any left running 3 hours. One round trip. */
+export async function getRunning(userId: string): Promise<Session | null> {
+  const [, [row], exercises] = await db.batch([
+    closeStale(userId),
+    db.select().from(s).where(running(userId)).limit(1),
+    db.select(EXERCISE).from(e).where(inArray(e.sessionId, db.select({ id: s.id }).from(s).where(running(userId)))),
+  ])
+  return row ? toSession(row, exercises) : null
 }
 
 /** Exercise names of the last two sessions, so a new workout rotates (the generator's own rule). */
@@ -59,109 +73,104 @@ async function recentNames(userId: string) {
   return (await db.select({ name: e.exerciseName }).from(e).where(inArray(e.sessionId, last))).map((r) => r.name)
 }
 
-const toDuration = (minutes: number): Duration => (minutes <= 30 ? 30 : minutes <= 45 ? 45 : 60)
+/** What a session starts with: the vault workout (the user's own, catalog exercises only) or a generated one. */
+async function plan(userId: string, input: StartInput): Promise<{ duration: number; title: string | null; list: Planned[] } | null> {
+  if ('minutes' in input) {
+    return { duration: input.minutes, title: null, list: generateWorkout({ duration: input.minutes, recentExercises: await recentNames(userId) }) }
+  }
+  const [vault] = await db.select().from(vaultWorkouts).where(and(eq(vaultWorkouts.id, input.vaultId), eq(vaultWorkouts.clerkUserId, userId)))
+  const list = ((vault?.exercises ?? []) as Planned[]).filter((x) => getExerciseByName(x.name))
+  return vault && list.length ? { duration: vault.duration, title: vault.name, list } : null
+}
 
 /**
  * Starts a session (the check-in). A running one is returned instead of starting a second; the one-running index
  * settles a double tap or two devices. Returns null for a vault workout that is not the user's.
  */
 export async function startSession(userId: string, input: StartInput): Promise<Session | null> {
-  const current = await getRunning(userId)
+  const [current, planned] = await Promise.all([getRunning(userId), plan(userId, input)])
   if (current) return current
-
-  let duration: number
-  let title: string | null = null
-  let list: { name: string; movementPattern: string; tier: string; sets: number; reps: number }[]
-  if ('vaultId' in input) {
-    const [vault] = await db.select().from(vaultWorkouts).where(and(eq(vaultWorkouts.id, input.vaultId), eq(vaultWorkouts.clerkUserId, userId)))
-    if (!vault) return null
-    list = (vault.exercises as typeof list).filter((x) => getExerciseByName(x.name))
-    if (!list.length) return null
-    duration = vault.duration
-    title = vault.name
-  } else {
-    duration = input.minutes
-    list = generateWorkout({ duration: input.minutes, recentExercises: await recentNames(userId) })
-  }
-
+  if (!planned) return null
   const id = crypto.randomUUID()
   try {
-    await db.batch([
-      db.insert(s).values({ id, clerkUserId: userId, duration, title, exerciseCount: list.length }),
-      db.insert(e).values(list.map((x, i) => ({
-        sessionId: id, exerciseName: x.name, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, orderIndex: i,
-      }))),
+    const [[row], exercises] = await db.batch([
+      db.insert(s).values({ id, clerkUserId: userId, duration: planned.duration, title: planned.title, exerciseCount: planned.list.length }).returning(),
+      db.insert(e).values(rowsOf(id, planned.list)).returning(EXERCISE),
     ])
+    return toSession(row, exercises)
   } catch (err) {
     // 23505: another start won the race (one-running index); return that one
     const { code, cause } = err as { code?: string; cause?: { code?: string } }
     if ((cause?.code ?? code) !== '23505') throw err
+    return getRunning(userId)
   }
-  return getRunning(userId)
 }
 
 /**
  * Ends a session: under 5 minutes it is deleted with its exercises, otherwise it keeps its real time. Idempotent: an
  * End repeated after a lost reply returns the saved result. Null when the session is not the user's (or is gone).
+ * One round trip: the statements run in order in one transaction, so at most one of delete and update applies.
  */
 export async function endSession(userId: string, id: string): Promise<{ saved: false } | { saved: true; seconds: number } | null> {
-  await closeStale(userId)
-  const [discarded] = await db
-    .delete(s)
-    .where(and(mine(userId, id), isNull(s.completedAt), sql`${s.startedAt} > now() - interval '5 minutes'`))
-    .returning({ id: s.id })
-  if (discarded) return { saved: false }
-  const [ended] = await db
-    .update(s)
-    .set({ completedAt: sql`now()`, actualDuration: sql`extract(epoch FROM now() - ${s.startedAt})::int` })
-    .where(and(mine(userId, id), isNull(s.completedAt)))
-    .returning({ seconds: s.actualDuration })
-  if (ended) return { saved: true, seconds: ended.seconds ?? 0 }
-  const [done] = await db.select({ seconds: s.actualDuration }).from(s).where(mine(userId, id))
-  return done ? { saved: true, seconds: done.seconds ?? 0 } : null
-}
-
-/** The session if it is the user's and still running. */
-async function ownRunning(userId: string, id: string) {
-  const [row] = await db.select({ id: s.id, duration: s.duration }).from(s).where(and(mine(userId, id), isNull(s.completedAt)))
-  return row ?? null
+  const [, discarded, ended, [kept]] = await db.batch([
+    closeStale(userId),
+    db.delete(s)
+      .where(and(mine(userId, id), isNull(s.completedAt), sql`${s.startedAt} > now() - make_interval(secs => ${MIN_SECONDS})`))
+      .returning({ id: s.id }),
+    db.update(s)
+      .set({ completedAt: sql`now()`, actualDuration: sql`extract(epoch FROM now() - ${s.startedAt})::int` })
+      .where(and(mine(userId, id), isNull(s.completedAt)))
+      .returning({ seconds: s.actualDuration }),
+    db.select({ seconds: s.actualDuration }).from(s).where(mine(userId, id)),
+  ])
+  if (discarded.length) return { saved: false }
+  const row = ended[0] ?? kept
+  return row ? { saved: true, seconds: row.seconds ?? 0 } : null
 }
 
 export type ExerciseChange = { completed: boolean } | { swapTo: string }
 
 /**
  * Ticks or swaps one exercise of the user's running session. A swap names its replacement (the phone picks it, so a
- * swap made offline shows at once); it must be the same movement pattern and not already in the session, and the
- * row keeps the session's sets × reps. Returns 'invalid' for a bad swap, null when the session or row is not found.
+ * swap made offline shows at once); it must be one of swapCandidates, and the row keeps the session's sets × reps.
+ * Returns 'invalid' for a bad swap, null when the session or row is not the user's running one.
  */
 export async function changeExercise(userId: string, sessionId: string, exerciseId: string, change: ExerciseChange): Promise<SessionExercise | 'invalid' | null> {
-  if (!(await ownRunning(userId, sessionId))) return null
-  const row = and(eq(e.id, exerciseId), eq(e.sessionId, sessionId))
   let set: PgUpdateSetSource<typeof e>
   if ('completed' in change) set = { completed: change.completed, completedAt: change.completed ? sql`now()` : null }
   else {
-    const rows = await db.select({ id: e.id, name: e.exerciseName, pattern: e.movementPattern }).from(e).where(eq(e.sessionId, sessionId))
+    const rows = await db
+      .select({ id: e.id, name: e.exerciseName, pattern: e.movementPattern })
+      .from(e)
+      .innerJoin(s, eq(s.id, e.sessionId))
+      .where(and(eq(e.sessionId, sessionId), running(userId)))
     const current = rows.find((r) => r.id === exerciseId)
     if (!current) return null
-    const to = getExerciseByName(change.swapTo)
-    if (!to || to.movementPattern !== (current.pattern as MovementPattern) || rows.some((r) => r.name === to.name)) return 'invalid'
+    const to = swapCandidates(current.name, current.pattern as MovementPattern, rows.map((r) => r.name)).find((c) => c.name === change.swapTo)
+    if (!to) return 'invalid'
     set = { exerciseName: to.name, movementPattern: to.movementPattern, tier: to.tier, completed: false, completedAt: null }
   }
-  const [[updated]] = await db.batch([db.update(e).set(set).where(row).returning(EXERCISE), syncCount(sessionId)])
+  const owned = sql`EXISTS (SELECT 1 FROM ${s} WHERE ${s.id} = ${sessionId} AND ${s.clerkUserId} = ${userId} AND ${s.completedAt} IS NULL)`
+  const [[updated]] = await db.batch([
+    db.update(e).set(set).where(and(eq(e.id, exerciseId), eq(e.sessionId, sessionId), owned)).returning(EXERCISE),
+    syncCount(userId, sessionId),
+  ])
   return updated ?? null
 }
 
 /** New exercises for the same length; ticks reset (spec 4.3). Null when the session is not the user's running one. */
 export async function shuffleSession(userId: string, sessionId: string): Promise<SessionExercise[] | null> {
-  const session = await ownRunning(userId, sessionId)
+  const [[session], recent] = await Promise.all([
+    db.select({ duration: s.duration }).from(s).where(and(mine(userId, sessionId), isNull(s.completedAt))),
+    recentNames(userId),
+  ])
   if (!session) return null
-  const list = generateWorkout({ duration: toDuration(session.duration), recentExercises: await recentNames(userId) })
-  await db.batch([
+  const duration: Duration = session.duration <= 30 ? 30 : session.duration <= 45 ? 45 : 60
+  const list = generateWorkout({ duration, recentExercises: recent })
+  const [, exercises] = await db.batch([
     db.delete(e).where(eq(e.sessionId, sessionId)),
-    db.insert(e).values(list.map((x, i) => ({
-      sessionId, exerciseName: x.name, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, orderIndex: i,
-    }))),
+    db.insert(e).values(rowsOf(sessionId, list)).returning(EXERCISE),
     db.update(s).set({ exerciseCount: list.length, completedCount: 0 }).where(eq(s.id, sessionId)),
   ])
-  return exercisesOf(sessionId)
+  return byOrder(exercises)
 }

@@ -50,7 +50,7 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
               Back
             </Button>
             <h2 id={titleId} className="mt-1 text-display font-bold">{exercise.name}</h2>
-            <Segmented className="mt-3" label="Show" name="exercise-detail" options={TABS} value={tab} onChange={setTab} onGround />
+            <Segmented className="mt-3" label="Show" name="exercise-detail" options={TABS} value={tab} onChange={setTab} />
           </div>
         </div>
         <div className="selectable min-h-0 flex-1 overflow-y-auto overscroll-contain">

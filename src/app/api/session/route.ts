@@ -1,4 +1,5 @@
 import { badRequest, body, isId, json, notFound, requireUser } from '@/lib/api'
+import { isDuration } from '@/lib/durations'
 import { getRunning, startSession } from '@/lib/sessions'
 
 /** The running session (after closing any left running 3 hours), or null. */
@@ -17,6 +18,7 @@ export async function POST(req: Request) {
     const session = await startSession(userId, { vaultId: b.vaultId })
     return session ? json(session) : notFound()
   }
-  if (!b || ![30, 45, 60].includes(b.minutes as number)) return badRequest('minutes must be 30, 45 or 60')
-  return json(await startSession(userId, { minutes: b.minutes as 30 | 45 | 60 }))
+  const minutes = b?.minutes
+  if (!isDuration(minutes)) return badRequest('minutes must be 30, 45 or 60')
+  return json(await startSession(userId, { minutes }))
 }

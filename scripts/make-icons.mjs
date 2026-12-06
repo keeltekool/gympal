@@ -32,7 +32,7 @@ function centred(text, inkHeight, cx, cy) {
   const probe = font.getPath(text, 0, 0, 100).getBoundingBox()
   const size = (100 * inkHeight) / (probe.y2 - probe.y1)
   const b = font.getPath(text, 0, 0, size).getBoundingBox()
-  return { path: font.getPath(text, cx - (b.x1 + b.x2) / 2, cy - (b.y1 + b.y2) / 2, size), width: b.x2 - b.x1 }
+  return font.getPath(text, cx - (b.x1 + b.x2) / 2, cy - (b.y1 + b.y2) / 2, size)
 }
 const inkWidth = (text, inkHeight) => {
   const b = font.getPath(text, 0, 0, 100).getBoundingBox()
@@ -43,8 +43,8 @@ const DIGITS = 0.68 * H
 const w24 = inkWidth('24', DIGITS) + 0.3 * H
 const x7 = w24 + 0.07 * H
 const w7 = inkWidth('7', DIGITS) + 0.26 * H
-const digits24 = centred('24', DIGITS, SLANT / 2 + w24 / 2, H / 2).path
-const digit7 = centred('7', DIGITS, x7 + SLANT / 2 + w7 / 2, H / 2).path
+const digits24 = centred('24', DIGITS, SLANT / 2 + w24 / 2, H / 2)
+const digit7 = centred('7', DIGITS, x7 + SLANT / 2 + w7 / 2, H / 2)
 const markWidth = x7 + w7 + SLANT
 
 // Wordmark: cap height 0.74 H from 0.1 H, so its baseline sits near the blocks' foot; "y" may hang below.

@@ -2,6 +2,7 @@
 // and swaps not yet confirmed by the server. They are replayed over the server's state on open and sent in order
 // whenever the connection allows. localStorage can throw (private mode, full); then the app runs on the server alone.
 import { getExerciseByName } from './exercises'
+import { sendJson } from './send-json'
 import type { Session } from './sessions'
 
 const KEY = 'gympal.session'
@@ -40,24 +41,20 @@ export function applyOp(session: Session, op: Op): Session {
   }
 }
 
-/** Sends one change. 'drop': the server refused it for good (session gone, invalid swap); 'retry': try again later. */
-async function send(sessionId: string, op: Op): Promise<'ok' | 'drop' | 'retry'> {
+/** Sends one change. True when it is settled: stored, or refused for good (session gone, invalid swap). */
+async function send(sessionId: string, op: Op): Promise<boolean> {
   try {
-    const res = await fetch(`/api/session/${sessionId}/exercise/${op.exerciseId}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify('completed' in op ? { completed: op.completed } : { swapTo: op.swapTo }),
-    })
-    if (res.ok) return 'ok'
-    return res.status === 400 || res.status === 404 ? 'drop' : 'retry'
+    const body = 'completed' in op ? { completed: op.completed } : { swapTo: op.swapTo }
+    const res = await sendJson(`/api/session/${sessionId}/exercise/${op.exerciseId}`, body, 'PATCH')
+    return res.ok || res.status === 400 || res.status === 404
   } catch {
-    return 'retry'
+    return false
   }
 }
 
 async function sendPending() {
   for (let local = readLocal(); local?.pending.length; local = readLocal()) {
-    if ((await send(local.session.id, local.pending[0])) === 'retry') return
+    if (!(await send(local.session.id, local.pending[0]))) return
     const now = readLocal()
     if (now) writeLocal({ ...now, pending: now.pending.slice(1) })
   }

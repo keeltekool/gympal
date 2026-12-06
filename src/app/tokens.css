@@ -80,6 +80,17 @@
   --color-teal: var(--color-navy);
 }
 
+/* The fill of a control (Segmented track, secondary Button): white on the page ground, sunken on a white tile or sheet.
+   Tiles and sheets carry `on-surface`, so a control takes the right fill wherever it sits, with no prop. */
+:root {
+  --inset: var(--color-surface);
+  --inset-pressed: var(--color-sunken);
+}
+@utility on-surface {
+  --inset: var(--color-sunken);
+  --inset-pressed: var(--color-sunken-pressed);
+}
+
 /* Keyboard focus: one 2px red ring, 2px away, shown at once (never faded in). */
 @utility focus-ring {
   &:focus-visible {

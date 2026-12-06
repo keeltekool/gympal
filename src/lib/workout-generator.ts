@@ -1,4 +1,5 @@
 import { getExercisesByPattern, type Exercise, type MovementPattern } from './exercises'
+import type { Duration } from './durations'
 
 export interface GeneratedExercise {
   name: string
@@ -14,7 +15,6 @@ export interface GeneratedExercise {
   level: string
 }
 
-export type Duration = 30 | 45 | 60
 
 // Movement pattern slots per duration
 function getSlots(duration: Duration): MovementPattern[] {
@@ -95,11 +95,16 @@ export function generateWorkout(params: {
   })
 }
 
+/** The exercises one could swap in: same movement pattern, not already in the session. */
+export function swapCandidates(currentName: string, pattern: MovementPattern, sessionExercises: string[]): Exercise[] {
+  return getExercisesByPattern(pattern).filter((e) => e.name !== currentName && !sessionExercises.includes(e.name))
+}
+
 /**
- * A replacement for one exercise: same movement pattern, not already in the session, picked at random.
- * Only the exercise is chosen; the session keeps its own sets × reps (spec 4.3, finding C10).
+ * A replacement for one exercise, picked at random from swapCandidates. Only the exercise is chosen; the session keeps
+ * its own sets × reps (spec 4.3, finding C10).
  */
 export function pickSwapExercise(currentName: string, pattern: MovementPattern, sessionExercises: string[]): Exercise | null {
-  const candidates = getExercisesByPattern(pattern).filter((e) => e.name !== currentName && !sessionExercises.includes(e.name))
+  const candidates = swapCandidates(currentName, pattern, sessionExercises)
   return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : null
 }

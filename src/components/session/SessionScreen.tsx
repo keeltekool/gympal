@@ -5,15 +5,15 @@ import { useRouter } from 'next/navigation'
 import { Bookmark, Check, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { HeroTile } from '@/components/ui/Tile'
+import { Screen } from '@/components/shell/Screen'
 import { ExerciseDetail } from '@/components/exercise-detail'
 import { applyOp, clearLocal, flush, readLocal, writeLocal, type Op } from '@/lib/active-session'
-import { cn } from '@/lib/cn'
-import { getExerciseByName, getExercisesByPattern, type MovementPattern } from '@/lib/exercises'
-import { sessionClock } from '@/lib/session-clock'
+import { getExerciseByName, type MovementPattern } from '@/lib/exercises'
+import { sendJson } from '@/lib/send-json'
 import type { Session, SessionExercise } from '@/lib/sessions'
-import { useNow } from '@/lib/use-now'
-import { pickSwapExercise } from '@/lib/workout-generator'
+import { pickSwapExercise, swapCandidates } from '@/lib/workout-generator'
 import { EndSheet } from './EndSheet'
+import { SessionClock } from './SessionClock'
 import { ExerciseCard } from './ExerciseCard'
 
 const allDone = (s: Session) => s.exercises.every((x) => x.completed)
@@ -28,9 +28,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
   const [ending, setEnding] = useState(false)
   const [endFailed, setEndFailed] = useState(false)
   const [shuffling, setShuffling] = useState(false)
-  const [detail, setDetail] = useState<SessionExercise | null>(null)
-  const now = useNow()
-  const clock = now === null ? null : sessionClock(session.startedAt, session.duration, now)
+  const [detailId, setDetailId] = useState<string | null>(null)
 
   const show = useCallback((next: Session, pending: Op[], savedToVault: boolean) => {
     writeLocal({ session: next, pending, saved: savedToVault })
@@ -105,7 +103,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
   }
 
   const names = session.exercises.map((x) => x.exerciseName)
-  const canSwap = (x: SessionExercise) => getExercisesByPattern(x.movementPattern as MovementPattern).some((c) => !names.includes(c.name))
+  const canSwap = (x: SessionExercise) => swapCandidates(x.exerciseName, x.movementPattern as MovementPattern, names).length > 0
   function swap(x: SessionExercise) {
     const to = pickSwapExercise(x.exerciseName, x.movementPattern as MovementPattern, names)
     if (to) change({ exerciseId: x.id, swapTo: to.name })
@@ -123,16 +121,12 @@ export function SessionScreen({ initial }: { initial: Session }) {
 
   async function saveToVault() {
     if (saved) return
-    const res = await fetch('/api/vault', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: title,
-        duration: session.duration,
-        exercises: session.exercises.map((x) => {
-          const info = getExerciseByName(x.exerciseName)
-          return { name: x.exerciseName, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, equipment: info?.equipment, localImages: info?.localImages }
-        }),
+    const res = await sendJson('/api/vault', {
+      name: title,
+      duration: session.duration,
+      exercises: session.exercises.map((x) => {
+        const info = getExerciseByName(x.exerciseName)
+        return { name: x.exerciseName, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, equipment: info?.equipment, localImages: info?.localImages }
       }),
     }).catch(() => null)
     if (res?.ok) {
@@ -166,12 +160,12 @@ export function SessionScreen({ initial }: { initial: Session }) {
   const done = session.exercises.filter((x) => x.completed).length
   const total = session.exercises.length
   const nextIndex = session.exercises.findIndex((x) => !x.completed)
-  const over = clock?.state === 'over'
+  const detail = session.exercises.find((x) => x.id === detailId)
   const info = detail && getExerciseByName(detail.exerciseName)
 
   return (
-    <div className="safe-top">
-      <main className="mx-auto w-full max-w-5xl px-4 pt-3 pb-32 lg:px-8 lg:pt-8 lg:pb-12">
+    <>
+      <Screen className="pb-32 lg:pb-12">
         <HeroTile>
           <div className="flex items-start justify-between gap-4">
             <h1 className="text-body-lg font-bold">{title}</h1>
@@ -179,10 +173,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
               <Button onClick={openEnd}>End session</Button>
             </div>
           </div>
-          <div role="timer" aria-label="Session time" className={cn('mt-1 flex items-baseline justify-end gap-2', !clock && 'invisible')}>
-            <span className={cn('text-clock font-bold tabular-nums', over ? 'text-brand-on-navy' : 'text-on-navy')}>{clock?.text ?? '00:00'}</span>
-            <span className={cn('text-small font-bold uppercase tracking-caps', over ? 'text-brand-on-navy' : 'text-on-navy-muted')}>{over ? 'over' : 'left'}</span>
-          </div>
+          <SessionClock startedAt={session.startedAt} duration={session.duration} />
           <div className="mt-3 flex items-center gap-3">
             <div className="h-1.5 flex-1 overflow-hidden rounded-control bg-navy-track" aria-hidden="true">
               <div className="h-full rounded-control bg-on-navy transition-[width]" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
@@ -211,12 +202,12 @@ export function SessionScreen({ initial }: { initial: Session }) {
                 canSwap={canSwap(x)}
                 onToggle={() => change({ exerciseId: x.id, completed: !x.completed })}
                 onSwap={() => swap(x)}
-                onOpen={() => setDetail(x)}
+                onOpen={() => setDetailId(x.id)}
               />
             </li>
           ))}
         </ul>
-      </main>
+      </Screen>
 
       <div className="safe-bottom fixed inset-x-0 bottom-0 bg-ground px-4 pt-3 lg:hidden">
         <Button size="lg" full onClick={openEnd}>End session</Button>
@@ -224,7 +215,8 @@ export function SessionScreen({ initial }: { initial: Session }) {
 
       <EndSheet
         open={endOpen}
-        elapsed={clock?.elapsed ?? 0}
+        startedAt={session.startedAt}
+        duration={session.duration}
         done={done}
         total={total}
         ending={ending}
@@ -232,7 +224,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
         onEnd={end}
         onKeepGoing={() => setEndOpen(false)}
       />
-      {detail && info && <ExerciseDetail exercise={{ ...info, sets: detail.sets, reps: detail.reps }} onClose={() => setDetail(null)} />}
-    </div>
+      {detail && info && <ExerciseDetail exercise={{ ...info, sets: detail.sets, reps: detail.reps }} onClose={() => setDetailId(null)} />}
+    </>
   )
 }

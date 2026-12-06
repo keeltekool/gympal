@@ -42,18 +42,22 @@ export const workoutSessions = pgTable(
   ],
 )
 
-export const workoutExercises = pgTable('workout_exercises', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  sessionId: uuid('session_id').notNull().references(() => workoutSessions.id, { onDelete: 'cascade' }),
-  exerciseName: text('exercise_name').notNull(),
-  movementPattern: text('movement_pattern').notNull(),
-  tier: text('tier').notNull(),
-  sets: integer('sets').notNull(),
-  reps: integer('reps').notNull(),
-  orderIndex: integer('order_index').notNull(),
-  completed: boolean('completed').notNull().default(false),
-  completedAt: timestamp('completed_at'),
-})
+export const workoutExercises = pgTable(
+  'workout_exercises',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id').notNull().references(() => workoutSessions.id, { onDelete: 'cascade' }),
+    exerciseName: text('exercise_name').notNull(),
+    movementPattern: text('movement_pattern').notNull(),
+    tier: text('tier').notNull(),
+    sets: integer('sets').notNull(),
+    reps: integer('reps').notNull(),
+    orderIndex: integer('order_index').notNull(),
+    completed: boolean('completed').notNull().default(false),
+    completedAt: timestamp('completed_at'),
+  },
+  (t) => [index('workout_exercises_session_idx').on(t.sessionId)],
+)
 
 export const vaultWorkouts = pgTable('vault_workouts', {
   id: uuid('id').primaryKey().defaultRandom(),

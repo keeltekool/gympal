@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
 import { signIn, testUserId } from './test-user.mjs'
+import { dayOf, formatDay, formatMonth } from '../src/lib/time.ts'
 
 const { chromium } = createRequire('C:/Users/Kasutaja/.claude/scripts/')('playwright')
 process.loadEnvFile(join(import.meta.dirname, '../.env.local'))
@@ -37,8 +38,10 @@ function ok(cond, name, detail) {
 // A made-up second user for ownership checks: rows are inserted straight into the database, never the owner's.
 const OTHER = 'user_check_other'
 
+const clearSessions = () => sql`DELETE FROM workout_sessions WHERE clerk_user_id IN (${uid}, ${OTHER})`
+
 async function cleanup() {
-  await sql`DELETE FROM workout_sessions WHERE clerk_user_id IN (${uid}, ${OTHER})`
+  await clearSessions()
   await sql`DELETE FROM vault_workouts WHERE clerk_user_id = ${uid}`
   await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
 }
@@ -84,8 +87,6 @@ async function startSession(page, minutes = 30) {
   await page.getByRole('checkbox').first().waitFor()
 }
 
-const tallinnDay = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tallinn' }).format(new Date(t))
-const shortDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
 
 const exerciseNames = (page) => page.getByRole('checkbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
 const tickButton = (page, i) => page.getByRole('checkbox').nth(i)
@@ -117,7 +118,7 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/exercises`)
-    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    await clearSessions()
 
     let r = await call(page, 'GET', '/api/session')
     ok(r.status === 200 && r.body === null, t('api: GET with nothing running → null'), r)
@@ -177,7 +178,7 @@ const flows = {
 
     ok(page.errors.length === 0, t('api: no page errors'), page.errors)
     await ctx.close()
-    await sql`DELETE FROM workout_sessions WHERE clerk_user_id IN (${uid}, ${OTHER})`
+    await clearSessions()
   },
 
   /** Bugs from the 6 Dec review (spec Appendix C 1, 3, 4): red on the old code, green after the rebuild. */
@@ -208,16 +209,16 @@ const flows = {
     ok(/\/workout/.test(reopened.url()), t('(c) reopening the app returns to the running session'), reopened.url())
     await reopened.screenshot({ path: join(shots, `w${width}-regression-reopened.png`) })
     await ctx.close()
-    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    await clearSessions()
   },
 
   /** Train (spec 4.2, flows 5, 9; plan Task 1.8; review focus 2: two devices). */
   async train(browser, width, t) {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
-    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    await clearSessions()
     await page.goto(`${base}/train`)
-    const month = new Date().toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/Tallinn' })
+    const month = formatMonth(dayOf(Date.now()).slice(0, 7))
     ok(await seen(page.getByText(`${month}: 0 visits`)), t(`train: no sessions → "${month}: 0 visits"`))
     ok((await page.getByText('Last session').count()) === 0, t('train: no sessions → no last-session row'))
     await page.screenshot({ path: join(shots, `w${width}-train-empty.png`) })
@@ -227,11 +228,11 @@ const flows = {
       (${uid}, 30, 5, now() - interval '50 minutes', now() - interval '40 minutes', 600),
       (${uid}, 45, 6, now() - interval '30 minutes', now() - interval '10 minutes', 1200),
       (${uid}, 30, 5, now() - interval '9 minutes', now() - interval '7 minutes', 100) RETURNING started_at`
-    const thisMonth = tallinnDay(Date.now()).slice(0, 7)
-    const visits = new Set(seeded.slice(0, 2).map((r) => tallinnDay(r.started_at)).filter((d) => d.startsWith(thisMonth))).size
+    const thisMonth = dayOf(Date.now()).slice(0, 7)
+    const visits = new Set(seeded.slice(0, 2).map((r) => dayOf(r.started_at)).filter((d) => d.startsWith(thisMonth))).size
     await page.reload()
     ok(await seen(page.getByText(`${month}: ${visits} ${visits === 1 ? 'visit' : 'visits'}`)), t('train: the month line counts visit days'), { visits })
-    ok(await seen(page.getByText(`${shortDay(tallinnDay(seeded[1].started_at))} · 20 min · 6 exercises`)), t('train: last session row (the short one does not count)'))
+    ok(await seen(page.getByText(`${formatDay(dayOf(seeded[1].started_at))} · 20 min · 6 exercises`)), t('train: last session row (the short one does not count)'))
     await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
               VALUES (${uid}, 45, 0, now() - interval '3 minutes', now() + interval '42 minutes', 2700, 'manual')`
     await page.reload()
@@ -256,7 +257,7 @@ const flows = {
     await endSession(page)
     ok(page.errors.length === 0, t('train: no page errors'), page.errors)
     await ctx.close()
-    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    await clearSessions()
   },
 
   /** The Session screen (spec 4.3, 4.4, flows 1-5 and 12; plan Task 1.7). */
@@ -324,7 +325,8 @@ const flows = {
     await page.reload()
     await tickButton(page, 0).waitFor()
     const overText = await clockText(page).innerText()
-    ok(/^\+01:0\d$/.test(overText) && await seen(page.getByText('over', { exact: true })), t('time over: +01:0x, "over"'), overText)
+    // +00:59 is fine: the PC's clock can trail the database's by a fraction of a second
+    ok(/^\+0(0:59|1:0\d)$/.test(overText) && await seen(page.getByText('over', { exact: true })), t('time over: about +01:00, "over"'), overText)
     await page.screenshot({ path: join(shots, `w${width}-time-over.png`) })
 
     // Back into a session that ended meanwhile (review focus 3): Train, not the old running state
@@ -336,7 +338,7 @@ const flows = {
 
     ok(page.errors.length === 0, t('session: no page errors'), page.errors)
     await ctx.close()
-    await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    await clearSessions()
   },
 
   async calendar(browser, width, t) {
@@ -366,7 +368,7 @@ const flows = {
     await page.getByRole('button', { name: 'Plank' }).first().click()
     ok(await seen(page.getByRole('heading', { name: 'Plank' })), t('detail: opens with the name'))
     ok(await seen(page.getByRole('img', { name: 'Plank, start position' })) && await seen(page.getByRole('img', { name: 'Plank, end position' })), t('detail: both photos'))
-    await page.getByRole('radio', { name: 'Info' }).check({ force: true })
+    await page.getByRole('radiogroup', { name: 'Show' }).getByText('Info', { exact: true }).click()
     ok(await seen(page.getByText('Primary muscles')) && await seen(page.getByText('Effort guidance')), t('detail: muscles and effort guidance on Info'))
     await page.screenshot({ path: join(shots, `w${width}-exercise-detail.png`) })
     await page.getByRole('button', { name: 'Back' }).click()

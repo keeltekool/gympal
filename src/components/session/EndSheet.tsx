@@ -2,12 +2,14 @@
 
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
+import { MIN_SECONDS, sessionClock } from '@/lib/session-clock'
+import { useNow } from '@/lib/use-now'
 
 /** The End sheet (spec 4.4). Under 5 minutes the session is discarded, so it says so and asks to END AND DISCARD. */
-export function EndSheet({ open, elapsed, done, total, ending, failed, onEnd, onKeepGoing }: {
+export function EndSheet({ open, startedAt, duration, done, total, ending, failed, onEnd, onKeepGoing }: {
   open: boolean
-  /** Seconds since Start */
-  elapsed: number
+  startedAt: string
+  duration: number
   done: number
   total: number
   ending: boolean
@@ -15,7 +17,9 @@ export function EndSheet({ open, elapsed, done, total, ending, failed, onEnd, on
   onEnd: () => void
   onKeepGoing: () => void
 }) {
-  const short = elapsed < 300
+  const now = useNow() // only this sheet re-renders each second, not the Session screen around it
+  const elapsed = now === null ? 0 : sessionClock(startedAt, duration, now).elapsed
+  const short = elapsed < MIN_SECONDS
   return (
     <Sheet open={open} onClose={onKeepGoing} dismissible={!ending} title={!short && total > 0 && done === total ? 'Workout complete' : 'End session?'}>
       {short ? (

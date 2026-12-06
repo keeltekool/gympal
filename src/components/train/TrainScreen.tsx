@@ -8,18 +8,21 @@ import { Logo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Segmented'
 import { HeroTile, tileClass } from '@/components/ui/Tile'
+import { Screen } from '@/components/shell/Screen'
 import { cn } from '@/lib/cn'
+import { DURATIONS, type Duration } from '@/lib/durations'
+import { sendJson } from '@/lib/send-json'
 import { formatDay, formatMonth } from '@/lib/time'
 import type { LastSession } from '@/lib/visits'
 
-const LENGTHS = [{ value: 30, label: '30 min' }, { value: 45, label: '45 min' }, { value: 60, label: '60 min' }] as const
+const LENGTHS = DURATIONS.map((value) => ({ value, label: `${value} min` }))
 
 /** Train (spec 4.2): this month's visits, the length picker, START SESSION (the check-in), the last session. */
 export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }: {
   month: string
   monthVisits: number
   lastSession: LastSession | null
-  defaultMinutes: 30 | 45 | 60
+  defaultMinutes: Duration
 }) {
   const router = useRouter()
   const [minutes, setMinutes] = useState(defaultMinutes)
@@ -30,11 +33,7 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
     setStarting(true)
     setFailed(false)
     try {
-      const res = await fetch('/api/session', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ minutes }),
-      })
+      const res = await sendJson('/api/session', { minutes })
       if (res.ok) return router.push('/workout') // stays "Starting…" until Session opens
     } catch {}
     setFailed(true)
@@ -42,8 +41,7 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
   }
 
   return (
-    <div className="safe-top">
-      <main className="mx-auto grid w-full max-w-5xl gap-3 px-4 pt-3 lg:grid-cols-2 lg:gap-4 lg:px-8 lg:pt-8">
+    <Screen className="grid gap-3 lg:grid-cols-2 lg:gap-4">
         <h1 className="sr-only">Train</h1>
         <HeroTile className="lg:col-start-2 lg:row-start-1">
           <Logo variant="onNavy" className="h-8 lg:hidden" />
@@ -52,8 +50,8 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
           </p>
         </HeroTile>
 
-        <div className="grid content-start gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:rounded-tile lg:bg-surface lg:p-tile-wide">
-          <Segmented label="Workout length" name="length" options={LENGTHS} value={minutes} onChange={setMinutes} onGround className="lg:bg-sunken" />
+        <div className="grid content-start gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:on-surface lg:rounded-tile lg:bg-surface lg:p-tile-wide">
+          <Segmented label="Workout length" name="length" options={LENGTHS} value={minutes} onChange={setMinutes} />
           <Button size="lg" full disabled={starting} onClick={start}>
             {starting ? 'Starting…' : 'Start session'}
           </Button>
@@ -77,7 +75,6 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
             <ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />
           </Link>
         )}
-      </main>
-    </div>
+    </Screen>
   )
 }

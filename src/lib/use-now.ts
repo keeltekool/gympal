@@ -10,6 +10,7 @@ const listeners = new Set<() => void>()
 let timer: ReturnType<typeof setInterval> | undefined
 
 function tick() {
+  if (document.hidden) return // nothing to show; the visibilitychange back to visible ticks at once
   now = Date.now()
   listeners.forEach((l) => l())
 }

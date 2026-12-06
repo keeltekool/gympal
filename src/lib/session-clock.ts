@@ -2,6 +2,9 @@
 // make it wrong. Counts down from the planned length, then shows time over. Pure: session-clock.test.ts checks it.
 const pad = (n: number) => String(n).padStart(2, '0')
 
+/** A session shorter than this is discarded on End and does not count as a visit (spec §5). */
+export const MIN_SECONDS = 300
+
 export type Clock = { state: 'left' | 'over'; text: string; elapsed: number }
 
 /** `30:00` … `00:01` left, then `+00:00`, `+00:01` … over; past an hour over `+1:04:12`. `elapsed` in whole seconds. */

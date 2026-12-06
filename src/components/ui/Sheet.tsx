@@ -33,7 +33,7 @@ export function Sheet({ open, onClose, title, dismissible = true, children }: {
       onCancel={(e) => { if (!dismissible) e.preventDefault() }}
       onPointerDown={(e) => { pressedBackdrop.current = e.target === ref.current }}
       onClick={(e) => { if (e.target === ref.current && pressedBackdrop.current && dismissible) onClose() }}
-      className="mx-0 mt-auto mb-0 w-full max-w-none border-0 bg-surface p-0 text-ink backdrop:bg-backdrop rounded-t-sheet md:m-auto md:max-w-md md:rounded-sheet"
+      className="on-surface mx-0 mt-auto mb-0 w-full max-w-none border-0 bg-surface p-0 text-ink backdrop:bg-backdrop rounded-t-sheet md:m-auto md:max-w-md md:rounded-sheet"
     >
       {open && (
         <div className="safe-bottom px-5 pt-2 md:p-6">
