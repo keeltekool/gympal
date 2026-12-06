@@ -14,3 +14,12 @@ export async function api(path: string, method = 'GET', data?: unknown): Promise
   await (window as ClerkWindow).Clerk?.session?.getToken({ skipCache: true }).catch(() => null)
   return fetch(path, init)
 }
+
+/** What a call that failed says (the wording approved for START, kept for every action). */
+export const OFFLINE = {
+  start: "Couldn't start. Check your connection.",
+  end: "Couldn't end the session. Check your connection.",
+  shuffle: "Couldn't shuffle. Check your connection.",
+  save: "Couldn't save. Check your connection.",
+  load: "Couldn't load. Check your connection.",
+}

@@ -6,16 +6,16 @@ import { useRouter } from 'next/navigation'
 import { ChevronRight } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/Button'
+import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Segmented } from '@/components/ui/Segmented'
 import { HeroTile, tileClass } from '@/components/ui/Tile'
 import { Screen } from '@/components/shell/Screen'
 import { cn } from '@/lib/cn'
-import { DURATIONS, type Duration } from '@/lib/durations'
-import { api } from '@/lib/api-client'
+import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
+import { api, OFFLINE } from '@/lib/api-client'
 import { formatDay, formatMonth } from '@/lib/time'
 import type { LastSession } from '@/lib/visits'
 
-const LENGTHS = DURATIONS.map((value) => ({ value, label: `${value} min` }))
 
 /** Train (spec 4.2): this month's visits, the length picker, START SESSION (the check-in), the last session. */
 export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }: {
@@ -51,12 +51,12 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes }:
         </HeroTile>
 
         <div className="grid content-start gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:on-surface lg:rounded-tile lg:bg-surface lg:p-tile-wide">
-          <Segmented label="Workout length" name="length" options={LENGTHS} value={minutes} onChange={setMinutes} />
+          <Segmented label="Workout length" name="length" options={DURATION_OPTIONS} value={minutes} onChange={setMinutes} />
           <Button size="lg" full disabled={starting} onClick={start}>
             {starting ? 'Starting…' : 'Start session'}
           </Button>
           {failed && (
-            <p role="alert" className="text-center text-small font-bold text-danger">Couldn&apos;t start. Check your connection.</p>
+            <ErrorLine className="text-center">{OFFLINE.start}</ErrorLine>
           )}
         </div>
 

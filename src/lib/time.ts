@@ -33,6 +33,9 @@ export function isDay(v: string) {
   return /^20\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(t) && new Date(t).toISOString().startsWith(v)
 }
 
+/** A real day up to today in Tallinn: a day that can hold a visit. */
+export const isPastDay = (v: string) => isDay(v) && v <= today()
+
 /** Whole days from day a to day b ('YYYY-MM-DD'); negative when b is earlier. */
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000)
 
@@ -57,6 +60,9 @@ export function formatMonth(month: string, withYear = false, short = false) {
   const name = short ? MONTHS[m - 1].slice(0, 3) : MONTHS[m - 1]
   return withYear ? `${name} ${y}` : name
 }
+
+/** "1 visit", "2 visits". */
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Counted time: "48 min", "3 h 12 min", "3 h" (whole minutes, rounded down). */
 export function formatDuration(seconds: number) {

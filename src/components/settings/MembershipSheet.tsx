@@ -2,10 +2,11 @@
 
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
+import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Field } from '@/components/ui/Field'
 import { Sheet } from '@/components/ui/Sheet'
-import { api } from '@/lib/api-client'
-import { membershipPeriod, parsePrice } from '@/lib/membership'
+import { api, OFFLINE } from '@/lib/api-client'
+import { isMonths, membershipPeriod, parsePrice } from '@/lib/membership'
 import type { Settings } from '@/lib/settings'
 import { formatDate, isDay } from '@/lib/time'
 
@@ -34,7 +35,7 @@ export function MembershipSheet({ open, current, onClose, onSaved }: {
     setErrors((x) => ({ ...x, [field]: undefined }))
   }
   const n = /^\d{1,2}$/.test(months.trim()) ? Number(months) : 0
-  const monthsOk = n >= 1 && n <= 24
+  const monthsOk = isMonths(n)
   const ends = isDay(start) && monthsOk ? membershipPeriod(start, n).last : null
 
   async function save(e: FormEvent) {
@@ -79,7 +80,7 @@ export function MembershipSheet({ open, current, onClose, onSaved }: {
           />
         </div>
         <p className="min-h-6 text-body text-muted tabular-nums">{ends && `Ends ${formatDate(ends)}`}</p>
-        {failed && <p role="alert" className="text-small font-bold text-danger">Couldn&apos;t save. Check your connection.</p>}
+        {failed && <ErrorLine>{OFFLINE.save}</ErrorLine>}
         <div className="grid gap-2">
           <Button type="submit" size="lg" full disabled={busy}>Save</Button>
           <Button variant="secondary" size="lg" full disabled={busy} onClick={onClose}>Cancel</Button>

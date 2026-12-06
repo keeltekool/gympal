@@ -36,8 +36,7 @@ export function MonthCalendar({ month, days, today, canPrev, canNext, onMove, on
     const dx = x - from.x
     if (Math.abs(dx) < 48 || Math.abs(dx) < 2 * Math.abs(y - from.y)) return
     swiped.current = true // the tap that ends a swipe is not a day pick
-    const by = dx < 0 ? 1 : -1
-    if (by === 1 ? canNext : canPrev) onMove(by)
+    onMove(dx < 0 ? 1 : -1) // the parent keeps the range
   }
 
   return (
