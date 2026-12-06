@@ -23,7 +23,7 @@ export function Summary({ data, month }: { data: SummaryData; month: string }) {
   const router = useRouter()
   const m = data.membership
   const addMembership = (
-    <Button variant="secondary" onClick={() => router.push('/settings?membership')}>Add membership</Button>
+    <Button variant="secondary" onClick={() => router.push('/settings?open=membership')}>Add membership</Button>
   )
   const busiest = Math.max(12, ...data.months.map((r) => r.visits)) // one visit is never a full bar
 

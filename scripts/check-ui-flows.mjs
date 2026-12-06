@@ -731,7 +731,8 @@ const flows = {
     await open()
     ok(await seen(region.getByText(`Ended ${formatDate(ended)}`)) && await seen(region.getByRole('button', { name: 'Add membership' })), t('summary: ended → "Ended …" and ADD MEMBERSHIP'))
     await region.getByRole('button', { name: 'Add membership' }).click()
-    await page.waitForURL(/\/settings\?membership/)
+    await page.waitForURL(/\/settings\?open=membership/)
+    // Red on production 6 Dec with a bare ?membership: Vercel never passed it to searchParams on a client navigation
     ok(await seen(sheet(page).getByRole('heading', { name: 'Membership' })), t('ADD MEMBERSHIP opens the membership sheet in Settings'))
     // Gate 2 review I4 (flow 10): SAVE, then Back: the Summary must show the new membership, not the cached old one
     await sheet(page).getByLabel('Start date').fill(start)
