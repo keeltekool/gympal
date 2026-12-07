@@ -1,6 +1,6 @@
 # GymPal 24/7, drag to reorder in the routine builder: Build Plan
 
-**Status: written 7 Dec 2026; not started.** Tick tasks here as they land; the gate gets a record under it.
+**Status: finished and live 8 Dec 2026** (ship `0eaf16f`, `dpl_5b2oNwf1sfFpXcpSUrhounzoeD6G`). Gate 1 record under the phase.
 
 **Goal:** a grip on every row of the routine builder that moves the exercise to a new place in the list, by touch on the phone, by mouse and keyboard on desktop.
 **Spec:** `docs/SPEC.md`, "Spec update 2 (7 Dec 2026): drag to reorder in the routine builder" at the end (U2.1 to U2.8), on top of the spec and Addendum 1.
@@ -60,6 +60,17 @@ Owner sees: a six-dot grip at the left of every exercise in the routine builder;
   - Done when: these steps pass at 375 and 1440 on a local `next start`.
 
 **Gate 1 (the Finish of this build):** lint, `npm test`, `next build` + `next start`; flows `routines, vault, desktop, journey` at 375 and 1440, `routines` and `desktop` at `--width 768` and `--width 1920`; look at the grip and the lifted row at 375, 768, 1440 and 1920; `/simplify` on the diff; no `code-reviewer` and no `review.mjs` (one control on one screen, no data, login or money). Tier: patch (a control on an existing screen; the new packages load only with the builder): `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs --flows routines,vault,desktop,journey /vault`. Then `STACK.md` (the two packages pinned exact and why; a gotcha if the dialog or touch needed one), the memory note through `stack-sync`, the gate record here, `RESUME-HERE.md` removed. Owner sees: he drags rowing to the top on his iPhone.
+
+**Gate 1 record (8 Dec 2026): closed.**
+- Local, on `next build` + `next start` with the final code (after `/simplify`): `npm run lint` clean; `npm test` design check and 23/23 units; `tsc --noEmit` clean.
+- Flows `routines, vault, desktop, journey` at 375 and 1440: 194/0 before midnight. After `/simplify`: `routines, vault, desktop` passed and `journey` failed at 00:05 Tallinn. The cause is the suite, not this change: the journey moves a session's start 47 min back, so the visit lands on yesterday (STACK.md gotcha). Rerun alone at 00:49: 56/0.
+- `routines` and `desktop` at 768: 35/0; at 1920: 56/0.
+- The grips and the lifted row looked at in mid-drag screenshots at 375, 768, 1440 and 1920. The suite also checks the lifted row's look (top layer, white, a 2 px navy outline, no shadow).
+- `/simplify` (reuse, simplification, efficiency, altitude). Applied: one class string for the grip and ✕; in the suite, one read of the open workout's lines (the old "EDIT: the list follows" step uses it too), `inOrder`, visible actions, `Promise.all` for the two boxes. Skipped: `next/dynamic` for the builder (Deviation 7); dropping `disabled` or the unmoved-row guard (both are spec behaviour); a shared Vault helper in the `vault` flow (outside this diff).
+- No `code-reviewer` and no `review.mjs`, as planned.
+- Ship (tier patch): `ship.mjs --flows routines,vault,desktop,journey /vault`. Commit `0eaf16f`, `dpl_5b2oNwf1sfFpXcpSUrhounzoeD6G` created 8 Dec 00:50. verify-deploy PASS on `/vault` at 375 and 1440 (0 console errors, 0 failed requests); flows on production 194/0, the touch drag included.
+- Docs: `STACK.md` (the packages and why exact, three gotchas, smoke test 4), a global `STACK.md` gotcha (touch drags in Playwright need CDP touch events), the memory note, `RESUME-HERE.md` removed.
+- Owner's side: on the iPhone, hold the grip of rowing in the builder and drag it to the top.
 
 ## Deviations (8 Dec 2026)
 
