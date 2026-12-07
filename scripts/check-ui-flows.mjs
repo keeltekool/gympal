@@ -135,6 +135,36 @@ async function tapLibrary(builder, tab, name) {
   await segment(library.getByRole('radiogroup', { name: 'Body group' }), tab).click()
   await library.getByRole('button').filter({ hasText: name }).click()
 }
+/**
+ * Drags `from` (a grip) straight up or down onto `to` (a row), past its middle, in 10 px steps, then lets go. `touch`:
+ * real touch events through CDP (Playwright's mouse sends pointerType mouse even in a touch context), held `hold` ms
+ * first, past the library's 250 ms (0: a swipe). `during` runs before letting go (a screenshot, Escape).
+ */
+async function drag(page, from, to, { touch = false, hold = touch ? 350 : 0, during } = {}) {
+  const [a, b] = await Promise.all([from.boundingBox(), to.boundingBox()])
+  const [x, y0] = [a.x + a.width / 2, a.y + a.height / 2]
+  const y1 = b.y + b.height * (b.y < a.y ? 0.25 : 0.75)
+  const cdp = touch ? await page.context().newCDPSession(page) : null
+  const finger = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] })
+  try {
+    if (touch) await finger('touchStart', y0)
+    else {
+      await page.mouse.move(x, y0)
+      await page.mouse.down()
+    }
+    await page.waitForTimeout(hold)
+    const steps = Math.ceil(Math.abs(y1 - y0) / 10)
+    for (let i = 1; i <= steps; i++) {
+      const y = y0 + ((y1 - y0) * i) / steps
+      await (touch ? finger('touchMove', y) : page.mouse.move(x, y))
+      await page.waitForTimeout(16)
+    }
+    if (during) await during()
+    await (touch ? finger('touchEnd') : page.mouse.up())
+  } finally {
+    await cdp?.detach()
+  }
+}
 /** A Vault row's line under its name (`Default · 39 min · 5 exercises`); the desktop panel repeats it, so read the row. */
 const vaultMeta = async (page, name) => {
   const row = page.getByRole('button', { name: new RegExp(`^${name}`) })
@@ -1508,6 +1538,8 @@ const flows = {
     const toLibrary = async () => { if (phone) await b.getByRole('button', { name: 'Add exercises' }).click() }
     const toRoutine = async () => { if (phone) await b.getByRole('button', { name: 'Done' }).click() }
     const listed = () => routine.locator('li').evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0]))
+    /** The open Vault workout's lines: the open row on the phone, the panel from lg (the hidden copy is skipped). */
+    const shownLines = () => page.locator('main ol > li').evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
     const save = b.getByRole('button', { name: 'Save' })
 
     // Flow 13: build the first routine
@@ -1564,7 +1596,7 @@ const flows = {
     await page.reload()
     ok(await vaultMeta(page, 'Row and legs') === 'Default · 44 min · 5 exercises', t('EDIT: the Vault reads 44 min after a reload'), await vaultMeta(page, 'Row and legs'))
     if (phone) await page.getByRole('button', { name: /^Row and legs/ }).click()
-    const lines = await page.locator('main ol > li').evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
+    const lines = await shownLines()
     ok(JSON.stringify(lines) === JSON.stringify(['Rowing, Stationary 20 min', 'Barbell Squat 3 × 12', 'Leg Extensions 3 × 12', 'Lying Leg Curls 3 × 12', 'Hammer Curls 3 × 12']), t('EDIT: the list follows'), lines)
 
     // The limits: over 180 min SAVE is off; a 21st exercise cannot be added. Then Back → DISCARD drops the draft
@@ -1588,9 +1620,99 @@ const flows = {
     await page.keyboard.press('Escape')
     ok(await sheetClosed(page), t('builder: Escape without changes closes it'))
 
+    // Spec update 2, flows 24 to 27: the grip moves a row. A held touch on the phone; the keyboard and the mouse from 768 px
+    const touch = width < 768
+    const grip = (name) => routine.getByRole('button', { name: `Move ${name}`, exact: true }) // not "Remove …"
+    const rowOf = (name) => routine.locator('li').filter({ hasText: name })
+    const inOrder = async (want) => JSON.stringify(await listed()) === JSON.stringify(want)
+    const press = async (key) => { await page.keyboard.press(key); await page.waitForTimeout(150) }
+    /** The lifted row as drawn: in the top layer, a white tile with a navy outline, no shadow. */
+    const lifted = () => routine.locator('li[data-dnd-dragging]').evaluate((el) => {
+      const s = getComputedStyle(el)
+      return [el.matches(':popover-open'), s.backgroundColor, s.outlineColor, s.outlineWidth, s.boxShadow].join()
+    }).catch((e) => e.message.split('\n')[0])
+    const LIFTED = 'true,rgb(255, 255, 255),rgb(26, 59, 89),2px,none'
+    /** Opens a Vault workout: its row on the phone, the panel from lg. Its actions are then the visible ones. */
+    const openWorkout = async (name) => {
+      const row = page.getByRole('button', { name: new RegExp(`^${name}`) })
+      if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click()
+    }
+    const action = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true })
+    const ROW_FIRST = ['Rowing, Stationary', 'Barbell Squat', 'Leg Extensions']
+    const SQUAT_LAST = ['Rowing, Stationary', 'Leg Extensions', 'Barbell Squat']
+
+    await page.getByRole('button', { name: 'New routine' }).click()
+    await toLibrary()
+    for (const name of ROW_FIRST.slice(1)) await tap('Lower', name)
+    await tap('Cardio', 'Rowing, Stationary')
+    await toRoutine()
+    const before = await total()
+    ok(await inOrder([...ROW_FIRST.slice(1), ROW_FIRST[0]]) && (await routine.getByRole('button', { name: /^Move / }).count()) === 3, t('drag: every row has a grip; rowing was added last'), await listed())
+    let look
+    const lookAndSnap = async (file) => { look = await lifted(); await snap(page, `w${width}-${file}.png`) }
+    if (touch) {
+      // Flow 24 on the phone: hold rowing's grip, drag it above the squat
+      await drag(page, grip('Rowing, Stationary'), rowOf('Barbell Squat'), { touch, during: () => lookAndSnap('builder-drag') })
+    } else {
+      // Flow 27: rowing's grip, Space, ArrowUp twice, Space
+      await grip('Rowing, Stationary').focus()
+      for (const key of ['Space', 'ArrowUp', 'ArrowUp']) await press(key)
+      await lookAndSnap('builder-drag')
+      await press('Space')
+    }
+    ok(await until(() => inOrder(ROW_FIRST)) && await total() === before,
+      t(touch ? 'drag: a held touch on rowing\'s grip puts it above the squat; the total stays (flow 24)' : 'drag: Space, ArrowUp twice, Space on rowing\'s grip puts it first; the total stays (flow 27)'), [await listed(), await total()])
+    ok(look === LIFTED, t('drag: the lifted row is a white tile with a navy outline in the top layer, no shadow'), look)
+    if (touch) {
+      // Flow 25: a finger on a name, or on a grip without the hold, never moves a row
+      await drag(page, routine.getByText('Barbell Squat', { exact: true }), rowOf('Leg Extensions'), { touch, hold: 0 })
+      await drag(page, grip('Barbell Squat'), rowOf('Leg Extensions'), { touch, hold: 0 })
+      await page.waitForTimeout(500)
+      ok(await inOrder(ROW_FIRST), t('drag: a swipe on a name or on a grip without the hold leaves the order (flow 25)'), await listed())
+    } else {
+      await grip('Barbell Squat').focus()
+      for (const key of ['Space', 'ArrowDown', 'Escape']) await press(key)
+      ok(await until(() => inOrder(ROW_FIRST)) && await b.isVisible() && !(await b.getByText('Discard this routine?').isVisible()), t('drag: Escape mid-drag puts the row back; the builder stays and does not ask'), await listed())
+      await drag(page, routine.getByText('Barbell Squat', { exact: true }), rowOf('Leg Extensions'))
+      ok(await inOrder(ROW_FIRST), t('drag: a mouse drag on a name leaves the order'), await listed())
+    }
+    await b.getByLabel('Name').fill('Row first')
+    await save.click()
+    await sheetClosed(page)
+    await openWorkout('Row first')
+    ok(JSON.stringify(await shownLines()) === JSON.stringify(['Rowing, Stationary 10 min', 'Barbell Squat 3 × 12', 'Leg Extensions 3 × 12']), t('drag: SAVE stores the order; the Vault lists rowing first (flow 24)'), await shownLines())
+    await action('Use this workout').click()
+    await page.waitForURL(/\/workout/)
+    await tickButton(page, 0).waitFor()
+    ok((await exerciseNames(page)).join() === ROW_FIRST.join(), t('drag: USE THIS WORKOUT opens a session whose first row is rowing (flow 24)'), await exerciseNames(page))
+    await endSession(page)
+
+    // EDIT: the squat to the end. A reorder alone is a change (flow 26)
+    await page.goto(`${base}/vault`)
+    await openWorkout('Row first')
+    await action('Edit').click()
+    await seen(b.getByRole('heading', { name: 'Edit routine' }))
+    if (!touch) {
+      // Escape in a mouse drag, nothing changed yet: the row goes back and the builder stays open
+      await drag(page, grip('Barbell Squat'), rowOf('Leg Extensions'), { during: () => press('Escape') })
+      ok(await until(() => inOrder(ROW_FIRST)) && await b.isVisible(), t('drag: Escape in a mouse drag puts the row back; the builder stays open'), await listed())
+    }
+    await drag(page, grip('Barbell Squat'), rowOf('Leg Extensions'), { touch, during: () => lookAndSnap('builder-drag-edit') })
+    ok(await until(() => inOrder(SQUAT_LAST)) && look === LIFTED, t(`drag: ${touch ? 'a held touch' : 'the mouse'} on the squat's grip moves it to the end`), [await listed(), look])
+    await b.getByRole('button', { name: 'Back' }).click()
+    ok(await seen(b.getByText('Discard your changes?')), t('drag: Back after a reorder only asks "Discard your changes?" (flow 26)'))
+    await b.getByRole('button', { name: 'Keep editing' }).click()
+    ok(await inOrder(SQUAT_LAST), t('drag: Keep editing keeps the new order (flow 26)'), await listed())
+    await save.click()
+    await sheetClosed(page)
+    await page.reload()
+    await openWorkout('Row first')
+    ok(JSON.stringify(await shownLines()) === JSON.stringify(['Rowing, Stationary 10 min', 'Leg Extensions 3 × 12', 'Barbell Squat 3 × 12']), t('drag: the edited order reads back in the Vault after a reload'), await shownLines())
+
     ok(page.errors.length === 0, t('routines: no page errors'), page.errors)
     await ctx.close()
     await clearVault()
+    await clearSessions()
   },
 
   /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */

@@ -1,6 +1,6 @@
 # GymPal 24/7: STACK.md
 
-**Last updated:** 2026-12-07 (Addendum 1: 58 exercises, cardio by minutes, routines in the Vault, Custom on Train)
+**Last updated:** 2026-12-08 (Spec update 2: drag to reorder in the routine builder)
 
 ## Stack
 - **Framework:** Next.js 16.5.0 (App Router), React 19.2, TypeScript; `src/proxy.ts` (Clerk), functions in `fra1` (`vercel.json`)
@@ -10,6 +10,7 @@
 - **Database:** Neon Postgres `gympal` (`lucky-lake-11063794`, eu-central-1) via Drizzle neon-http
 - **Hosting:** Vercel, auto-deploy from GitHub `keeltekool/gympal` `master`
 - **Icons:** lucide-react; logo and app icons drawn by `scripts/make-icons.mjs` (opentype.js, dev only)
+- **Drag to reorder:** `@dnd-kit/react` + `@dnd-kit/helpers` 0.5.3, pinned exact (pre-1.0: a minor may change the API; read the installed `.d.ts` before an upgrade). Used by the routine builder only, in the `/vault` chunk (38 KB gzip)
 
 ## Services
 | Service | Purpose | Env vars (`.env.local`, Vercel) |
@@ -22,7 +23,7 @@ Navy `#1a3b59` (pressed `#0e2132`), red `#de1d3d`, light slate ground, white til
 
 ## URLs
 - **Production:** https://gym-app-eight-phi.vercel.app
-- **Docs:** `docs/SPEC.md` (Addendum 1 from line 481), `docs/plans/2026-12-06-gympal-24-7.md` and `docs/plans/2026-12-07-routines-and-cardio.md` (gate and Finish records), `docs/reviews/` (finish reviews and responses)
+- **Docs:** `docs/SPEC.md` (Addendum 1 from line 481, Spec update 2 at the end), `docs/plans/2026-12-06-gympal-24-7.md`, `docs/plans/2026-12-07-routines-and-cardio.md` and `docs/plans/2026-12-07-routine-drag-reorder.md` (gate and Finish records), `docs/reviews/` (finish reviews and responses)
 
 ## Exercises
 - **58 in the library:** the 36 the generator draws from (each with a movement pattern and a tier) and 22 in the library only (19 strength, 3 cardio: `Rowing, Stationary`, `Running, Treadmill`, `Bicycling, Stationary`). Tabs `Upper 31 | Lower 18 | Core 6 | Cardio 3`.
@@ -57,10 +58,14 @@ Recreating it: Clerk redeems tokens only for a user with an email, and this inst
 | Without `NEXT_PUBLIC_CLERK_SIGN_IN_URL` on Vercel, a logged-out visit goes to Clerk's Account Portal | Vercel production and preview hold `/sign-in` and `/sign-up` |
 | The suite's context goes offline long enough for Clerk's one-minute token to lapse; a page load in the second after reconnecting meets it, Clerk's handshake redirects three times (`GET /vault 307` ×3) and lands on `/sign-in` | Every new offline step reconnects with `backOnline(ctx, page)` (renews the token). The resilience "auth lapse" step keeps the plain reconnect on purpose. Also seen without going offline (ship `d425381`, 7 Dec): right after a reload the app's 401 retry left 81 ms after the first try, before a fresh token, so MAKE DEFAULT failed once; the suite prints Clerk's handshakes and sign-in redirects under every FAIL |
 | The Vault's desktop panel (hidden on the phone) repeats a row's meta line, so `getByText('Default · …')` matches two elements and Playwright's strict mode refuses | Read a row through `vaultMeta(page, name)`; click a panel action with `.filter({ visible: true })` |
+| dnd-kit lifts the dragged `<li>` into the top layer (popover) and prepends its `@layer dnd-kit` resets to `<head>`, so Tailwind utilities outrank them: a margin on a sortable `<li>` shifts the lifted row | Spacing goes on the parent (`<ul className="-ml-3">`); the lifted look is plain classes on `isDragging` |
+| `getByRole('button', { name: 'Move Rowing, Stationary' })` also matches "Remove Rowing, Stationary" (role names match as substrings) | `exact: true` on the grip; touch drags go through the suite's `drag(page, from, to, { touch })` |
+| The `journey` flow fails when run in the first 47 minutes of a Tallinn day: it moves the session's start 47 min back, the visit lands on yesterday, and the steps expect today | Run it after 00:48 Tallinn; the app is right (a visit counts on its start day) |
 | A flaky suite step on production | Vercel's request log: `vercel logs requests --deployment <dpl> --since <ISO> --until <ISO> --query 'httpStatus >= 400' --json -n 500` (fields under `data`) |
 
 ## Smoke tests (production)
 1. `/train` signed out → the sign-in card under the logo; signed in → month line, START SESSION
 2. START SESSION → Session at `30:00 left`; a tick reads back after a reload; END SESSION → Train; the day is crossed out in Progress
 3. Vault, NEW ROUTINE → rowing 15 min + four strength → `39 min · 5 exercises`, SAVE; Train, Custom → `Row and legs · 39 min`; START SESSION → Session `Row and legs` at `39:00`
-4. `node scripts/check-ui-flows.mjs https://gym-app-eight-phi.vercel.app` → 0 failed
+4. Vault, EDIT → hold the grip of the last exercise, drag it to the top, SAVE → the Vault lists it first
+5. `node scripts/check-ui-flows.mjs https://gym-app-eight-phi.vercel.app` → 0 failed

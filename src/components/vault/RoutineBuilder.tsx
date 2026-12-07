@@ -1,8 +1,11 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image'
-import { ArrowLeft, ChevronDown, X } from 'lucide-react'
+import { DragDropProvider } from '@dnd-kit/react'
+import { isSortable, useSortable } from '@dnd-kit/react/sortable'
+import { arrayMove } from '@dnd-kit/helpers'
+import { ArrowLeft, ChevronDown, GripVertical, X } from 'lucide-react'
 import { ExerciseList } from '@/components/exercises/ExerciseList'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
@@ -17,6 +20,24 @@ import { plural } from '@/lib/time'
 import type { VaultWorkout } from '@/lib/vault'
 
 const toItem = (row: Row): Item => ('minutes' in row ? { name: row.name, minutes: row.minutes } : { name: row.name })
+/** A row's icon button (the grip, ✕): a 20 px icon on a 44 px target */
+const iconButton = 'focus-ring grid size-11 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-sunken active:bg-sunken'
+
+/**
+ * A routine row that moves by its grip only (spec U2.4): a held touch on the phone, at once with the mouse, Space and the
+ * arrows from the keyboard (dnd-kit's defaults). Lifted, it is a white tile with a navy outline, no shadow.
+ */
+function SortableRow({ name, index, disabled, children }: { name: string; index: number; disabled: boolean; children: ReactNode }) {
+  const { ref, handleRef, isDragging } = useSortable({ id: name, index, disabled })
+  return (
+    <li ref={ref} className={cn('flex items-center gap-3 py-2', isDragging && 'rounded-tile bg-surface outline-2 outline-navy')}>
+      <button ref={handleRef} type="button" aria-label={`Move ${name}`} className={cn(iconButton, 'cursor-grab')}>
+        <GripVertical className="size-5" strokeWidth={1.75} />
+      </button>
+      {children}
+    </li>
+  )
+}
 
 /**
  * The routine builder (spec A1.4.4), over the Vault the way the exercise detail opens over Exercises: full screen on the
@@ -117,49 +138,60 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
               />
               {items.length ? (
                 <Tile className="mt-4 py-2">
-                  <ul>
-                    {items.map((x) => {
-                      const ex = getExerciseByName(x.name)
-                      return (
-                        <li key={x.name} className="flex items-center gap-3 py-2">
-                          {ex && <Image src={ex.localImages[0]} alt="" width={48} height={48} className="size-12 shrink-0 rounded-photo bg-sunken object-cover" />}
-                          <div className="min-w-0 flex-1">
-                            <p className="text-body-lg font-bold">{x.name}</p>
-                            {x.minutes === undefined ? (
-                              <p className="text-small text-muted">
-                                <span className="tabular-nums">{rowLabel({ sets: defaultSets, reps: ROUTINE_REPS })}</span>
-                                {ex && <span className="capitalize"> · {ex.equipment}</span>}
-                              </p>
-                            ) : (
-                              <div className="relative mt-1 w-fit">
-                                <select
-                                  aria-label={`Minutes of ${x.name}`}
-                                  value={x.minutes}
-                                  onChange={(e) => {
-                                    const minutes = Number(e.target.value)
-                                    setItems((list) => list.map((i) => (i.name === x.name ? { ...i, minutes } : i)))
-                                  }}
-                                  // 16 px text, or iOS zooms the page into the picker; a 44 px target (finish review R1)
-                                  className="focus-ring h-11 appearance-none rounded-control bg-(--inset) pr-8 pl-3 text-body-lg font-bold text-navy tabular-nums"
-                                >
-                                  {CARDIO_MINUTES.map((m) => <option key={m} value={m}>{m} min</option>)}
-                                </select>
-                                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-navy" strokeWidth={2} aria-hidden="true" />
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${x.name}`}
-                            onClick={() => setItems((list) => list.filter((i) => i.name !== x.name))}
-                            className="focus-ring grid size-11 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-sunken active:bg-sunken"
-                          >
-                            <X className="size-5" strokeWidth={1.75} />
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <DragDropProvider
+                    onDragEnd={({ canceled, operation: { source } }) => {
+                      // a cancelled drag (Escape) is put back by the library; the list keeps its order
+                      if (canceled || !isSortable(source) || source.index === source.initialIndex) return
+                      const { initialIndex: from, index: to } = source
+                      setFailed(false)
+                      setItems((list) => arrayMove(list, from, to))
+                    }}
+                  >
+                    {/* -ml-3: the grip's 44 px target reaches into the tile's padding, so its icon lines up with the tile's edge */}
+                    <ul className="-ml-3">
+                      {items.map((x, index) => {
+                        const ex = getExerciseByName(x.name)
+                        return (
+                          <SortableRow key={x.name} name={x.name} index={index} disabled={saving}>
+                            {ex && <Image src={ex.localImages[0]} alt="" width={48} height={48} className="size-12 shrink-0 rounded-photo bg-sunken object-cover" />}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-body-lg font-bold">{x.name}</p>
+                              {x.minutes === undefined ? (
+                                <p className="text-small text-muted">
+                                  <span className="tabular-nums">{rowLabel({ sets: defaultSets, reps: ROUTINE_REPS })}</span>
+                                  {ex && <span className="capitalize"> · {ex.equipment}</span>}
+                                </p>
+                              ) : (
+                                <div className="relative mt-1 w-fit">
+                                  <select
+                                    aria-label={`Minutes of ${x.name}`}
+                                    value={x.minutes}
+                                    onChange={(e) => {
+                                      const minutes = Number(e.target.value)
+                                      setItems((list) => list.map((i) => (i.name === x.name ? { ...i, minutes } : i)))
+                                    }}
+                                    // 16 px text, or iOS zooms the page into the picker; a 44 px target (finish review R1)
+                                    className="focus-ring h-11 appearance-none rounded-control bg-(--inset) pr-8 pl-3 text-body-lg font-bold text-navy tabular-nums"
+                                  >
+                                    {CARDIO_MINUTES.map((m) => <option key={m} value={m}>{m} min</option>)}
+                                  </select>
+                                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-navy" strokeWidth={2} aria-hidden="true" />
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${x.name}`}
+                              onClick={() => setItems((list) => list.filter((i) => i.name !== x.name))}
+                              className={iconButton}
+                            >
+                              <X className="size-5" strokeWidth={1.75} />
+                            </button>
+                          </SortableRow>
+                        )
+                      })}
+                    </ul>
+                  </DragDropProvider>
                 </Tile>
               ) : (
                 <p className="mt-4 text-body text-muted">No exercises yet.</p>

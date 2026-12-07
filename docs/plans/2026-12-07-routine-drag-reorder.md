@@ -36,12 +36,12 @@ Ask only for new scope. Anything in U2.8 stays out.
 
 Owner sees: a six-dot grip at the left of every exercise in the routine builder; he holds it, drags rowing to the top, lets go, saves; the Vault and the next session list rowing first.
 
-- [ ] **Task 1.1: the packages**
+- [x] **Task 1.1: the packages** (8 Dec 2026: both at `0.5.3` exact, `tsc --noEmit` clean; Context7 served current docs again, so the installed `.d.ts` and source decided; see Deviations)
   - `npm install --save-exact @dnd-kit/react@0.5.3 @dnd-kit/helpers@0.5.3`.
   - Context7 `/websites/dndkit` for: `DragDropProvider` (`onDragEnd`, `sensors`, `plugins`), `useSortable` from `@dnd-kit/react/sortable` (`id`, `index`, `disabled`, returns `ref`, `handleRef`, `isDragging`), `move` from `@dnd-kit/helpers`, the Feedback plugin. Then read the installed types under `node_modules/@dnd-kit/react` and `node_modules/@dnd-kit/helpers` and note any difference in the plan's deviations.
   - Done when: `package.json` holds both at `0.5.3` without a caret, the lockfile is updated, `npx tsc --noEmit` is clean.
 
-- [ ] **Task 1.2: the grip in the builder**
+- [x] **Task 1.2: the grip in the builder** (8 Dec 2026)
   - Files: `src/components/vault/RoutineBuilder.tsx` only.
   - A row component in the same file (`useSortable` is a hook per row): `useSortable({ id: x.name, index, disabled: saving })`; `ref` on the `<li>`, `handleRef` on the grip `<button type="button" aria-label="Move <name>">` with `GripVertical` (`size-5`, `text-muted`), a 44 × 44 px target (`size-11`, as the ✕), placed before the photo. The rest of the row as today.
   - `DragDropProvider` around the `<ul>`; `onDragEnd={(event) => { setFailed(false); setItems((list) => move(list, event)) }}` (`move` leaves the list on a cancelled drag; check that in the types or by the step).
@@ -50,7 +50,7 @@ Owner sees: a six-dot grip at the left of every exercise in the routine builder;
   - The confirm on Back already compares `[name, items]`, so a reorder counts as a change; verify, do not add code for it.
   - Done when: the steps of Task 1.3 pass at 375 and 1440, and every existing `routines` step still passes.
 
-- [ ] **Task 1.3: suite steps (flows 24 to 27)**
+- [x] **Task 1.3: suite steps (flows 24 to 27)** (8 Dec 2026: 10 steps at 375, 12 from 768, in `routines`, all passing at 375, 768, 1440, 1920 on a local `next start`)
   - Files: `scripts/check-ui-flows.mjs`, `routines` flow (and `desktop` for 1440 if it fits there better).
   - A helper `dragByTouch(page, from, to)`: a CDP session sends `Input.dispatchTouchEvent` `touchStart` at the centre of the grip `from`, waits 350 ms, `touchMove` in steps of about 10 px to the top half of `to`, then `touchEnd` (real touch events, so the pointer sensor sees `pointerType: 'touch'` and its hold delay).
   - 375: build `Squat, Leg Extensions, Rowing` (rowing last) through the library; `dragByTouch` rowing's grip onto the squat row → `listed()` reads `Rowing, Stationary`, `Barbell Squat`, `Leg Extensions`, the total is unchanged; a touch swipe on a row's name (no hold) leaves the order (flow 25); Back → "Discard this routine?" → Keep editing keeps the order (flow 26); name it, SAVE → the Vault's open row lines start with `Rowing, Stationary 10 min` (rowing is added at 10); USE THIS WORKOUT → the first card is rowing (flow 24).
@@ -60,6 +60,17 @@ Owner sees: a six-dot grip at the left of every exercise in the routine builder;
   - Done when: these steps pass at 375 and 1440 on a local `next start`.
 
 **Gate 1 (the Finish of this build):** lint, `npm test`, `next build` + `next start`; flows `routines, vault, desktop, journey` at 375 and 1440, `routines` and `desktop` at `--width 768` and `--width 1920`; look at the grip and the lifted row at 375, 768, 1440 and 1920; `/simplify` on the diff; no `code-reviewer` and no `review.mjs` (one control on one screen, no data, login or money). Tier: patch (a control on an existing screen; the new packages load only with the builder): `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs --flows routines,vault,desktop,journey /vault`. Then `STACK.md` (the two packages pinned exact and why; a gotcha if the dialog or touch needed one), the memory note through `stack-sync`, the gate record here, `RESUME-HERE.md` removed. Owner sees: he drags rowing to the top on his iPhone.
+
+## Deviations (8 Dec 2026)
+
+Checked against `node_modules/@dnd-kit/{react,dom,helpers,abstract}` 0.5.3 (types and built source).
+1. **`arrayMove`, not `move`.** `move(items, event)` types `items` as plain ids or `{ id }` objects; the builder's `Item` is `{ name, minutes? }`, the shape SAVE stores, so no `id` is added. `onDragEnd` returns on `canceled`, on a non-sortable source and on an unmoved row, then calls `arrayMove(list, source.initialIndex, source.index)` from `@dnd-kit/helpers`. This is what 0.5.3's `move` itself falls back to when items carry no id. On a cancel the OptimisticSortingPlugin puts the DOM back itself.
+2. **Grip placement.** `-ml-3` on the `<ul>`, not on the `<li>`: the grip's 44 px target reaches into the tile's padding, its icon lines up with the tile edge, and `Rowing, Stationary` stays on one line at 375. A margin on the `<li>` would shift the lifted row: the library's `margin: unset` for it sits in `@layer dnd-kit`, which it prepends to `<head>`, so Tailwind's utilities outrank it. The same order keeps `bg-surface` and the outline on the lifted row.
+3. **Touch: no `touch-none`.** The library's default (250 ms hold, 5 px) holds; after the hold it stops the page scrolling with its own non-passive `touchmove` listener. The suite shows a held touch moves a row and a swipe without the hold does not.
+4. **Feedback plugin: defaults.** The lifted `<li>` opens as a popover in the top layer above the modal `<dialog>`, in place at 375, 768, 1440 and 1920; no configuration.
+5. **Escape mid-drag.** Both sensors call `preventDefault()` on Escape, so the dialog's `cancel` never fires: the builder neither closes nor asks. Covered by a keyboard step and a mouse step from 768.
+6. **Suite placement.** Flow 26 runs in the EDIT path, where the reorder is the only change (on a new routine Back asks anyway). The keyboard path, the mouse drag and both Escape steps run at every non-touch width (768 and up), the touch steps below 768. The grip locator needs `exact: true`: Playwright matches role names as substrings, and "Move Rowing, Stationary" sits inside "Remove Rowing, Stationary".
+7. **Bundle.** `VaultScreen` imports the builder statically, so the packages load with the `/vault` route (dnd-kit as used: 114 KB minified, 38 KB gzip, measured with esbuild on 8 Dec), not only on opening the builder as U2.7 put it. Kept on purpose: with `next/dynamic` the chunk would load at the tap, so NEW ROUTINE and EDIT would fail without a connection (a gym basement), where today they open from the loaded page.
 
 ## Out of scope
 
