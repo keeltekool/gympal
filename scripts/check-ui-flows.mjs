@@ -70,6 +70,17 @@ const snap = (page, file, options) => page.screenshot({ path: join(shots, file),
 /** Waits up to 5 s for the locator to show. */
 const seen = (loc, timeout = 5000) => loc.waitFor({ timeout }).then(() => true, () => false)
 
+/**
+ * Back online, then a fresh Clerk session token, as a phone's Clerk does on reconnecting. Clerk's one-minute token can
+ * lapse while the test is offline; a page load in the second after reconnecting then meets the lapsed token, Clerk's
+ * handshake gives up after three redirects and the page lands on sign-in (seen on production 7 Dec: GET /vault 307 ×3,
+ * then /sign-in, then a 401). The app's own calls refresh on a 401 (api-client); the test's page loads cannot.
+ */
+async function backOnline(ctx, page) {
+  await ctx.setOffline(false)
+  await page.evaluate(() => window.Clerk?.session?.getToken({ skipCache: true }).catch(() => null))
+}
+
 /** Polls `fn` until it is true or `ms` pass. */
 async function until(fn, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) if (await fn()) return true
@@ -97,7 +108,13 @@ const segment = (group, text) => group.locator('label').filter({ hasText: text }
 const openInfo = async (detail, width) => { if (width < 1024) await segment(detail.getByRole('radiogroup', { name: 'Show' }), 'Info').click() }
 const exerciseRows = (page) => page.locator('main ul button')
 /** A Vault row's line under its name (`Default · 39 min · 5 exercises`); the desktop panel repeats it, so read the row. */
-const vaultMeta = async (page, name) => (await page.getByRole('button', { name: new RegExp(`^${name}`) }).innerText()).split('\n').at(-1).trim()
+const vaultMeta = async (page, name) => {
+  const row = page.getByRole('button', { name: new RegExp(`^${name}`) })
+  if (await seen(row, 10000)) return (await row.innerText()).split('\n').at(-1).trim()
+  return `not shown at ${page.url()}: ${await pageText(page)}`
+}
+/** What the page shows, for a failure's detail. */
+const pageText = async (page) => (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
 
 const clockText = (page) => page.getByText(/^\+?\d{1,2}:\d{2}(:\d{2})?$/).first()
 const toSeconds = (text) => text.replace('+', '').split(':').map(Number).reduce((s, n) => s * 60 + n, 0)
@@ -640,7 +657,7 @@ const flows = {
     await ctx.setOffline(true)
     await page.getByRole('button', { name: 'Start session' }).click()
     ok(await seen(page.getByText('Couldn\'t start. Check your connection.')), t('train: START offline → the connection error'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
 
     if (width === widths[0]) {
       // Finish review R3: a connection that stalls (no answer, no failure) gives up after 10 s and says so
@@ -741,7 +758,7 @@ const flows = {
     await sheet(page).getByRole('button', { name: 'End and discard' }).click()
     ok(await seen(page.getByText('Couldn\'t end the session. Check your connection.')), t('offline: End shows the connection error'))
     ok(await sheet(page).isVisible(), t('offline: the End sheet stays open'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     ok(await until(async () => (await storedRows())[2]?.completed === true), t('offline: the tick reaches the server once online'))
     ok(await until(async () => (await storedRows())[3]?.name === offlineSwap), t('offline: the swap reaches the server once online'))
     await sheet(page).getByRole('button', { name: 'Keep going' }).click()
@@ -978,7 +995,7 @@ const flows = {
     await ctx.setOffline(true)
     await sheet(page).getByRole('button', { name: 'Add visit' }).click()
     ok(await seen(sheet(page).getByText('Couldn\'t save. Check your connection.')) && await sheet(page).isVisible(), t('offline: ADD VISIT says it could not save and keeps the sheet'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     await sheet(page).getByRole('button', { name: 'Add visit' }).click()
     ok(await sheetClosed(page), t('ADD VISIT: the sheet closes'))
     ok(await seen(dayButton(day, true)) && await seen(visitsLine(1)), t('ADD VISIT: the day is crossed out and Visits: 1'))
@@ -1019,7 +1036,7 @@ const flows = {
     ok(await seen(s.getByText('Couldn\'t load. Check your connection.')), t('offline: a visit day that cannot load says so'))
     await page.keyboard.press('Escape')
     await until(async () => !(await s.isVisible()))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
 
     // Two sessions on one day add up (spec tenet 3): each with its own minutes, the confirm names both
     const at2 = `${day} 15:00`
@@ -1042,7 +1059,7 @@ const flows = {
     await ctx.setOffline(true)
     await prev.click()
     ok(await seen(page.getByText('Couldn\'t load. Check your connection.')) && await seen(heading(thisMonth)), t('offline: a month change says it could not load and keeps this month'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     await prev.click()
     ok(await seen(heading(lastMonth)) && await seen(visitsLine(1)) && !(await page.getByText('Couldn\'t load. Check your connection.').isVisible()), t('arrow: last month with its visit, the error gone'))
     ok(!(await prev.isVisible()) && await next.isVisible(), t('arrows: none before the first month'))
@@ -1307,7 +1324,7 @@ const flows = {
     ok(await seen(opened.getByText('Couldn\'t start. Check your connection.')), t('offline: USE THIS WORKOUT says it could not start'))
     await opened.getByRole('button', { name: 'Delete' }).click()
     ok(await seen(opened.getByText('Couldn\'t save. Check your connection.')) && await row.isVisible(), t('offline: Delete says it could not save and keeps the workout'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     await opened.getByRole('button', { name: 'Use this workout' }).click()
     await page.waitForURL(/\/workout/)
     await page.getByRole('checkbox').first().waitFor()
@@ -1322,7 +1339,7 @@ const flows = {
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE clerk_user_id = ${uid}`
     ok(n === 0, t('vault: Delete removes the row'), { rows: n })
     await page.reload()
-    ok(await seen(empty), t('vault: still empty after a reload'))
+    ok(await seen(empty), t('vault: still empty after a reload'), { url: page.url(), text: await pageText(page) })
 
     // Routines and the default (A1.4.3, plan Task 2.7)
     /** Opens a workout: under its row on the phone, on the right from 1024 px. Returns where its actions are. */
@@ -1353,7 +1370,7 @@ const flows = {
     await ctx.setOffline(true)
     await shown.getByRole('button', { name: 'Make default' }).click()
     ok(await seen(shown.getByText('Couldn\'t save. Check your connection.')) && (await vaultMeta(page, 'Upper day')).startsWith('Default · '), t('offline: MAKE DEFAULT says it could not save and the mark stays'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     // Gate 2 review m4, red on 5a8af31: after MAKE DEFAULT here, a default chosen on another device shows once the page
     // is read again (here by a Delete), instead of this screen's own choice
     await call(page, 'POST', '/api/vault', { custom: true, name: 'Third', exercises: [{ name: 'Plank' }] })
@@ -1425,7 +1442,7 @@ const flows = {
     await ctx.setOffline(true)
     await save.click()
     ok(await seen(b.getByText('Couldn\'t save. Check your connection.')) && await b.isVisible() && await total() === '39 min · 5 exercises', t('offline: SAVE says it could not save and keeps the builder'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     await save.click()
     ok(await sheetClosed(page) && await until(async () => (await vaultMeta(page, 'Row and legs')) === 'Default · 39 min · 5 exercises'), t('builder: SAVE lists Row and legs in the Vault as the default, 39 min'))
 
@@ -1496,7 +1513,7 @@ const flows = {
     await ctx.setOffline(true)
     await picker.getByText('30 min', { exact: true }).click()
     ok(await seen(page.getByText('Couldn\'t save. Check your connection.')) && await picker.getByRole('radio', { name: '60 min' }).isChecked(), t('offline: a length that cannot save goes back to 60 min and says so'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
 
     // Sets per exercise (A1.4.7, plan Task 2.6): saved on tap like Default length; every built routine follows
     await clearVault()
@@ -1516,7 +1533,7 @@ const flows = {
     await ctx.setOffline(true)
     await setsPicker.getByText('1', { exact: true }).click()
     ok(await seen(page.getByText('Couldn\'t save. Check your connection.')) && await setsPicker.getByRole('radio', { name: '2' }).isChecked(), t('offline: sets that cannot save go back to 2 and say so'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     await snap(page, `w${width}-settings-sets.png`)
     await clearVault()
 
@@ -1540,7 +1557,7 @@ const flows = {
     await ctx.setOffline(true)
     await s.getByRole('button', { name: 'Save' }).click()
     ok(await seen(s.getByText('Couldn\'t save. Check your connection.')) && await s.isVisible(), t('offline: SAVE says it could not save and keeps the sheet'))
-    await ctx.setOffline(false)
+    await backOnline(ctx, page)
     await s.getByRole('button', { name: 'Save' }).click()
     ok(await until(async () => !(await s.isVisible())), t('SAVE closes the sheet'))
     const tileReads = async () => await seen(page.getByText('29 Nov 2026 · 6 months · €120.00')) && await seen(page.getByText('Ends 28 May 2027'))
