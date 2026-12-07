@@ -1,6 +1,6 @@
 # GymPal 24/7, Addendum 1: Build Plan
 
-**Status: written 7 Dec 2026, not started.** Tick tasks here as they land; each gate gets a record under it.
+**Status: written 7 Dec 2026; build started 7 Dec 2026 (Phase 1).** Tick tasks here as they land; each gate gets a record under it.
 
 **Goal:** 22 more exercises in the library (19 strength, 3 cardio), routines the owner builds by hand with a running time total, one default routine started by Custom on Train, and Sets per exercise in Settings.
 **Spec:** `docs/SPEC.md`, "Addendum 1 (7 Dec 2026)", sections A1.1 to A1.14, on top of the spec above it. The owner asked for no review page; his words are in A1.13, the four defaults he did not state outright in A1.12.
@@ -47,13 +47,13 @@ Ask only for new scope. Anything in A1.11 stays out.
 
 Owner sees: Exercises with four tabs and 58 exercises; every new one opens with its two photos and its steps, looking exactly like the old ones; the three cardio machines in their own tab.
 
-- [ ] **Task 1.1: take over the started work**
+- [x] **Task 1.1: take over the started work** (7 Dec: squash-merged; every hunk read against A1.4.1, A1.4.2, A1.7, A1.14; the 22 entries match table A1.14, the 36 old entries are byte-for-byte unchanged; `tsc` clean, 58 photo folders, both catalogs identical)
   - `git switch master && git merge --squash phase-1-library-wip` (do not commit yet). The branch was typechecked only, never built or tested; treat it as a draft and read every hunk against A1.4.1, A1.4.2, A1.7 and A1.14.
   - What it holds: `exercise-catalog.json` and `src/lib/exercise-catalog.json` (identical, 58 entries sorted by name, the fields `name, level, mechanic, equipment, primaryMuscles, secondaryMuscles, instructions, images`; `Hyperextensions (Back Extensions)` with equipment `hyperextension bench`; cardio entries have `mechanic: null`); 22 new folders under `public/exercises/` with `0.jpg` and `1.jpg` at source size; `src/lib/exercises.ts` (`Group`, `Exercise` with `group`, `PatternExercise` with `movementPattern` and `tier`, `patternExercises`, `exercises`, `getExercisesByPattern`, `getExerciseByName`, `getPatternExercise`, the `libraryOnly` list in A1.14's order); `workout-generator.ts`, `vault.ts`, `active-session.ts` on the pattern-only lookups; `ExercisesScreen.tsx` with four one-word tabs listing by `group`; `exercise-detail.tsx` hiding Effort guidance when `group === 'cardio'`.
   - Interfaces produced: `exercises: Exercise[]` (58, the 36 first in tier order, then the 22), `patternExercises: PatternExercise[]` (36), `getPatternExercise(name): PatternExercise | undefined`.
   - Done when: `npx tsc --noEmit` is clean; `ls public/exercises | wc -l` prints 58; both catalog files are byte-identical.
 
-- [ ] **Task 1.2: suite steps for the library**
+- [x] **Task 1.2: suite steps for the library** (7 Dec: plus a step that the four tabs fit one row without clipping, and the two new details draw both photos, not only show them)
   - Files: `scripts/check-ui-flows.mjs` (`exercises`, `api`, `desktop` flows).
   - `exercises`: count line `58 exercises in the library`; the four tabs with their counts and first three names (`Upper` 31: Barbell Bench Press - Medium Grip, Barbell Shoulder Press, Bent Over Barbell Row; `Lower` 18: Barbell Squat, Barbell Deadlift, Romanian Deadlift; `Core` 6: Plank, Russian Twist, Mountain Climbers; `Cardio` 3: Rowing, Stationary; Running, Treadmill; Bicycling, Stationary); the last name of Upper is `Standing Dumbbell Triceps Extension`; the row `Rowing, Stationary Machine`; `Barbell Curl` opens with both photos, numbered steps and Effort guidance; `Rowing, Stationary` opens with both photos and steps and no Effort guidance; for every row of every tab the two photo files (path read from the row's image) answer 200 with `image/jpeg`. The existing Plank steps move to the Core tab.
   - `api`: across starts at 30, 45 and 60 and one shuffle each, no row carries one of the 22 new names (tenet 13); a Vault save holding only `Barbell Curl` answers 400 (until Phase 2, nothing outside the 36 can enter a session).

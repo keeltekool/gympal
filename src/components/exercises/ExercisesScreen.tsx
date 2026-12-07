@@ -7,24 +7,23 @@ import { Screen } from '@/components/shell/Screen'
 import { Segmented } from '@/components/ui/Segmented'
 import { tileClass } from '@/components/ui/Tile'
 import { cn } from '@/lib/cn'
-import { exercises, TIER_ORDER, type Exercise, type MovementPattern } from '@/lib/exercises'
+import { exercises, type Exercise, type Group } from '@/lib/exercises'
 
-type Group = 'upper' | 'lower' | 'core'
-const GROUPS: { value: Group; label: string; patterns: MovementPattern[] }[] = [
-  { value: 'upper', label: 'Upper body', patterns: ['push', 'pull'] },
-  { value: 'lower', label: 'Lower body', patterns: ['squat', 'hinge', 'lunge'] },
-  { value: 'core', label: 'Core', patterns: ['core'] },
+// Four tabs fit a phone only with one-word labels
+const GROUPS: { value: Group; label: string }[] = [
+  { value: 'upper', label: 'Upper' },
+  { value: 'lower', label: 'Lower' },
+  { value: 'core', label: 'Core' },
+  { value: 'cardio', label: 'Cardio' },
 ]
-/** Each group's exercises, A tier first (the catalog's own order within a tier). */
-const LISTS = Object.fromEntries(
-  GROUPS.map((g) => [g.value, exercises.filter((x) => g.patterns.includes(x.movementPattern)).sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier])]),
-) as Record<Group, Exercise[]>
+/** Each group's exercises in the library's order: A tier first, the library-only ones last. */
+const LISTS = Object.fromEntries(GROUPS.map((g) => [g.value, exercises.filter((x) => x.group === g.value)])) as Record<Group, Exercise[]>
 const TABS = GROUPS.map((g) => ({
   value: g.value,
   label: <>{g.label}<span className="font-normal tabular-nums">{LISTS[g.value].length}</span></>,
 }))
 
-/** Exercises (spec 4.8): the library by body group, A tier first; a row opens the exercise detail. */
+/** Exercises (spec 4.8): the library by body group plus cardio, A tier first; a row opens the exercise detail. */
 export function ExercisesScreen() {
   const [group, setGroup] = useState<Group>('upper')
   const [detail, setDetail] = useState<Exercise | null>(null)

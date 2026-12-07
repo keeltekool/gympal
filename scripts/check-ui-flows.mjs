@@ -151,6 +151,11 @@ const call = (page, method, path, data) =>
   }, [method, path, data])
 
 const SQUATS = ['Barbell Squat', 'Goblet Squat', 'Leg Press']
+const CARDIO = ['Rowing, Stationary', 'Running, Treadmill', 'Bicycling, Stationary']
+/** The 22 exercises of Addendum 1 (A1.14): in the library, never in a generated workout. */
+const NEW22 = ['Pullups', 'Chin-Up', 'One-Arm Dumbbell Row', 'Incline Dumbbell Press', 'Butterfly', 'Side Lateral Raise', 'Reverse Flyes',
+  'Dumbbell Shrug', 'Barbell Curl', 'Hammer Curls', 'Triceps Pushdown', 'Standing Dumbbell Triceps Extension', 'Hyperextensions (Back Extensions)',
+  'Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises', 'Cable Crunch', 'Hanging Leg Raise', 'Air Bike', ...CARDIO]
 
 /** A closed 47 min workout at 10:00 Tallinn on `day`: Barbell Squat done, Plank not. Returns the session row. */
 async function seedWorkoutDay(day) {
@@ -266,6 +271,9 @@ const flows = {
     ])
     ok(refused.every((x) => x.status === 400) && (await vaultRows()) === rowsBefore,
       t('vault: a save without a name, a real length or a catalog exercise → 400, nothing stored'), refused.map((x) => x.status))
+    // Phase 1 of Addendum 1: only the 36 can enter a session, so a library-only exercise is not a usable row yet
+    r = await call(page, 'POST', '/api/vault', { name: 'X', duration: 30, exercises: [{ name: 'Barbell Curl', sets: 3, reps: 12 }] })
+    ok(r.status === 400 && (await vaultRows()) === rowsBefore, t('vault: a save holding only Barbell Curl → 400 (library only until routines)'), r.status)
     r = await call(page, 'POST', '/api/vault', { name: ' Mine ', duration: 45, exercises: [{ name: 'Plank', sets: 999, reps: 0, movementPattern: 'squat', junk: 'x' }, { name: 'nope' }] })
     const [mine] = r.body?.id ? await sql`SELECT name, exercises FROM vault_workouts WHERE id = ${r.body.id}` : []
     ok(r.status === 200 && mine?.name === 'Mine' && JSON.stringify(mine.exercises) === '[{"name":"Plank","sets":3,"reps":12}]',
@@ -296,6 +304,17 @@ const flows = {
       VALUES (${uid}, 45, 0, now() - interval '1 day', now() - interval '1 day' + interval '45 minutes', 2700, 'manual')`
     r = await call(page, 'POST', '/api/session', { minutes: 30 })
     ok(r.body?.exercises?.[0]?.exerciseName === 'Leg Press', t('api: a new workout rotates away from the last two workouts, a hand-added visit between or not (finish review R12)'), r.body?.exercises?.[0]?.exerciseName)
+    await clearSessions()
+
+    // Tenet 13 (Addendum 1): the generator hands out only the 36, at every length and after a shuffle
+    const handedOut = []
+    for (const minutes of [30, 45, 60]) {
+      const s = (await call(page, 'POST', '/api/session', { minutes })).body
+      const shuffled = (await call(page, 'POST', `/api/session/${s?.id}/shuffle`)).body
+      handedOut.push(...(s?.exercises ?? []).map((x) => x.exerciseName), ...(Array.isArray(shuffled) ? shuffled : []).map((x) => x.exerciseName))
+      await call(page, 'POST', `/api/session/${s?.id}/end`)
+    }
+    ok(handedOut.length === 2 * (5 + 6 + 7) && !handedOut.some((n) => NEW22.includes(n)), t('api: starts at 30, 45, 60 and their shuffles never hand out one of the 22 (tenet 13)'), handedOut.filter((n) => NEW22.includes(n)))
     await clearSessions()
 
     // Two starts at once (a double tap, two devices): one session, both get it
@@ -960,29 +979,67 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/exercises`)
-    ok(await seen(page.getByText('36 exercises in the library')), t('exercises: count line'))
+    ok(await seen(page.getByText('58 exercises in the library')), t('exercises: count line'))
     // Red on production 6 Dec: every screen was painted in the system font (the Lato variable sat on <body>)
     const font = await paintedFont(page, 'h1')
     ok(font === 'Lato', t('the app is painted in Lato'), font)
 
     const tabs = page.getByRole('radiogroup', { name: 'Body group' })
+    // Four tabs fit one row at every width (Addendum 1 A1.4.1): nothing clipped, nothing pushed out of the group
+    const fits = await tabs.evaluate((g) => {
+      const r = g.getBoundingClientRect()
+      const labels = [...g.querySelectorAll('label')].map((l) => l.getBoundingClientRect())
+      return g.scrollWidth <= g.clientWidth && r.right <= innerWidth && labels.every((l) => l.top === labels[0].top && l.right <= r.right + 0.5)
+    })
+    ok(fits, t('exercises: the four tabs fit one row'))
     const rows = exerciseRows(page)
-    for (const [tab, count, first] of [
-      ['Upper body', 19, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row']],
-      ['Lower body', 14, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift']],
-      ['Core', 3, ['Plank', 'Russian Twist', 'Mountain Climbers']],
+    for (const [tab, count, first, last] of [
+      ['Upper', 31, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row'], 'Standing Dumbbell Triceps Extension'],
+      ['Lower', 18, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift'], 'Standing Calf Raises'],
+      ['Core', 6, ['Plank', 'Russian Twist', 'Mountain Climbers'], 'Air Bike'],
+      ['Cardio', 3, CARDIO, 'Bicycling, Stationary'],
     ]) {
       await segment(tabs, tab).click()
       ok(await tabs.getByRole('radio', { name: new RegExp(`^${tab}\\s*${count}$`) }).isChecked(), t(`exercises: the ${tab} tab shows its count, ${count}`))
       const names = await rows.evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0]))
-      ok(names.length === count && names.slice(0, 3).join() === first.join(), t(`exercises: ${tab} lists ${count}, A tier first`), names.slice(0, 4))
+      ok(names.length === count && names.slice(0, 3).join() === first.join() && names.at(-1) === last, t(`exercises: ${tab} lists ${count}, A tier first, the new ones last`), [...names.slice(0, 3), names.at(-1)])
+      // Both photo files of every row are served (the row's image carries the first; the second sits beside it)
+      if (width === widths[0]) {
+        const srcs = await rows.locator('img').evaluateAll((els) => els.map((e) => new URL(e.src).searchParams.get('url') ?? new URL(e.src).pathname))
+        const photoFailures = (await Promise.all(srcs.flatMap((s) => [s, s.replace(/0\.jpg$/, '1.jpg')]).map(async (src) => {
+          const res = await page.request.get(`${base}${src}`)
+          return res.status() === 200 && res.headers()['content-type'] === 'image/jpeg' ? null : [src, res.status(), res.headers()['content-type']]
+        }))).filter(Boolean)
+        ok(srcs.length === count && photoFailures.length === 0, t(`exercises: ${tab}: both photos of every row answer 200 image/jpeg`), photoFailures)
+      }
     }
+    const cardioRow = (await rows.first().innerText()).replace(/\s+/g, ' ').trim()
+    ok(cardioRow === 'Rowing, Stationary Machine', t('exercises: a cardio row reads its name and Machine'), cardioRow)
+    await snap(page, `w${width}-exercises-cardio.png`)
+
+    // A new strength exercise and a cardio one open like the old ones; cardio has no effort guidance (A1.4.2)
+    const detail = sheet(page)
+    const drawn = (name, which) => detail.getByRole('img', { name: `${name}, ${which} position` }).evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false)
+    for (const [tab, name, effort] of [['Upper', 'Barbell Curl', true], ['Cardio', 'Rowing, Stationary', false]]) {
+      await segment(tabs, tab).click()
+      await rows.filter({ hasText: name }).first().click()
+      ok(await seen(detail.getByRole('heading', { name })), t(`detail: ${name} opens with its name`))
+      ok(await until(async () => (await drawn(name, 'start')) && (await drawn(name, 'end'))), t(`detail: ${name} draws both photos`))
+      ok((await detail.locator('ol > li').count()) >= 2, t(`detail: ${name} has numbered steps`))
+      await openInfo(detail, width)
+      ok(await seen(detail.getByText('Primary muscles', { exact: true })) && (await detail.getByText('Effort guidance', { exact: true }).count()) === (effort ? 1 : 0),
+        t(`detail: ${name} ${effort ? 'shows' : 'has no'} effort guidance`))
+      await snap(page, `w${width}-exercise-detail-${name.replace(/\W+/g, '-').toLowerCase()}.png`)
+      await page.keyboard.press('Escape')
+      await sheetClosed(page)
+    }
+
+    await segment(tabs, 'Core').click()
     const rowText = (await rows.first().innerText()).replace(/\s+/g, ' ').trim()
     ok(rowText === 'Plank Body Only', t('exercises: a row reads its name and equipment'), rowText)
     await snap(page, `w${width}-exercises.png`)
 
     await rows.first().click()
-    const detail = sheet(page)
     ok(await seen(detail.getByRole('heading', { name: 'Plank' })), t('detail: opens with the name'))
     ok(await seen(detail.getByRole('img', { name: 'Plank, start position' })) && await seen(detail.getByRole('img', { name: 'Plank, end position' })), t('detail: both photos'))
     ok((await detail.locator('ol > li').count()) >= 2 && await seen(detail.locator('ol > li').first()), t('detail: numbered instructions'))
@@ -995,7 +1052,7 @@ const flows = {
     ok(await seen(detail.getByText(/^Aim for ~80% effort on each set\./)), t('detail: the effort guidance text opens'))
     await snap(page, `w${width}-exercise-detail.png`)
     await detail.getByRole('button', { name: 'Back' }).click()
-    ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByText('36 exercises in the library')), t('detail: Back returns to Exercises'))
+    ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByText('58 exercises in the library')), t('detail: Back returns to Exercises'))
     // Gate 3 review minor 1: red on the build before the fix (Back unmounted the open dialog, so focus fell to the page)
     const focused = await page.evaluate(() => document.activeElement?.textContent ?? '')
     ok(focused.startsWith('Plank'), t('detail: Back returns focus to the row that opened it'), focused.slice(0, 40))
@@ -1239,6 +1296,8 @@ const flows = {
     const rows = exerciseRows(page)
     const [r0, r1, r2, r3] = await Promise.all([0, 1, 2, 3].map((i) => box(rows.nth(i))))
     ok(leftOf(r0, r1) && leftOf(r1, r2) && below(r3, r0), t('desktop: Exercises is a three-column grid'), { r0, r1, r2, r3 })
+    const tabRow = await box(page.getByRole('radiogroup', { name: 'Body group' }))
+    ok(leftOf(await box(page.getByText('58 exercises in the library')), tabRow) && tabRow.y + tabRow.height < r0.y, t('desktop: the four tabs sit in the header row, right of the title'), tabRow)
     await frame('Exercises')
     await rows.first().click()
     const detail = sheet(page)

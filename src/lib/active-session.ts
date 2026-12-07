@@ -2,7 +2,7 @@
 // and swaps not yet confirmed by the server. They are replayed over the server's state on open and sent in order
 // whenever the connection allows. localStorage can refuse (private mode, full): the copy is then kept in memory, so
 // changes are still sent; only surviving a closed app is lost.
-import { getExerciseByName } from './exercises'
+import { getPatternExercise } from './exercises'
 import { api } from './api-client'
 import type { Session } from './sessions'
 
@@ -43,7 +43,7 @@ export function applyOp(session: Session, op: Op): Session {
     exercises: session.exercises.map((x) => {
       if (x.id !== op.exerciseId) return x
       if ('completed' in op) return { ...x, completed: op.completed }
-      const to = getExerciseByName(op.swapTo)
+      const to = getPatternExercise(op.swapTo)
       return to ? { ...x, exerciseName: to.name, movementPattern: to.movementPattern, tier: to.tier, completed: false } : x
     }),
   }

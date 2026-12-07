@@ -4,7 +4,7 @@ import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { vaultWorkouts as v } from '@/db/schema'
 import { isDuration } from './durations'
-import { getExerciseByName } from './exercises'
+import { getPatternExercise } from './exercises'
 
 export type VaultExercise = { name: string; movementPattern: string; tier: string; sets: number; reps: number }
 export type VaultWorkout = { id: string; name: string; duration: number; exercises: VaultExercise[] }
@@ -14,12 +14,12 @@ const MAX_NAME = 80
 /** A whole number from 1 to max, or undefined. */
 const whole = (n: unknown, max: number) => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max ? (n as number) : undefined)
 
-/** A stored exercise list as the app uses it: catalog exercises only, pattern and tier from the catalog, sane sets × reps. */
+/** A stored exercise list as the app uses it: the 36 pattern exercises only, pattern and tier from the catalog, sane sets × reps. */
 export function vaultExercises(stored: unknown): VaultExercise[] {
   if (!Array.isArray(stored)) return []
   return stored.slice(0, MAX_EXERCISES).flatMap((x): VaultExercise[] => {
     const { name, sets, reps } = (x ?? {}) as { name?: unknown; sets?: unknown; reps?: unknown }
-    const ex = typeof name === 'string' ? getExerciseByName(name) : undefined
+    const ex = typeof name === 'string' ? getPatternExercise(name) : undefined
     return ex ? [{ name: ex.name, movementPattern: ex.movementPattern, tier: ex.tier, sets: whole(sets, 10) ?? 3, reps: whole(reps, 50) ?? 12 }] : []
   })
 }

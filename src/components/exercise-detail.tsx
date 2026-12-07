@@ -8,6 +8,7 @@ import { Segmented } from './ui/Segmented'
 import { Tile } from './ui/Tile'
 import { useBackdropClose } from './ui/useBackdropClose'
 import { cn } from '@/lib/cn'
+import type { Group } from '@/lib/exercises'
 
 type ExerciseDetailData = {
   name: string
@@ -17,6 +18,8 @@ type ExerciseDetailData = {
   secondaryMuscles: string[]
   equipment: string
   level: string
+  /** Cardio has no sets, so no effort guidance */
+  group: Group
   /** From a session only: the library has no sets × reps */
   sets?: number
   reps?: number
@@ -94,14 +97,16 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
                 <Fact label="Level" value={exercise.level} />
                 {exercise.sets && exercise.reps ? <Fact label="Sets × reps" value={`${exercise.sets} × ${exercise.reps}`} /> : null}
               </dl>
-              <details className="rounded-tile bg-sunken px-4 py-3">
-                <summary className="cursor-pointer text-small font-bold text-navy">Effort guidance</summary>
-                <p className="mt-2 text-body text-muted">
-                  Aim for ~80% effort on each set. You should feel like you could do 2-3 more reps at the end of each set,
-                  but not more. The last rep should feel challenging but achievable with good form. If form breaks down,
-                  reduce the weight.
-                </p>
-              </details>
+              {exercise.group !== 'cardio' && (
+                <details className="rounded-tile bg-sunken px-4 py-3">
+                  <summary className="cursor-pointer text-small font-bold text-navy">Effort guidance</summary>
+                  <p className="mt-2 text-body text-muted">
+                    Aim for ~80% effort on each set. You should feel like you could do 2-3 more reps at the end of each set,
+                    but not more. The last rep should feel challenging but achievable with good form. If form breaks down,
+                    reduce the weight.
+                  </p>
+                </details>
+              )}
             </Tile>
           </div>
         </div>

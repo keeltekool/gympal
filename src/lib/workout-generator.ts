@@ -1,4 +1,4 @@
-import { getExercisesByPattern, TIER_ORDER, type Exercise, type MovementPattern } from './exercises'
+import { getExercisesByPattern, TIER_ORDER, type MovementPattern, type PatternExercise } from './exercises'
 import type { Duration } from './durations'
 
 export interface GeneratedExercise {
@@ -39,7 +39,7 @@ function pickExercise(
   pattern: MovementPattern,
   recentExercises: string[],
   alreadyPicked: string[]
-): Exercise {
+): PatternExercise {
   const candidates = getExercisesByPattern(pattern)
 
   // Sort by tier: A first, then B, then C
@@ -83,7 +83,7 @@ export function generateWorkout(params: {
 }
 
 /** The exercises one could swap in: same movement pattern, not already in the session. */
-export function swapCandidates(currentName: string, pattern: MovementPattern, sessionExercises: string[]): Exercise[] {
+export function swapCandidates(currentName: string, pattern: MovementPattern, sessionExercises: string[]): PatternExercise[] {
   return getExercisesByPattern(pattern).filter((e) => e.name !== currentName && !sessionExercises.includes(e.name))
 }
 
@@ -91,7 +91,7 @@ export function swapCandidates(currentName: string, pattern: MovementPattern, se
  * A replacement for one exercise, picked at random from swapCandidates. Only the exercise is chosen; the session keeps
  * its own sets × reps (spec 4.3, finding C10).
  */
-export function pickSwapExercise(currentName: string, pattern: MovementPattern, sessionExercises: string[]): Exercise | null {
+export function pickSwapExercise(currentName: string, pattern: MovementPattern, sessionExercises: string[]): PatternExercise | null {
   const candidates = swapCandidates(currentName, pattern, sessionExercises)
   return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : null
 }

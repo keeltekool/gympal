@@ -1,18 +1,26 @@
 export type MovementPattern = 'squat' | 'hinge' | 'push' | 'pull' | 'core' | 'lunge'
 export type Tier = 'A' | 'B' | 'C'
-/** A before B before C: the generator's first choice and the library's order. */
+/** A before B before C: the generator's first choice. */
 export const TIER_ORDER: Record<Tier, number> = { A: 0, B: 1, C: 2 }
 
+/** The library's tabs. */
+export type Group = 'upper' | 'lower' | 'core' | 'cardio'
+
+/** Any exercise of the library: what a row and the detail show. */
 export interface Exercise {
   name: string
   level: string
-  mechanic: string
   equipment: string
   primaryMuscles: string[]
   secondaryMuscles: string[]
   instructions: string[]
   images: string[]
   localImages: [string, string]
+  group: Group
+}
+
+/** One of the 36 with a movement pattern and a tier: what the generator, the dice and the Vault draw from. */
+export interface PatternExercise extends Exercise {
   movementPattern: MovementPattern
   tier: Tier
 }
@@ -22,7 +30,8 @@ function toFolderName(name: string): string {
   return name.replace(/[^a-zA-Z0-9]/g, '_').replace(/_+/g, '_').replace(/_$/, '')
 }
 
-// Raw catalog data from exercise-catalog.json with tier + pattern assignments
+// Raw catalog data from exercise-catalog.json with tier + pattern assignments. Written A, then B, then C: the
+// library's tabs list them in this order.
 const catalogData: Array<{
   name: string
   movementPattern: MovementPattern
@@ -71,44 +80,66 @@ const catalogData: Array<{
   { name: 'Push-Ups - Close Triceps Position', movementPattern: 'push', tier: 'C' },
 ]
 
+// In the library only (spec Addendum 1, 7 Dec 2026): 19 strength exercises for what the 36 leave out, and the three
+// cardio machines. No pattern and no tier, so the generator and the dice never pick them.
+const libraryOnly: Array<{ name: string; group: Group }> = [
+  { name: 'Pullups', group: 'upper' },
+  { name: 'Chin-Up', group: 'upper' },
+  { name: 'One-Arm Dumbbell Row', group: 'upper' },
+  { name: 'Incline Dumbbell Press', group: 'upper' },
+  { name: 'Butterfly', group: 'upper' },
+  { name: 'Side Lateral Raise', group: 'upper' },
+  { name: 'Reverse Flyes', group: 'upper' },
+  { name: 'Dumbbell Shrug', group: 'upper' },
+  { name: 'Barbell Curl', group: 'upper' },
+  { name: 'Hammer Curls', group: 'upper' },
+  { name: 'Triceps Pushdown', group: 'upper' },
+  { name: 'Standing Dumbbell Triceps Extension', group: 'upper' },
+  { name: 'Hyperextensions (Back Extensions)', group: 'lower' },
+  { name: 'Leg Extensions', group: 'lower' },
+  { name: 'Lying Leg Curls', group: 'lower' },
+  { name: 'Standing Calf Raises', group: 'lower' },
+  { name: 'Cable Crunch', group: 'core' },
+  { name: 'Hanging Leg Raise', group: 'core' },
+  { name: 'Air Bike', group: 'core' },
+  { name: 'Rowing, Stationary', group: 'cardio' },
+  { name: 'Running, Treadmill', group: 'cardio' },
+  { name: 'Bicycling, Stationary', group: 'cardio' },
+]
+
+const PATTERN_GROUP: Record<MovementPattern, Group> = { push: 'upper', pull: 'upper', squat: 'lower', hinge: 'lower', lunge: 'lower', core: 'core' }
+
 // Load and merge with full exercise data
 import rawCatalog from './exercise-catalog.json'
 
-const rawMap = new Map(
-  (rawCatalog as Array<{
-    name: string
-    level: string
-    mechanic: string
-    equipment: string
-    primaryMuscles: string[]
-    secondaryMuscles: string[]
-    instructions: string[]
-    images: string[]
-  }>).map(e => [e.name, e])
-)
+const rawMap = new Map((rawCatalog as Array<Omit<Exercise, 'localImages' | 'group'>>).map(e => [e.name, e]))
 
-export const exercises: Exercise[] = catalogData
-  .map(({ name, movementPattern, tier }) => {
-    const raw = rawMap.get(name)
-    if (!raw) return null
-    const folder = toFolderName(name)
-    return {
-      ...raw,
-      movementPattern,
-      tier,
-      localImages: [
-        `/exercises/${folder}/0.jpg`,
-        `/exercises/${folder}/1.jpg`,
-      ] as [string, string],
-    }
-  })
-  .filter((e): e is Exercise => e !== null)
-
-// Helpers
-export function getExercisesByPattern(pattern: MovementPattern): Exercise[] {
-  return exercises.filter(e => e.movementPattern === pattern)
+/** The catalog entry of a name with its two bundled photos and its tab; nothing for a name the catalog lacks. */
+function entry(name: string, group: Group): Exercise[] {
+  const raw = rawMap.get(name)
+  const folder = toFolderName(name)
+  return raw ? [{ ...raw, group, localImages: [`/exercises/${folder}/0.jpg`, `/exercises/${folder}/1.jpg`] }] : []
 }
 
+/** The 36 the generator, the dice and the Vault draw from, A tier first. */
+export const patternExercises: PatternExercise[] = catalogData.flatMap(({ name, movementPattern, tier }) =>
+  entry(name, PATTERN_GROUP[movementPattern]).map((e) => ({ ...e, movementPattern, tier })),
+)
+
+/** The whole library: the 36, then the library-only ones. */
+export const exercises: Exercise[] = [...patternExercises, ...libraryOnly.flatMap(({ name, group }) => entry(name, group))]
+
+// Helpers
+export function getExercisesByPattern(pattern: MovementPattern): PatternExercise[] {
+  return patternExercises.filter(e => e.movementPattern === pattern)
+}
+
+/** Any library exercise: its photos and detail. */
 export function getExerciseByName(name: string): Exercise | undefined {
   return exercises.find(e => e.name === name)
+}
+
+/** One a session or the Vault may hold: it has the pattern and tier their rows store. */
+export function getPatternExercise(name: string): PatternExercise | undefined {
+  return patternExercises.find(e => e.name === name)
 }
