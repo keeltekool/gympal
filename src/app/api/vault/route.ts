@@ -1,19 +1,38 @@
 import { badRequest, body, isId, json, notFound, requireUser } from '@/lib/api'
-import { deleteFromVault, listVault, saveToVault } from '@/lib/vault'
+import { deleteFromVault, listVault, saveToVault, writeRoutine } from '@/lib/vault'
 
-/** The user's saved workouts, newest first. */
+/** The user's Vault, newest first (A1.5, Vault list). */
 export async function GET() {
   const userId = await requireUser()
   if (typeof userId !== 'string') return userId
   return json(await listVault(userId))
 }
 
-/** Save to Vault: `{ name, duration, exercises: [{ name, sets, reps }] }`; returns the saved workout. */
+/**
+ * Build a routine `{ custom: true, name, exercises: [{ name } | { name, minutes }] }`, or Save to Vault
+ * `{ name, duration, exercises: [{ name, sets, reps } | { name, minutes }] }`; returns the workout (A1.8).
+ */
 export async function POST(req: Request) {
   const userId = await requireUser()
   if (typeof userId !== 'string') return userId
-  const saved = await saveToVault(userId, (await body(req)) ?? {})
-  return saved ? json(saved) : badRequest('a name, a duration of 30, 45 or 60 and at least one catalog exercise')
+  const b = (await body(req)) ?? {}
+  if (b.custom === true) {
+    const built = await writeRoutine(userId, b)
+    return built ? json(built) : badRequest('a name of 1 to 80, 1 to 20 catalog exercises each once, cardio in 5-minute steps, at most 180 minutes')
+  }
+  const saved = await saveToVault(userId, b)
+  return saved ? json(saved) : badRequest('a name, a length of 5 to 180 and at least one catalog exercise')
+}
+
+/** Edit from the builder `{ id, name, exercises }`; 404 when the workout is not the user's. */
+export async function PUT(req: Request) {
+  const userId = await requireUser()
+  if (typeof userId !== 'string') return userId
+  const b = (await body(req)) ?? {}
+  if (!isId(b.id)) return notFound()
+  const edited = await writeRoutine(userId, b, b.id)
+  if (edited === undefined) return notFound()
+  return edited ? json(edited) : badRequest('a name of 1 to 80, 1 to 20 catalog exercises each once, cardio in 5-minute steps, at most 180 minutes')
 }
 
 /** Delete `{ id }`: only the signed-in user's own row. */

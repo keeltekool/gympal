@@ -6,7 +6,8 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { db } from '@/db'
 import { workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import type { Duration } from './durations'
-import type { MovementPattern } from './exercises'
+import { patternOf } from './exercises'
+import type { Row } from './routine'
 import { MIN_SECONDS } from './session-clock'
 import { getVaultWorkout } from './vault'
 import { closeStale } from './visits'
@@ -15,10 +16,13 @@ import { generateWorkout, swapCandidates } from './workout-generator'
 export type SessionExercise = {
   id: string
   exerciseName: string
-  movementPattern: string
-  tier: string
-  sets: number
-  reps: number
+  /** The generator's pattern and tier: null for an exercise outside its 36 */
+  movementPattern: string | null
+  tier: string | null
+  /** Strength: sets × reps; cardio: minutes. Never both */
+  sets: number | null
+  reps: number | null
+  minutes: number | null
   orderIndex: number
   completed: boolean
 }
@@ -33,17 +37,22 @@ export type Session = {
   exercises: SessionExercise[]
 }
 export type StartInput = { minutes: Duration } | { vaultId: string }
-type Planned = { name: string; movementPattern: string; tier: string; sets: number; reps: number }
+type Planned = { name: string; movementPattern: string | null; tier: string | null; sets: number | null; reps: number | null; minutes?: number | null }
 
 const EXERCISE = {
   id: e.id, exerciseName: e.exerciseName, movementPattern: e.movementPattern, tier: e.tier,
-  sets: e.sets, reps: e.reps, orderIndex: e.orderIndex, completed: e.completed,
+  sets: e.sets, reps: e.reps, minutes: e.minutes, orderIndex: e.orderIndex, completed: e.completed,
 }
 const mine = (userId: string, id: string) => and(eq(s.id, id), eq(s.clerkUserId, userId))
 const running = (userId: string) => and(eq(s.clerkUserId, userId), isNull(s.completedAt))
 const byOrder = (rows: SessionExercise[]) => rows.sort((a, b) => a.orderIndex - b.orderIndex)
 const rowsOf = (sessionId: string, list: Planned[]) =>
-  list.map((x, i) => ({ sessionId, exerciseName: x.name, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, orderIndex: i }))
+  list.map((x, i) => ({ sessionId, exerciseName: x.name, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, minutes: x.minutes ?? null, orderIndex: i }))
+/** A Vault row as a session row: the pattern and tier the generator would give it, if it is one of the 36. */
+function fromVault(row: Row): Planned {
+  const amount = 'minutes' in row ? { sets: null, reps: null, minutes: row.minutes } : { sets: row.sets, reps: row.reps }
+  return { name: row.name, ...patternOf(row.name), ...amount }
+}
 /** Keeps completed_count in step with the rows (spec §5). */
 const syncCount = (userId: string, sessionId: string) =>
   db.update(s)
@@ -79,9 +88,10 @@ async function plan(userId: string, input: StartInput): Promise<{ duration: numb
   if ('minutes' in input) {
     return { duration: input.minutes, title: null, list: generateWorkout({ duration: input.minutes, recentExercises: await recentNames(userId) }) }
   }
-  // Read through the catalog (vault.ts): a workout that is not the user's, or holds no usable exercise, starts nothing
+  // Read through the catalog (vault.ts) as shown at this moment: a workout that is not the user's, or holds no usable
+  // exercise, starts nothing; a built routine's length is its total (A1.5, "Starting a session from the Vault")
   const vault = await getVaultWorkout(userId, input.vaultId)
-  return vault?.exercises.length ? { duration: vault.duration, title: vault.name, list: vault.exercises } : null
+  return vault?.exercises.length ? { duration: vault.minutes, title: vault.name, list: vault.exercises.map(fromVault) } : null
 }
 
 /**
@@ -133,7 +143,7 @@ export type ExerciseChange = { completed: boolean } | { swapTo: string }
 
 /**
  * Ticks or swaps one exercise of the user's running session. A swap names its replacement (the phone picks it, so a
- * swap made offline shows at once); it must be one of swapCandidates, and the row keeps the session's sets × reps.
+ * swap made offline shows at once); it must be one of swapCandidates, and the row keeps its sets × reps or minutes.
  * Returns 'invalid' for a bad swap, null when the session or row is not the user's running one.
  */
 export async function changeExercise(userId: string, sessionId: string, exerciseId: string, change: ExerciseChange): Promise<SessionExercise | 'invalid' | null> {
@@ -141,15 +151,15 @@ export async function changeExercise(userId: string, sessionId: string, exercise
   if ('completed' in change) set = { completed: change.completed, completedAt: change.completed ? sql`now()` : null }
   else {
     const rows = await db
-      .select({ id: e.id, name: e.exerciseName, pattern: e.movementPattern })
+      .select({ id: e.id, name: e.exerciseName })
       .from(e)
       .innerJoin(s, eq(s.id, e.sessionId))
       .where(and(eq(e.sessionId, sessionId), running(userId)))
     const current = rows.find((r) => r.id === exerciseId)
     if (!current) return null
-    const to = swapCandidates(current.name, current.pattern as MovementPattern, rows.map((r) => r.name)).find((c) => c.name === change.swapTo)
+    const to = swapCandidates(current.name, rows.map((r) => r.name)).find((c) => c.name === change.swapTo)
     if (!to) return 'invalid'
-    set = { exerciseName: to.name, movementPattern: to.movementPattern, tier: to.tier, completed: false, completedAt: null }
+    set = { exerciseName: to.name, ...patternOf(to.name), completed: false, completedAt: null }
   }
   const owned = sql`EXISTS (SELECT 1 FROM ${s} WHERE ${s.id} = ${sessionId} AND ${s.clerkUserId} = ${userId} AND ${s.completedAt} IS NULL)`
   const [[updated]] = await db.batch([

@@ -8,7 +8,7 @@ import { Segmented } from './ui/Segmented'
 import { Tile } from './ui/Tile'
 import { useBackdropClose } from './ui/useBackdropClose'
 import { cn } from '@/lib/cn'
-import type { Group } from '@/lib/exercises'
+import { isCardio, type Group } from '@/lib/exercises'
 
 type ExerciseDetailData = {
   name: string
@@ -97,7 +97,7 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
                 <Fact label="Level" value={exercise.level} />
                 {exercise.sets && exercise.reps ? <Fact label="Sets × reps" value={`${exercise.sets} × ${exercise.reps}`} /> : null}
               </dl>
-              {exercise.group !== 'cardio' && (
+              {!isCardio(exercise) && (
                 <details className="rounded-tile bg-sunken px-4 py-3">
                   <summary className="cursor-pointer text-small font-bold text-navy">Effort guidance</summary>
                   <p className="mt-2 text-body text-muted">

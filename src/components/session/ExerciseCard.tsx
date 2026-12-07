@@ -4,9 +4,10 @@ import Image from 'next/image'
 import { Check, Dices } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { getExerciseByName } from '@/lib/exercises'
+import { rowLabel } from '@/lib/routine'
 import type { SessionExercise } from '@/lib/sessions'
 
-/** One exercise of the running session: photos, name (opens the detail), sets × reps, swap, tick. */
+/** One exercise of the running session: photos, name (opens the detail), sets × reps or minutes, swap, tick. */
 export function ExerciseCard({ exercise, next, canSwap, onToggle, onSwap, onOpen }: {
   exercise: SessionExercise
   /** The first unticked one, tinted */
@@ -38,7 +39,7 @@ export function ExerciseCard({ exercise, next, canSwap, onToggle, onSwap, onOpen
           {name}
         </button>
         <p className="text-small text-muted">
-          <span className="tabular-nums">{exercise.sets} × {exercise.reps}</span>
+          <span className="tabular-nums">{rowLabel(exercise)}</span>
           {info && <span className="capitalize"> · {info.equipment}</span>}
         </p>
       </div>

@@ -62,22 +62,24 @@ Owner sees: Exercises with four tabs and 58 exercises; every new one opens with 
 
 **Gate 1:** `npm run lint`, `npm test`, `next build` + `next start`; every flow at 375 and 1440 locally (`exercises.ts` feeds Session and Vault), plus `--width 768` and `--width 1920` for the tab row; look at the four tabs and one new detail at 375 and 1440; `/simplify` on the diff; no `code-reviewer` (no stored data, no login, no money). Ship: `ship.mjs /exercises /train /vault` with every flow. Owner sees: the library above.
 
+**Gate 1 record (7 Dec 2026, closed).** Lint clean; `npm test` 19/19 and the design check clean; `next build` + `next start`: every flow 473 passed, 0 failed at 375 and 1440; `exercises`, `desktop`, `api` at 375 (81/0), 768 (81/0), 1440 (100/0), 1920 (100/0). Looked at: the four tabs at 375, 768, 1440, 1920 (one row, nothing clipped), Barbell Curl and Rowing, Stationary details at 375 and 1440 (both photos, steps; no Effort guidance on rowing). `/simplify` (four reviewers): applied: photo checks in parallel, `sheetClosed`, `group` required on the detail data, `PatternExercise` unaliased in the generator, the `TIER_ORDER` comment, the unread `mechanic` field dropped from `Exercise`; skipped: `libraryOnly` as a record (the flat list mirrors table A1.14), `entry()` returning one item, folding Plank into the detail loop. Commit `cc8cead`; ship PASS: deployment `dpl_BR9WfLGP25qZresRDrxppgUkraTi`, verify-deploy PASS on `/exercises /train /vault` at 375 and 1440, every flow 473/0 on production.
+
 ## Phase 2: routines in the Vault
 
 Owner sees: NEW ROUTINE and the builder with a total that grows as he adds exercises; minutes on cardio; the default mark and MAKE DEFAULT; EDIT; Sets per exercise in Settings; USE THIS WORKOUT starting a session whose rowing row reads `15 min`.
 
-- [ ] **Task 2.1: migration 0003**
+- [x] **Task 2.1: migration 0003** (7 Dec: `applied 0003_routines.sql` on the live database, columns and checks read back; production on Phase 1 code passed `api,session,vault` 139/0)
   - Files: `drizzle/migrations/0003_routines.sql`, `src/db/schema.ts`.
   - SQL: `user_settings` + `default_sets integer NOT NULL DEFAULT 3 CHECK (default_sets BETWEEN 1 AND 3)`, + `default_vault_id uuid`; `vault_workouts` + `custom boolean NOT NULL DEFAULT false`; `workout_exercises` + `minutes integer CHECK (minutes BETWEEN 5 AND 45)`, `sets`, `reps`, `movement_pattern`, `tier` `DROP NOT NULL`, + `CHECK ((minutes IS NULL AND sets IS NOT NULL AND reps IS NOT NULL) OR (minutes IS NOT NULL AND sets IS NULL AND reps IS NULL))`.
   - Done when: `node scripts/migrate.mjs` prints `applied 0003_routines.sql`; production (still on Phase 1 code) passes `check-ui-flows.mjs <production> --only api,session,vault`.
 
-- [ ] **Task 2.2: the time rule**
+- [x] **Task 2.2: the time rule** (7 Dec: `npm test` 23/23)
   - Files: create `src/lib/routine.ts`, `src/lib/routine.test.ts`. Pure, no imports from `exercises.ts` (the unit runner cannot load its JSON import).
   - Interfaces: `MIN_PER_SET = 2`, `ROUTINE_REPS = 12`, `CARDIO_MINUTES` (5 … 45), `CARDIO_DEFAULT = 10`, `SETS_OPTIONS = [1, 2, 3]`, `MAX_EXERCISES = 20`, `MAX_NAME = 80`, `MAX_TOTAL = 180`; `type Row = { name: string } & ({ sets: number; reps: number } | { minutes: number })`; `isCardioMinutes(v)`, `isSets(v)`; `rowMinutes(row)`, `totalMinutes(rows)`; `rowLabel(row)` → `15 min` or `3 × 12`; `defaultId(oldestFirstIds: string[], chosen: string | null): string | null`.
   - Proof (unit, logic no flow isolates): rowing 15 + four exercises at 3 sets = 39, at 2 sets = 31; 12 is not a cardio step; `defaultId` returns the chosen id when listed, the oldest when it is stale or null, null for an empty Vault.
   - Done when: `npm test` passes with the new file.
 
-- [ ] **Task 2.3: Vault and settings on the server**
+- [x] **Task 2.3: Vault and settings on the server**
   - Files: `src/lib/vault.ts`, `src/app/api/vault/route.ts`, `src/lib/settings.ts`, `src/app/api/settings/route.ts`.
   - Interfaces: `type VaultWorkout = { id: string; name: string; custom: boolean; isDefault: boolean; minutes: number; exercises: Row[] }`; `listVault(userId)` (newest first; settings read in the same round trip); `getVaultWorkout(userId, id)`; `getDefaultWorkout(userId): Promise<VaultWorkout | null>`; `buildRoutine(userId, input)` and `editRoutine(userId, id, input)` (null for input that breaks a limit, `undefined` from `editRoutine` when the id is not the user's); `saveToVault(userId, input)` (a snapshot, `custom = false`, length 5 to 180); `deleteFromVault` unchanged. `Settings` gains `defaultSets: 1 | 2 | 3` and `defaultVaultId: string | null`; `SettingsChange` gains `{ defaultSets }` and `{ defaultVaultId }`.
   - Reading a stored row: the name must be in the catalog (`getExerciseByName`), else the row is dropped; a cardio exercise takes its stored minutes when they are a step, else 10; a strength exercise takes `default_sets` × 12 when the workout is `custom`, else its stored sets × reps (1 to 10, 1 to 50, fallback 3 × 12, as today). `minutes` of a workout: the computed total when `custom`, else the stored `duration`.
@@ -86,38 +88,40 @@ Owner sees: NEW ROUTINE and the builder with a total that grows as he adds exerc
   - Proof (`api` flow, real calls as the test user): build `Row and legs` (rowing 15 + four strength) → GET lists it with `minutes: 39`, `isDefault: true`, strength rows `3 × 12`; `defaultSets: 2` → `minutes: 31`, rows `2 × 12`; a second routine is not the default; `defaultVaultId` moves the default; deleting the default hands it to the oldest; edit changes name, list and minutes; 400 for 21 exercises, a repeated exercise, minutes 12, a total over 180, an empty name, an unknown exercise only; 404 for another user's id on PUT and on `defaultVaultId`; a snapshot saved twice is one row; a hand-inserted workout with unknown names lists no exercises and starts nothing. The Phase 1 step "a Vault save holding only Barbell Curl answers 400" flips to 200.
   - Done when: those steps pass on a local `next start`.
 
-- [ ] **Task 2.4: sessions that hold cardio and new exercises**
+- [x] **Task 2.4: sessions that hold cardio and new exercises**
   - Files: `src/lib/sessions.ts`, `src/lib/workout-generator.ts`, `src/lib/active-session.ts`, `src/lib/visits.ts` (`DaySession` rows), `src/app/api/session/[id]/exercise/[exerciseId]/route.ts` if its validation names a pattern.
   - Interfaces: `SessionExercise` becomes `{ id, exerciseName, movementPattern: string | null, tier: string | null, sets: number | null, reps: number | null, minutes: number | null, orderIndex, completed }`; a start from the Vault copies the workout's rows as read in 2.3 and sets `duration` to its `minutes`; `swapCandidates(currentName: string, sessionNames: string[]): Exercise[]` and `pickSwapExercise(currentName, sessionNames)` (the pattern parameter goes): one of the 36 → the same pattern among the 36; cardio → the other cardio exercises; any other → library exercises with the same `primaryMuscles[0]`, cardio excluded; never the current one or one in the session. A swap rewrites name, pattern and tier and leaves sets × reps or minutes as they are. `DaySession.exercises` rows gain `minutes`.
   - Proof (`api` flow): a session started from `Row and legs` has `duration: 39`, title `Row and legs`, a rowing row `{ minutes: 15, sets: null }` and strength rows `3 × 12`; a swap of rowing to `Bicycling, Stationary` keeps 15 minutes; a swap of `Barbell Curl` to `Hammer Curls` is accepted and to `Barbell Squat` is 400; in a generated session a swap to `Pullups` is 400; changing Sets per exercise while the session runs leaves its rows; the day read lists the rowing row with its minutes; a 180-minute routine session inserted 4 hours back closes at 180 minutes.
   - Done when: those steps pass, and the existing `api`, `session` and `resilience` flows still pass.
 
-- [ ] **Task 2.5: cardio rows on Session and the Day sheet**
+- [x] **Task 2.5: cardio rows on Session and the Day sheet**
   - Files: `src/components/session/ExerciseCard.tsx`, `src/components/session/SessionScreen.tsx` (`canSwap`, `swap`, the Save to Vault payload with `minutes` rows), `src/components/progress/DaySheet.tsx`.
   - Behaviour: a row's second line reads `rowLabel` then the equipment (`15 min · machine`, `3 × 12 · barbell`); the exercise detail opened from a cardio row shows no `Sets × reps` fact and no Effort guidance; a copy of a running session kept on the phone from before this deploy has rows without `minutes`: treat a missing value as none. The Day sheet shows `15 min` for a cardio row.
   - Proof (`session` and `progress` flows): start `Row and legs` from the Vault → the clock reads `39:00`, the rowing row reads `15 min · machine`; the dice on rowing gives a cardio exercise still at 15 min; tick all → the End sheet; after END the Day sheet lists rowing with `15 min`.
   - Done when: those steps pass at 375.
 
-- [ ] **Task 2.6: Sets per exercise in Settings**
+- [x] **Task 2.6: Sets per exercise in Settings**
   - Files: `src/components/settings/SettingsScreen.tsx`.
   - Behaviour: a tile "Sets per exercise" under Default length, `Segmented` with `1 | 2 | 3`, saved on tap exactly like Default length ("Saved", revert and "Couldn't save. Check your connection." on failure, `router.refresh()`). Share the saving logic with Default length instead of copying it.
   - Proof (`settings` flow): pick `2` → "Saved" → reload shows `2`; offline pick goes back and shows the error line; the Vault's total for `Row and legs` reads 31 min after Back.
   - Done when: those steps pass at 375.
 
-- [ ] **Task 2.7: the Vault screen**
+- [x] **Task 2.7: the Vault screen**
   - Design: `impeccable` craft floor.
   - Files: `src/app/(main)/(app)/vault/page.tsx` (reads `?open=new`, passes `defaultSets`), `src/components/vault/VaultScreen.tsx`.
   - Behaviour per A1.4.3: NEW ROUTINE beside the title; the meta line `Default · 39 min · 5 exercises` on the default; open row lines with `rowLabel`; USE THIS WORKOUT; under it EDIT, MAKE DEFAULT (not on the default), Delete; the empty state "No routines yet. Build one, or save a session with Save to Vault." with NEW ROUTINE; desktop keeps the list left and the picked workout right.
   - Proof (`vault` flow): the empty state; after a build the row and its `Default · ` line; a second routine opened → MAKE DEFAULT moves the mark and survives a reload; offline MAKE DEFAULT shows the error line and leaves the mark; Delete on the default hands the mark to the oldest; `/vault?open=new` opens the builder.
   - Done when: those steps pass at 375.
 
-- [ ] **Task 2.8: the routine builder**
+- [x] **Task 2.8: the routine builder**
   - Design: `impeccable` craft floor; the dialog follows `src/components/exercise-detail.tsx` (native modal dialog, `useBackdropClose`, full screen on the phone, centred from `lg`).
   - Files: create `src/components/vault/RoutineBuilder.tsx`; create `src/components/exercises/ExerciseList.tsx` (the four tabs and the rows, taken out of `ExercisesScreen.tsx`, with an optional marked set and a row action) and use it in both; `VaultScreen.tsx` mounts the builder.
   - Interfaces: `RoutineBuilder({ workout?: VaultWorkout, defaultSets, onClose, onSaved })`; `ExerciseList({ onPick, marked? })`.
   - Behaviour per A1.4.4: the routine view (Back, title, Name, rows with ✕, the native `<select>` of nine minute steps on a cardio row, `3 × 12 · barbell` on a strength row, ADD EXERCISES, the bottom bar with the total and SAVE), the Add exercises view (tap adds at the end, a second tap removes, tick mark on added rows, the same total, DONE), every rule and state listed there, the discard confirm inside the dialog, and the desktop composition with both views side by side.
   - Proof (new `routines` flow, the journey of A1.3): the total reads `0 min · 0 exercises`, then `10 min · 1 exercise` after rowing, `16 min · 2 exercises` after Barbell Squat, `34 min · 5 exercises` after the fifth, `39 min · 5 exercises` with rowing at 15; SAVE without a name shows "Give it a name."; SAVE lists it in the Vault; EDIT → rowing to 20, one removed, one added → the list and total follow after a reload; Back with changes asks "Discard this routine?" and Keep editing keeps them; SAVE offline shows the error line and keeps the builder; a 21st exercise cannot be added; a total over 180 shows "Keep it under 3 hours." and disables SAVE. `desktop` flow: at 1440 the routine sits left of the library and no ADD EXERCISES button exists.
   - Done when: the `routines` flow passes at 375 and its `desktop` steps at 1440.
+
+**Deviations in Phase 2 (7 Dec, from `/simplify`):** `defaultId(newestFirstIds, chosen)` takes the Vault in the order it is listed (the oldest is the last), so no caller reverses it; `buildRoutine` and `editRoutine` are one `writeRoutine(userId, input, id?)` (same return contract: null for a broken limit, undefined for an id that is not the user's); `routine.ts` gains `Item` and `toRows(items, sets)`, the one rule the builder's total and the server's share, and the builder sends its items as stored; `readVault(userId)` returns the list with the sets it was read with (the Vault page reads settings once); `isMine(userId, id)` checks `defaultVaultId`; Vault rows carry `{ name, sets, reps }` or `{ name, minutes }` without pattern and tier (a session row takes them from `patternOf(name)`); `Button` gains size `sm` (the same 44 px height, less side room) for EDIT, MAKE DEFAULT and Delete in one row at 375.
 
 **Gate 2:** lint, `npm test`, `next build` + `next start`; every flow at 375 and 1440 locally, `--width 768` and `--width 1920` (new layouts); look at the Vault, the builder's two views, a routine session and Settings at 375, 1440 and 1920; `/simplify` on the diff; `code-reviewer` (Opus 5.5) on the phase's diff: a schema change and stored user work. Tier full: `ship.mjs` with every flow on `/vault /settings /train /exercises /progress`. Owner sees: he builds a routine on his phone, makes it the default and starts it from the Vault.
 

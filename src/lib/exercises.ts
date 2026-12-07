@@ -139,6 +139,15 @@ export function getExerciseByName(name: string): Exercise | undefined {
   return exercises.find(e => e.name === name)
 }
 
+/** The pattern and tier a session row stores: the generator's for one of the 36, none for any other (spec A1.5). */
+export function patternOf(name: string): { movementPattern: MovementPattern | null; tier: Tier | null } {
+  const p = getPatternExercise(name)
+  return { movementPattern: p?.movementPattern ?? null, tier: p?.tier ?? null }
+}
+
+/** Cardio counts minutes; everything else sets × reps (spec A1.2, tenet 11). */
+export const isCardio = (e: { group: Group }) => e.group === 'cardio'
+
 /** One a session or the Vault may hold: it has the pattern and tier their rows store. */
 export function getPatternExercise(name: string): PatternExercise | undefined {
   return patternExercises.find(e => e.name === name)

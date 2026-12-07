@@ -8,24 +8,30 @@ import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
+import { defaultId, rowLabel, type Sets } from '@/lib/routine'
 import { plural } from '@/lib/time'
 import type { VaultWorkout } from '@/lib/vault'
-
-const meta = (w: VaultWorkout) => `${w.duration} min · ${plural(w.exercises.length, 'exercise')}`
+import { RoutineBuilder } from './RoutineBuilder'
 
 /**
- * Vault (spec 4.9): saved workouts; USE THIS WORKOUT starts a session, Delete removes it. On the phone a row opens its
- * exercises under it; from lg the list sits left and the picked workout (the first until one is picked) right.
+ * Vault (spec 4.9, A1.4.3): the routines built by hand and the workouts saved from a session, newest first. A workout
+ * starts a session, opens in the builder (EDIT), becomes the default Custom starts, or goes. On the phone a row opens
+ * under itself; from lg the list sits left and the picked workout (the first until one is picked) right.
  */
-export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
+export function VaultScreen({ workouts, defaultSets, openNew }: { workouts: VaultWorkout[]; defaultSets: Sets; openNew: boolean }) {
   const router = useRouter()
   const [expandedId, setExpandedId] = useState<string | null>(null) // the phone: the row open under itself
   const [selectedId, setSelectedId] = useState<string | null>(null) // desktop: the one shown on the right
   const [deleted, setDeleted] = useState<string[]>([]) // gone from the screen at once; the page is read again behind it
-  const [busy, setBusy] = useState<'start' | 'delete' | null>(null)
+  const [madeDefault, setMadeDefault] = useState<string | null>(null) // MAKE DEFAULT saved, shown before the page is read again
+  const [busy, setBusy] = useState<'start' | 'delete' | 'default' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [builder, setBuilder] = useState<{ workout?: VaultWorkout; n: number } | null>(openNew ? { n: 0 } : null)
   const shown = workouts.filter((w) => !deleted.includes(w.id))
   const picked = shown.find((w) => w.id === selectedId) ?? shown[0]
+  // The server's rule on what is on screen, so the mark moves at once on MAKE DEFAULT and on deleting the default
+  const def = defaultId(shown.map((w) => w.id), madeDefault ?? workouts.find((w) => w.isDefault)?.id ?? null)
+  const meta = (w: VaultWorkout) => `${w.id === def ? 'Default · ' : ''}${w.minutes} min · ${plural(w.exercises.length, 'exercise')}`
 
   function pick(id: string) {
     setExpandedId((open) => (open === id ? null : id)) // a second tap closes the row
@@ -42,15 +48,22 @@ export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
     setBusy(null)
   }
 
-  async function remove(id: string) {
-    setBusy('delete')
+  /** A change another screen shows: saved, then this page and those kept for Back are read again. */
+  async function change(kind: 'delete' | 'default', id: string) {
+    setBusy(kind)
     setError(null)
-    const res = await api('/api/vault', 'DELETE', { id }).catch(() => null)
+    const res = await (kind === 'delete' ? api('/api/vault', 'DELETE', { id }) : api('/api/settings', 'PUT', { defaultVaultId: id })).catch(() => null)
     if (res?.ok) {
-      setDeleted((d) => [...d, id])
+      if (kind === 'delete') setDeleted((d) => [...d, id])
+      else setMadeDefault(id)
       router.refresh()
     } else setError(OFFLINE.save)
     setBusy(null)
+  }
+
+  function closeBuilder() {
+    setBuilder(null)
+    if (location.search) history.replaceState(null, '', '/vault') // Train's BUILD A ROUTINE opens it once
   }
 
   const body = (w: VaultWorkout) => (
@@ -59,15 +72,21 @@ export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
         {w.exercises.map((x, i) => (
           <li key={i} className="flex items-baseline justify-between gap-3 text-body">
             <span>{x.name}</span>
-            <span className="shrink-0 text-small text-muted tabular-nums">{x.sets} × {x.reps}</span>
+            <span className="shrink-0 text-small text-muted tabular-nums">{rowLabel(x)}</span>
           </li>
         ))}
       </ol>
-      <div className="mt-4 flex items-center gap-4">
-        <Button className="flex-1 lg:flex-none" disabled={busy !== null} onClick={() => start(w.id)}>
+      <div className="mt-4 grid gap-2 lg:flex lg:items-center">
+        <Button disabled={busy !== null} onClick={() => start(w.id)}>
           {busy === 'start' ? 'Starting…' : 'Use this workout'}
         </Button>
-        <Button variant="danger" disabled={busy !== null} onClick={() => remove(w.id)}>Delete</Button>
+        <div className="flex items-center gap-1 lg:flex-1">
+          <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => setBuilder((b) => ({ workout: w, n: (b?.n ?? 0) + 1 }))}>Edit</Button>
+          {w.id !== def && (
+            <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => change('default', w.id)}>Make default</Button>
+          )}
+          <Button variant="danger" size="sm" disabled={busy !== null} onClick={() => change('delete', w.id)} className="ml-auto">Delete</Button>
+        </div>
       </div>
       {error && <ErrorLine className="mt-3">{error}</ErrorLine>}
     </>
@@ -75,9 +94,12 @@ export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
 
   return (
     <Screen>
-      <h1 className="text-display font-bold">Vault</h1>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-display font-bold">Vault</h1>
+        <Button variant="secondary" onClick={() => setBuilder((b) => ({ n: (b?.n ?? 0) + 1 }))}>New routine</Button>
+      </div>
       {!picked ? (
-        <p className="mt-2 text-body text-muted">No saved workouts. Save one from a session with Save to Vault.</p>
+        <p className="mt-2 text-body text-muted">No routines yet. Build one, or save a session with Save to Vault.</p>
       ) : (
         <div className="mt-4 grid items-start gap-4 lg:mt-6 lg:grid-cols-[2fr_3fr]">
           <ul className="grid gap-2">
@@ -112,6 +134,19 @@ export function VaultScreen({ workouts }: { workouts: VaultWorkout[] }) {
             {body(picked)}
           </section>
         </div>
+      )}
+
+      {builder && (
+        <RoutineBuilder
+          key={builder.n}
+          workout={builder.workout}
+          defaultSets={defaultSets}
+          onClose={closeBuilder}
+          onSaved={(saved) => {
+            setSelectedId(saved.id)
+            router.refresh() // the list, Train's Custom line and every page kept for Back
+          }}
+        />
       )}
     </Screen>
   )

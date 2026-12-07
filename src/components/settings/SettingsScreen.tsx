@@ -9,13 +9,17 @@ import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Segmented } from '@/components/ui/Segmented'
 import { Tile } from '@/components/ui/Tile'
 import { api, OFFLINE } from '@/lib/api-client'
-import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
+import { DURATION_OPTIONS } from '@/lib/durations'
 import { formatEuros, membershipPeriod } from '@/lib/membership'
+import { SETS_OPTIONS } from '@/lib/routine'
 import type { Settings } from '@/lib/settings'
 import { formatDate, plural } from '@/lib/time'
 import { MembershipSheet } from './MembershipSheet'
 
 const heading = 'text-small font-bold text-muted'
+const SETS = SETS_OPTIONS.map((value) => ({ value, label: String(value) }))
+/** The settings saved on tap. */
+type Choice = 'defaultDuration' | 'defaultSets'
 
 /** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the account. */
 export function SettingsScreen({ settings: initial, email, openMembership }: {
@@ -26,29 +30,40 @@ export function SettingsScreen({ settings: initial, email, openMembership }: {
   const { signOut } = useClerk()
   const router = useRouter()
   const [settings, setSettings] = useState(initial)
-  const [saved, setSaved] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [status, setStatus] = useState<{ key: Choice; saved: boolean } | null>(null)
   const [sheet, setSheet] = useState({ open: openMembership, n: 0 })
   const hideSaved = useRef<ReturnType<typeof setTimeout>>(undefined)
 
-  async function pick(defaultDuration: Duration) {
-    const before = settings.defaultDuration
-    setSettings((s) => ({ ...s, defaultDuration }))
-    setSaved(false)
-    setFailed(false)
+  /** A choice saved on tap: shown at once, "Saved" briefly; on failure it goes back and says so (spec 4.10, A1.4.7). */
+  async function pick<K extends Choice>(key: K, value: Settings[K]) {
+    const before = settings[key]
+    setSettings((s) => ({ ...s, [key]: value }))
+    setStatus(null)
     try {
-      const res = await api('/api/settings', 'PUT', { defaultDuration })
+      const res = await api('/api/settings', 'PUT', { [key]: value })
       if (res.ok) {
-        setSaved(true)
+        setStatus({ key, saved: true })
         clearTimeout(hideSaved.current)
-        hideSaved.current = setTimeout(() => setSaved(false), 1500)
+        hideSaved.current = setTimeout(() => setStatus((s) => (s?.saved ? null : s)), 1500)
         router.refresh()
         return
       }
     } catch {}
-    setSettings((s) => (s.defaultDuration === defaultDuration ? { ...s, defaultDuration: before } : s))
-    setFailed(true)
+    setSettings((s) => (s[key] === value ? { ...s, [key]: before } : s))
+    setStatus({ key, saved: false })
   }
+
+  /** A tile with a choice saved on tap: its heading, "Saved", the control, the error line. */
+  const choice = <K extends Choice>(key: K, title: string, options: readonly { value: Settings[K]; label: string }[]) => (
+    <Tile>
+      <div className="flex h-5 items-baseline justify-between">
+        <h2 className={heading}>{title}</h2>
+        {status?.key === key && status.saved && <p role="status" className="text-small font-bold text-navy">Saved</p>}
+      </div>
+      <Segmented className="mt-3" label={title} name={key} options={options} value={settings[key]} onChange={(v) => pick(key, v)} />
+      {status?.key === key && !status.saved && <ErrorLine className="mt-3">{OFFLINE.save}</ErrorLine>}
+    </Tile>
+  )
 
   function closeSheet() {
     setSheet((s) => ({ ...s, open: false }))
@@ -61,21 +76,8 @@ export function SettingsScreen({ settings: initial, email, openMembership }: {
     <Screen className="grid content-start gap-3 lg:grid-cols-2 lg:gap-4">
       <h1 className="text-display font-bold lg:col-span-2">Settings</h1>
 
-      <Tile>
-        <div className="flex h-5 items-baseline justify-between">
-          <h2 className={heading}>Default length</h2>
-          {saved && <p role="status" className="text-small font-bold text-navy">Saved</p>}
-        </div>
-        <Segmented
-          className="mt-3"
-          label="Default length"
-          name="default-length"
-          options={DURATION_OPTIONS}
-          value={settings.defaultDuration}
-          onChange={pick}
-        />
-        {failed && <ErrorLine className="mt-3">{OFFLINE.save}</ErrorLine>}
-      </Tile>
+      {choice('defaultDuration', 'Default length', DURATION_OPTIONS)}
+      {choice('defaultSets', 'Sets per exercise', SETS)}
 
       <Tile>
         <h2 className={heading}>Membership</h2>

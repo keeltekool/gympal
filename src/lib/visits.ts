@@ -79,7 +79,7 @@ export type DaySession = {
   title: string | null
   duration: number
   minutes: number
-  exercises: { exerciseName: string; sets: number; reps: number; completed: boolean }[]
+  exercises: { exerciseName: string; sets: number | null; reps: number | null; minutes: number | null; completed: boolean }[]
 }
 export type DayDetail = { date: string; visit: boolean; minutes: number; source: 'workout' | 'manual' | null; sessions: DaySession[] }
 
@@ -89,7 +89,7 @@ export async function dayDetail(userId: string, day: string): Promise<DayDetail>
     closeStale(userId),
     db.select({ id: s.id, source: s.source, title: s.title, duration: s.duration, seconds: SECONDS })
       .from(s).where(countedOn(userId, day)).orderBy(asc(s.startedAt)),
-    db.select({ sessionId: e.sessionId, exerciseName: e.exerciseName, sets: e.sets, reps: e.reps, completed: e.completed })
+    db.select({ sessionId: e.sessionId, exerciseName: e.exerciseName, sets: e.sets, reps: e.reps, minutes: e.minutes, completed: e.completed })
       .from(e).where(inArray(e.sessionId, db.select({ id: s.id }).from(s).where(countedOn(userId, day)))).orderBy(asc(e.orderIndex)),
   ])
   const seconds = rows.reduce((sum, r) => sum + r.seconds, 0)

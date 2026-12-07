@@ -12,12 +12,15 @@ export const userSettings = pgTable(
     membershipStart: date('membership_start', { mode: 'string' }),
     membershipMonths: integer('membership_months'),
     membershipPriceCents: integer('membership_price_cents'),
+    defaultSets: integer('default_sets').notNull().default(3),
+    defaultVaultId: uuid('default_vault_id'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
   (t) => [
     check('user_settings_membership_months_check', sql`${t.membershipMonths} BETWEEN 1 AND 24`),
     check('user_settings_membership_price_check', sql`${t.membershipPriceCents} BETWEEN 0 AND 999999`),
+    check('user_settings_default_sets_check', sql`${t.defaultSets} BETWEEN 1 AND 3`),
   ],
 )
 
@@ -48,15 +51,20 @@ export const workoutExercises = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     sessionId: uuid('session_id').notNull().references(() => workoutSessions.id, { onDelete: 'cascade' }),
     exerciseName: text('exercise_name').notNull(),
-    movementPattern: text('movement_pattern').notNull(),
-    tier: text('tier').notNull(),
-    sets: integer('sets').notNull(),
-    reps: integer('reps').notNull(),
+    movementPattern: text('movement_pattern'),
+    tier: text('tier'),
+    sets: integer('sets'),
+    reps: integer('reps'),
+    minutes: integer('minutes'),
     orderIndex: integer('order_index').notNull(),
     completed: boolean('completed').notNull().default(false),
     completedAt: timestamp('completed_at'),
   },
-  (t) => [index('workout_exercises_session_idx').on(t.sessionId)],
+  (t) => [
+    index('workout_exercises_session_idx').on(t.sessionId),
+    check('workout_exercises_minutes_check', sql`${t.minutes} BETWEEN 5 AND 45`),
+    check('workout_exercises_amount_check', sql`(${t.minutes} IS NULL AND ${t.sets} IS NOT NULL AND ${t.reps} IS NOT NULL) OR (${t.minutes} IS NOT NULL AND ${t.sets} IS NULL AND ${t.reps} IS NULL)`),
+  ],
 )
 
 export const vaultWorkouts = pgTable('vault_workouts', {
@@ -65,5 +73,6 @@ export const vaultWorkouts = pgTable('vault_workouts', {
   name: text('name').notNull(),
   duration: integer('duration').notNull(),
   exercises: json('exercises').notNull(),
+  custom: boolean('custom').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })

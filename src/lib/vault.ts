@@ -1,61 +1,144 @@
-// Saved workouts (spec 4.9). Every statement filters on the signed-in user. What a row stores came from a phone, so
-// it is read through the catalog: only an exercise's name is trusted (Gate 1 review I5).
+// The Vault (spec 4.9, A1.4.3, A1.5): workouts saved from a session and routines built by hand. Every statement
+// filters on the signed-in user. What a row stores came from a phone, so it is read through the catalog: only an
+// exercise's name, a cardio row's minutes and a saved row's sets × reps are taken, each checked against its range.
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { vaultWorkouts as v } from '@/db/schema'
-import { isDuration } from './durations'
-import { getPatternExercise } from './exercises'
+import { userSettings, vaultWorkouts as v } from '@/db/schema'
+import { getExerciseByName, isCardio } from './exercises'
+import {
+  CARDIO_DEFAULT, defaultId, isCardioMinutes, isSets, MAX_EXERCISES, MAX_NAME, MAX_TOTAL, toRows, totalMinutes,
+  type Item, type Row, type Sets,
+} from './routine'
 
-export type VaultExercise = { name: string; movementPattern: string; tier: string; sets: number; reps: number }
-export type VaultWorkout = { id: string; name: string; duration: number; exercises: VaultExercise[] }
+export type VaultWorkout = { id: string; name: string; custom: boolean; isDefault: boolean; minutes: number; exercises: Row[] }
 
-const MAX_EXERCISES = 20
-const MAX_NAME = 80
 /** A whole number from 1 to max, or undefined. */
 const whole = (n: unknown, max: number) => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max ? (n as number) : undefined)
 
-/** A stored exercise list as the app uses it: the 36 pattern exercises only, pattern and tier from the catalog, sane sets × reps. */
-export function vaultExercises(stored: unknown): VaultExercise[] {
+/**
+ * A stored exercise list as the app uses it: catalog exercises only; cardio by its minutes (10 when they are not a
+ * step); strength in a built routine (`sets` given) at Settings' sets × 12, in a saved workout (`sets` null) at its own
+ * sane sets × reps (3 × 12 when not).
+ */
+function readRows(stored: unknown, sets: Sets | null): Row[] {
   if (!Array.isArray(stored)) return []
-  return stored.slice(0, MAX_EXERCISES).flatMap((x): VaultExercise[] => {
-    const { name, sets, reps } = (x ?? {}) as { name?: unknown; sets?: unknown; reps?: unknown }
-    const ex = typeof name === 'string' ? getPatternExercise(name) : undefined
-    return ex ? [{ name: ex.name, movementPattern: ex.movementPattern, tier: ex.tier, sets: whole(sets, 10) ?? 3, reps: whole(reps, 50) ?? 12 }] : []
+  return stored.slice(0, MAX_EXERCISES).flatMap((x): Row[] => {
+    const { name, sets: s, reps, minutes } = (x ?? {}) as Record<string, unknown>
+    const ex = typeof name === 'string' ? getExerciseByName(name) : undefined
+    if (!ex) return []
+    if (isCardio(ex)) return [{ name: ex.name, minutes: isCardioMinutes(minutes) ? minutes : CARDIO_DEFAULT }]
+    return sets ? toRows([{ name: ex.name }], sets) : [{ name: ex.name, sets: whole(s, 10) ?? 3, reps: whole(reps, 50) ?? 12 }]
   })
 }
 
-const toWorkout = (row: typeof v.$inferSelect): VaultWorkout => ({ id: row.id, name: row.name, duration: row.duration, exercises: vaultExercises(row.exercises) })
 const mine = (userId: string, id: string) => and(eq(v.id, id), eq(v.clerkUserId, userId))
+const lock = (userId: string) => db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`)
+// Newest first; the id breaks a tie, so "the oldest" is always the same row
+const workoutsOf = (userId: string) => db.select().from(v).where(eq(v.clerkUserId, userId)).orderBy(desc(v.createdAt), desc(v.id))
+const settingsOf = (userId: string) =>
+  db.select({ sets: userSettings.defaultSets, vaultId: userSettings.defaultVaultId }).from(userSettings).where(eq(userSettings.clerkUserId, userId))
+type SettingsRow = Awaited<ReturnType<typeof settingsOf>>[number] | undefined
 
-/** The user's saved workouts, newest first. */
-export async function listVault(userId: string): Promise<VaultWorkout[]> {
-  return (await db.select().from(v).where(eq(v.clerkUserId, userId)).orderBy(desc(v.createdAt))).map(toWorkout)
+const setsOf = (st: SettingsRow): Sets => (isSets(st?.sets) ? st.sets : 3)
+
+/** The Vault as shown: rows read through the catalog, a built routine's total computed, the default marked. */
+function toList(rows: (typeof v.$inferSelect)[], st: SettingsRow): VaultWorkout[] {
+  const sets = setsOf(st)
+  const def = defaultId(rows.map((r) => r.id), st?.vaultId ?? null)
+  return rows.map((row) => {
+    const exercises = readRows(row.exercises, row.custom ? sets : null)
+    return { id: row.id, name: row.name, custom: row.custom, isDefault: row.id === def, minutes: row.custom ? totalMinutes(exercises) : row.duration, exercises }
+  })
 }
 
-/** One of the user's saved workouts; undefined when it is not theirs. */
+/** The user's Vault, newest first, and the Sets per exercise it was read with: one round trip. */
+export async function readVault(userId: string): Promise<{ workouts: VaultWorkout[]; sets: Sets }> {
+  const [rows, [st]] = await db.batch([workoutsOf(userId), settingsOf(userId)])
+  return { workouts: toList(rows, st), sets: setsOf(st) }
+}
+
+/** The user's Vault, newest first. */
+export const listVault = async (userId: string) => (await readVault(userId)).workouts
+
+/** One of the user's workouts as shown; undefined when it is not theirs. */
 export async function getVaultWorkout(userId: string, id: string): Promise<VaultWorkout | undefined> {
-  const [row] = await db.select().from(v).where(mine(userId, id))
-  return row && toWorkout(row)
+  return (await listVault(userId)).find((w) => w.id === id)
+}
+
+/** Whether the workout is the user's (MAKE DEFAULT on a workout deleted elsewhere, or someone else's, is not found). */
+export const isMine = async (userId: string, id: string) => (await db.select({ id: v.id }).from(v).where(mine(userId, id))).length > 0
+
+/** The workout Custom on Train starts (A1.5, "Default workout"); null for an empty Vault. */
+export async function getDefaultWorkout(userId: string): Promise<VaultWorkout | null> {
+  return (await listVault(userId)).find((w) => w.isDefault) ?? null
 }
 
 /**
- * Saves a workout: a name, a length of 30, 45 or 60 and at least one catalog exercise (name, sets, reps are what a
- * row keeps). Null when the input is not that. The same workout saved again (a retry after a lost reply, a second
- * device) is the row already there: one round trip, insert-if-absent then read, behind the per-user lock.
+ * A routine from the builder: `{ name, exercises: [{ name } | { name, minutes }] }`. Null when a limit of A1.5 breaks:
+ * a name of 1 to 80, 1 to 20 catalog exercises each once, cardio with a minutes step, strength without minutes, a
+ * total of at most 180 at the user's sets. Returns what to store (names and cardio minutes: its sets follow Settings).
+ */
+function routineInput(input: Record<string, unknown>, sets: Sets) {
+  const name = typeof input.name === 'string' ? input.name.trim() : ''
+  const list = input.exercises
+  if (!name || name.length > MAX_NAME || !Array.isArray(list) || list.length < 1 || list.length > MAX_EXERCISES) return null
+  const items: Item[] = []
+  for (const x of list) {
+    const { name: n, minutes } = (x ?? {}) as Record<string, unknown>
+    const ex = typeof n === 'string' ? getExerciseByName(n) : undefined
+    if (!ex || items.some((i) => i.name === ex.name)) return null
+    if (isCardio(ex) ? !isCardioMinutes(minutes) : minutes !== undefined) return null
+    items.push(isCardio(ex) ? { name: ex.name, minutes: minutes as number } : { name: ex.name })
+  }
+  const total = totalMinutes(toRows(items, sets))
+  return total > MAX_TOTAL ? null : { name, total, stored: JSON.stringify(items) }
+}
+
+/**
+ * Builds a routine (no `id`) or replaces a workout's name and list from the builder (`id`; it becomes a built routine,
+ * A1.5 "Editing"). Null for input that breaks a limit, undefined when the id is not the user's (deleted on another
+ * device, or someone else's). Two round trips: the limit depends on the user's sets.
+ */
+export async function writeRoutine(userId: string, input: Record<string, unknown>, id?: string): Promise<VaultWorkout | null | undefined> {
+  const [st] = await settingsOf(userId)
+  const routine = routineInput(input, setsOf(st))
+  if (!routine) return null
+  const values = { name: routine.name, duration: routine.total, exercises: sql`${routine.stored}::json`, custom: true }
+  const [, written, rows, [after]] = await db.batch([
+    lock(userId),
+    id
+      ? db.update(v).set(values).where(mine(userId, id)).returning({ id: v.id })
+      : db.insert(v).values({ clerkUserId: userId, ...values }).returning({ id: v.id }),
+    workoutsOf(userId),
+    settingsOf(userId),
+  ])
+  return written.length ? toList(rows, after).find((w) => w.id === written[0].id) : undefined
+}
+
+/**
+ * Save to Vault (A1.5): what the session shows, as a fixed workout: a name, a length of 5 to 180 and at least one
+ * catalog exercise. Null when the input is not that. A workout of that name that would start with exactly these rows
+ * and length is returned instead of a new one (a retry after a lost reply, a second device, a routine saved from its
+ * own session); the insert re-checks the same snapshot behind the per-user lock, so two saves at once add one row.
  */
 export async function saveToVault(userId: string, input: Record<string, unknown>): Promise<VaultWorkout | null> {
   const name = typeof input.name === 'string' ? input.name.trim() : ''
-  const duration = input.duration
-  const exercises = JSON.stringify(vaultExercises(input.exercises).map(({ name, sets, reps }) => ({ name, sets, reps })))
-  if (!name || name.length > MAX_NAME || !isDuration(duration) || exercises === '[]') return null
-  const same = and(eq(v.clerkUserId, userId), eq(v.name, name), eq(v.duration, duration), sql`${v.exercises}::jsonb = ${exercises}::jsonb`)
-  const [, , [row]] = await db.batch([
-    db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`),
+  const duration = whole(input.duration, MAX_TOTAL)
+  const rows = readRows(input.exercises, null)
+  if (!name || name.length > MAX_NAME || !duration || duration < 5 || !rows.length) return null
+  const same = (w: VaultWorkout) => w.name === name && w.minutes === duration && JSON.stringify(w.exercises) === JSON.stringify(rows)
+  const existing = (await listVault(userId)).find(same)
+  if (existing) return existing
+  const stored = JSON.stringify(rows)
+  const snapshot = and(eq(v.clerkUserId, userId), eq(v.name, name), eq(v.duration, duration), eq(v.custom, false), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
+  const [, , rowsAfter, [st]] = await db.batch([
+    lock(userId),
     db.execute(sql`INSERT INTO ${v} (clerk_user_id, name, duration, exercises)
-      SELECT ${userId}, ${name}, ${duration}, ${exercises}::json WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${same})`),
-    db.select().from(v).where(same).limit(1),
+      SELECT ${userId}, ${name}, ${duration}, ${stored}::json WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${snapshot})`),
+    workoutsOf(userId),
+    settingsOf(userId),
   ])
-  return toWorkout(row)
+  return toList(rowsAfter, st).find(same) ?? null
 }
 
 /** Deletes one of the user's saved workouts; another user's id changes nothing (spec §9, finding C7). */

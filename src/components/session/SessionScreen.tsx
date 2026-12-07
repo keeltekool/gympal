@@ -9,7 +9,7 @@ import { HeroTile } from '@/components/ui/Tile'
 import { Screen } from '@/components/shell/Screen'
 import { ExerciseDetail } from '@/components/exercise-detail'
 import { applyOp, clearLocal, flush, readLocal, REFUSED, writeLocal, type Op } from '@/lib/active-session'
-import { getExerciseByName, type MovementPattern } from '@/lib/exercises'
+import { getExerciseByName } from '@/lib/exercises'
 import { api, OFFLINE } from '@/lib/api-client'
 import type { Session, SessionExercise } from '@/lib/sessions'
 import { pickSwapExercise, swapCandidates } from '@/lib/workout-generator'
@@ -115,9 +115,9 @@ export function SessionScreen({ initial }: { initial: Session }) {
   }
 
   const names = session.exercises.map((x) => x.exerciseName)
-  const canSwap = (x: SessionExercise) => swapCandidates(x.exerciseName, x.movementPattern as MovementPattern, names).length > 0
+  const canSwap = (x: SessionExercise) => swapCandidates(x.exerciseName, names).length > 0
   function swap(x: SessionExercise) {
-    const to = pickSwapExercise(x.exerciseName, x.movementPattern as MovementPattern, names)
+    const to = pickSwapExercise(x.exerciseName, names)
     if (to) change({ exerciseId: x.id, swapTo: to.name })
   }
 
@@ -139,7 +139,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
     const res = await api('/api/vault', 'POST', {
       name: title,
       duration: session.duration,
-      exercises: session.exercises.map((x) => ({ name: x.exerciseName, sets: x.sets, reps: x.reps })),
+      exercises: session.exercises.map((x) => (x.minutes ? { name: x.exerciseName, minutes: x.minutes } : { name: x.exerciseName, sets: x.sets, reps: x.reps })),
     }).catch(() => null)
     if (!res?.ok) return setActionError(OFFLINE.save)
     router.refresh() // a Vault page kept for Back must list it (Gate 3 review I1)
@@ -239,7 +239,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
         onEnd={end}
         onKeepGoing={() => setEndOpen(false)}
       />
-      {detail && info && <ExerciseDetail exercise={{ ...info, sets: detail.sets, reps: detail.reps }} onClose={() => setDetailId(null)} />}
+      {detail && info && <ExerciseDetail exercise={{ ...info, sets: detail.sets ?? undefined, reps: detail.reps ?? undefined }} onClose={() => setDetailId(null)} />}
     </>
   )
 }

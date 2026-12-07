@@ -7,6 +7,7 @@ import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Sheet } from '@/components/ui/Sheet'
 import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
+import { rowLabel } from '@/lib/routine'
 import { formatDay } from '@/lib/time'
 import type { DayDetail } from '@/lib/visits'
 
@@ -114,7 +115,7 @@ export function DaySheet({ day, visit, loaded, open, onClose, onChanged }: {
                             {e.exerciseName}
                             <span className="sr-only">{e.completed ? ', done' : ', not done'}</span>
                           </span>
-                          <span className="shrink-0 text-small text-muted tabular-nums">{e.sets} × {e.reps}</span>
+                          <span className="shrink-0 text-small text-muted tabular-nums">{rowLabel(e)}</span>
                         </li>
                       ))}
                     </ul>
