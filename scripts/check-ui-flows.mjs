@@ -321,6 +321,10 @@ const flows = {
     await call(page, 'PUT', '/api/settings', { defaultSets: 2 })
     w = await vaultItem(legsId)
     ok(w?.minutes === 31 && w.exercises.slice(1).every((x) => x.sets === 2 && x.reps === 12), t('routines: Sets per exercise 2 → 31 min, rows 2 × 12'), w)
+    // Flow 18, review focus 4: Sets changed between building and starting; the session runs at the new sets
+    r = await call(page, 'POST', '/api/session', { vaultId: legsId })
+    ok(r.body?.duration === 31 && r.body.exercises.slice(1).every((x) => x.sets === 2 && x.reps === 12), t('sessions: a routine started at 2 sets runs 31 min with 2 × 12 rows'), r.body)
+    await clearSessions()
     await call(page, 'PUT', '/api/settings', { defaultSets: 3 })
     const upper = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Upper day', exercises: [{ name: 'Pullups' }, { name: 'Barbell Curl' }] })).body
     ok(upper?.isDefault === false && (await vaultItem(legsId))?.isDefault === true, t('routines: a second routine is not the default'), upper)
@@ -352,6 +356,9 @@ const flows = {
     ]
     const [theirsAfter] = await sql`SELECT name FROM vault_workouts WHERE id = ${theirs.id}`
     ok(notMine.every((x) => x === 404) && theirsAfter?.name === 'Theirs', t('routines: another user\'s workout → 404 on EDIT and as the default, unchanged'), notMine)
+    // Gate 2 review m3, red on 5a8af31 (404): a defaultVaultId that is not an id is a bad value
+    r = await call(page, 'PUT', '/api/settings', { defaultVaultId: 'not-an-id' })
+    ok(r.status === 400, t('routines: a defaultVaultId that is not an id → 400 (Gate 2 review m3)'), r.status)
     await call(page, 'DELETE', '/api/vault', { id: upper?.id })
     ok((await vaultItem(legsId))?.isDefault === true, t('routines: deleting the default hands it to the oldest'))
     ok((await call(page, 'PUT', '/api/vault', { id: upper?.id, name: 'Back', exercises: [{ name: 'Pullups' }] })).status === 404, t('routines: EDIT of a workout deleted elsewhere → 404 (review focus 3)'))
@@ -418,6 +425,26 @@ const flows = {
     ok((await call(page, 'GET', '/api/session')).body === null, t('sessions: a 180-min routine open 4 h is not running any more'))
     const [closed180] = await sql`SELECT actual_duration, completed_at - started_at = interval '180 minutes' AS at_plan FROM workout_sessions WHERE id = ${s5?.id ?? null}`
     ok(closed180?.actual_duration === 10800 && closed180.at_plan, t('sessions: the 3-hour rule closes it at its 180 min'), closed180)
+    await clearSessions()
+    // Gate 2 review I1, red on 5a8af31: a routine saved at 1 set (169 min) reads 237 min at 3 sets; its session still
+    // runs at most 180 min, so the forgotten-End rule closes it 3 hours in, not 237 minutes after its start
+    await call(page, 'PUT', '/api/settings', { defaultSets: 1 })
+    const big = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Big', exercises: [...CARDIO.map((name) => ({ name, minutes: 45 })), ...STRENGTH.slice(0, 17).map((name) => ({ name }))] })).body
+    await call(page, 'PUT', '/api/settings', { defaultSets: 3 })
+    const s6 = (await call(page, 'POST', '/api/session', { vaultId: big?.id })).body
+    ok(big?.minutes === 169 && s6?.duration === 180, t('sessions: a routine read past 180 min starts at 180 (Gate 2 review I1)'), { built: big?.minutes, started: s6?.duration })
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '4 hours' WHERE id = ${s6?.id ?? null}`
+    await call(page, 'GET', '/api/session')
+    const [closedBig] = await sql`SELECT actual_duration, completed_at - started_at = interval '180 minutes' AS at_plan FROM workout_sessions WHERE id = ${s6?.id ?? null}`
+    ok(closedBig?.actual_duration === 10800 && closedBig.at_plan, t('sessions: left running, it closes at 180 min (Gate 2 review I1)'), closedBig)
+    await clearSessions()
+    // Gate 2 review m1, red on 5a8af31 (400): Save to Vault from a 2-minute routine's own session counts as saved
+    await call(page, 'PUT', '/api/settings', { defaultSets: 1 })
+    const tiny = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Tiny', exercises: [{ name: 'Pullups' }] })).body
+    const s7 = (await call(page, 'POST', '/api/session', { vaultId: tiny?.id })).body
+    r = await call(page, 'POST', '/api/vault', { name: 'Tiny', duration: s7?.duration, exercises: [{ name: 'Pullups', sets: 1, reps: 12 }] })
+    ok(s7?.duration === 2 && r.status === 200 && r.body?.id === tiny?.id, t('sessions: Save to Vault of a 2-min routine\'s own session counts as saved (Gate 2 review m1)'), { duration: s7?.duration, status: r.status })
+    await call(page, 'PUT', '/api/settings', { defaultSets: 3 })
     await clearSessions()
     await clearVault()
     await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
@@ -1327,6 +1354,18 @@ const flows = {
     await shown.getByRole('button', { name: 'Make default' }).click()
     ok(await seen(shown.getByText('Couldn\'t save. Check your connection.')) && (await vaultMeta(page, 'Upper day')).startsWith('Default · '), t('offline: MAKE DEFAULT says it could not save and the mark stays'))
     await ctx.setOffline(false)
+    // Gate 2 review m4, red on 5a8af31: after MAKE DEFAULT here, a default chosen on another device shows once the page
+    // is read again (here by a Delete), instead of this screen's own choice
+    await call(page, 'POST', '/api/vault', { custom: true, name: 'Third', exercises: [{ name: 'Plank' }] })
+    await page.reload()
+    shown = await open('Row and legs')
+    await shown.getByRole('button', { name: 'Make default' }).click()
+    await until(async () => (await vaultMeta(page, 'Row and legs')).startsWith('Default · '))
+    await call(page, 'PUT', '/api/settings', { defaultVaultId: upperSaved.body?.id })
+    shown = await open('Third')
+    await shown.getByRole('button', { name: 'Delete' }).click()
+    ok(await until(async () => (await vaultMeta(page, 'Upper day')) === 'Default · 12 min · 2 exercises' && !(await vaultMeta(page, 'Row and legs')).startsWith('Default')),
+      t('vault: a default made on another device shows after the page is read again (Gate 2 review m4)'), [await vaultMeta(page, 'Upper day'), await vaultMeta(page, 'Row and legs')])
     shown = await open('Upper day')
     await shown.getByRole('button', { name: 'Delete' }).click()
     ok(await until(async () => (await vaultMeta(page, 'Row and legs')) === 'Default · 39 min · 5 exercises'), t('vault: deleting the default hands the mark to the oldest'))

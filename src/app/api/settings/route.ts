@@ -36,7 +36,8 @@ export async function PUT(req: Request) {
     }
     case 'defaultVaultId': {
       const id = b.defaultVaultId
-      if (!isId(id) || !(await isMine(userId, id))) return notFound()
+      if (!isId(id)) return badRequest('defaultVaultId must be a workout id')
+      if (!(await isMine(userId, id))) return notFound()
       return json(await saveSettings(userId, { defaultVaultId: id }))
     }
   }

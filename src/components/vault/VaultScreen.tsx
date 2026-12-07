@@ -23,14 +23,16 @@ export function VaultScreen({ workouts, defaultSets, openNew }: { workouts: Vaul
   const [expandedId, setExpandedId] = useState<string | null>(null) // the phone: the row open under itself
   const [selectedId, setSelectedId] = useState<string | null>(null) // desktop: the one shown on the right
   const [deleted, setDeleted] = useState<string[]>([]) // gone from the screen at once; the page is read again behind it
-  const [madeDefault, setMadeDefault] = useState<string | null>(null) // MAKE DEFAULT saved, shown before the page is read again
+  // MAKE DEFAULT saved, shown until the page is read again; then the server's mark wins (another device may have moved it)
+  const [madeDefault, setMadeDefault] = useState<{ id: string; on: VaultWorkout[] } | null>(null)
   const [busy, setBusy] = useState<'start' | 'delete' | 'default' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [builder, setBuilder] = useState<{ workout?: VaultWorkout; n: number } | null>(openNew ? { n: 0 } : null)
   const shown = workouts.filter((w) => !deleted.includes(w.id))
   const picked = shown.find((w) => w.id === selectedId) ?? shown[0]
   // The server's rule on what is on screen, so the mark moves at once on MAKE DEFAULT and on deleting the default
-  const def = defaultId(shown.map((w) => w.id), madeDefault ?? workouts.find((w) => w.isDefault)?.id ?? null)
+  const chosen = madeDefault?.on === workouts ? madeDefault.id : (workouts.find((w) => w.isDefault)?.id ?? null)
+  const def = defaultId(shown.map((w) => w.id), chosen)
   const meta = (w: VaultWorkout) => `${w.id === def ? 'Default · ' : ''}${w.minutes} min · ${plural(w.exercises.length, 'exercise')}`
 
   function pick(id: string) {
@@ -55,7 +57,7 @@ export function VaultScreen({ workouts, defaultSets, openNew }: { workouts: Vaul
     const res = await (kind === 'delete' ? api('/api/vault', 'DELETE', { id }) : api('/api/settings', 'PUT', { defaultVaultId: id })).catch(() => null)
     if (res?.ok) {
       if (kind === 'delete') setDeleted((d) => [...d, id])
-      else setMadeDefault(id)
+      else setMadeDefault({ id, on: workouts })
       router.refresh()
     } else setError(OFFLINE.save)
     setBusy(null)
@@ -96,7 +98,8 @@ export function VaultScreen({ workouts, defaultSets, openNew }: { workouts: Vaul
     <Screen>
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-display font-bold">Vault</h1>
-        <Button variant="secondary" onClick={() => setBuilder((b) => ({ n: (b?.n ?? 0) + 1 }))}>New routine</Button>
+        {/* The main action of an empty Vault; beside a workout's USE THIS WORKOUT it steps back */}
+        <Button variant={picked ? 'secondary' : 'primary'} onClick={() => setBuilder((b) => ({ n: (b?.n ?? 0) + 1 }))}>New routine</Button>
       </div>
       {!picked ? (
         <p className="mt-2 text-body text-muted">No routines yet. Build one, or save a session with Save to Vault.</p>

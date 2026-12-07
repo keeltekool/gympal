@@ -125,10 +125,12 @@ export async function saveToVault(userId: string, input: Record<string, unknown>
   const name = typeof input.name === 'string' ? input.name.trim() : ''
   const duration = whole(input.duration, MAX_TOTAL)
   const rows = readRows(input.exercises, null)
-  if (!name || name.length > MAX_NAME || !duration || duration < 5 || !rows.length) return null
+  if (!name || name.length > MAX_NAME || !duration || !rows.length) return null
   const same = (w: VaultWorkout) => w.name === name && w.minutes === duration && JSON.stringify(w.exercises) === JSON.stringify(rows)
   const existing = (await listVault(userId)).find(same)
+  // A routine's own session counts as saved whatever its length (a 2-minute one too; Gate 2 review m1); a new snapshot is 5 min or more
   if (existing) return existing
+  if (duration < 5) return null
   const stored = JSON.stringify(rows)
   const snapshot = and(eq(v.clerkUserId, userId), eq(v.name, name), eq(v.duration, duration), eq(v.custom, false), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
   const [, , rowsAfter, [st]] = await db.batch([

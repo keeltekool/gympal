@@ -7,7 +7,7 @@ import { db } from '@/db'
 import { workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import type { Duration } from './durations'
 import { patternOf } from './exercises'
-import type { Row } from './routine'
+import { MAX_TOTAL, type Row } from './routine'
 import { MIN_SECONDS } from './session-clock'
 import { getVaultWorkout } from './vault'
 import { closeStale } from './visits'
@@ -89,9 +89,11 @@ async function plan(userId: string, input: StartInput): Promise<{ duration: numb
     return { duration: input.minutes, title: null, list: generateWorkout({ duration: input.minutes, recentExercises: await recentNames(userId) }) }
   }
   // Read through the catalog (vault.ts) as shown at this moment: a workout that is not the user's, or holds no usable
-  // exercise, starts nothing; a built routine's length is its total (A1.5, "Starting a session from the Vault")
+  // exercise, starts nothing; a built routine's length is its total (A1.5, "Starting a session from the Vault"), at most
+  // 3 hours: a routine saved within the limit can read past it once Sets per exercise goes up, and the forgotten-End
+  // rule must still close the session 3 hours in (Gate 2 review I1)
   const vault = await getVaultWorkout(userId, input.vaultId)
-  return vault?.exercises.length ? { duration: vault.minutes, title: vault.name, list: vault.exercises.map(fromVault) } : null
+  return vault?.exercises.length ? { duration: Math.min(vault.minutes, MAX_TOTAL), title: vault.name, list: vault.exercises.map(fromVault) } : null
 }
 
 /**
