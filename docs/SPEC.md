@@ -829,7 +829,7 @@ Unchanged. Every Vault and settings statement filters on the signed-in user. A `
 - ❌ A per-exercise countdown for cardio. The row is ticked when done; the session clock is the only clock.
 - ❌ Changing a cardio exercise's minutes during a session (edit the routine instead). Suggested by the builder, not asked for.
 - ❌ Custom as a choice of Settings' default length. Suggested by the builder, not asked for.
-- ❌ Reordering a routine's exercises by dragging. The order is the order added; a session is ticked in any order anyway.
+- ❌ Reordering a routine's exercises by dragging. The order is the order added; a session is ticked in any order anyway. **Superseded 7 Dec 2026 by the owner: see "Spec update 2: drag to reorder" at the end.**
 - ❌ The same exercise twice in one routine.
 - ❌ Opening the exercise detail from the builder's Add exercises view (the Exercises tab has it).
 - ❌ A confirm step before Delete in the Vault: the owner's pending decision from 6 Dec 2026, not decided here.
@@ -905,3 +905,86 @@ Tab counts after the addition: Upper 19 + 12 = 31, Lower 14 + 4 = 18, Core 3 + 3
 
 **Proposed and dropped on 7 Dec 2026 (do not propose again):** the whole strength category (548 more); six cardio machines (elliptical, Stairmaster, walking added to the three); a search field and muscle filters for the library (only needed for hundreds of exercises); giving the new exercises movement patterns and tiers so the generator uses them.
 
+
+# Spec update 2 (7 Dec 2026): drag to reorder in the routine builder
+
+| | |
+|---|---|
+| Status | The owner's ask of 7 Dec 2026, after the routines and cardio update shipped. Replaces the exclusion "Reordering a routine's exercises by dragging" in A1.11. No review page, as for the routines and cardio update |
+| Build plan | `docs/plans/2026-12-07-routine-drag-reorder.md` |
+
+Sections `U2.n` mirror the spec's sections. Everything not named here stays as the spec and Addendum 1 describe it.
+
+## U2.1 Why this exists
+
+**The owner's words (7 Dec 2026):** "inside the routine building I need functionality of drag and drop to new place the selected exercise. Example I added rowing it was placed at the end of list i need it to be first. This is mobile feature i need to push and drag to new spot in lineup."
+
+**Today:** the builder lists exercises in the order they were tapped (A1.4.4). The only way to put rowing first is to remove the others and add them again after it. The order matters: the Vault lists a routine in this order and a session started from it shows its rows in this order.
+
+## U2.2 Design tenets (added)
+
+15. **One control per row.** The builder gains a grip on each row and nothing else. The Add exercises view, the total, SAVE, the limits and every other screen stay as they are.
+16. **The routine's order is its order everywhere.** The builder, the Vault and the session show the same order; SAVE stores it.
+
+## U2.3 How it works (phone)
+
+1. Vault, EDIT on `Row and legs` (or a new routine). The list reads `Barbell Squat`, `Leg Extensions`, `Rowing, Stationary`.
+2. He presses the grip at the left of `Rowing, Stationary` and holds it a moment (a quarter of a second). The row lifts: it follows his finger above the others.
+3. He drags it up. The other rows slide down to make room. Near the top or the bottom edge the list scrolls by itself.
+4. He lets go above `Barbell Squat`. The list reads `Rowing, Stationary`, `Barbell Squat`, `Leg Extensions`. The total does not change.
+5. SAVE. The Vault lists rowing first; USE THIS WORKOUT or Custom on Train starts a session whose first row is rowing.
+
+A finger on the name, the photo or the minutes picker scrolls the list as today; only the grip moves a row.
+
+```
+Today                                     With the grip
+┌─────────────────────────────────┐       ┌─────────────────────────────────┐
+│ [img] Barbell Squat           ✕ │       │ ⠿ [img] Barbell Squat         ✕ │
+│       3 × 12 · Barbell          │       │         3 × 12 · Barbell        │
+│ [img] Leg Extensions          ✕ │       │ ⠿ [img] Leg Extensions        ✕ │
+│       3 × 12 · Machine          │       │         3 × 12 · Machine        │
+│ [img] Rowing, Stationary      ✕ │       │ ⠿ [img] Rowing, Stationary    ✕ │
+│       [ 10 min ▾ ]              │       │         [ 10 min ▾ ]            │
+└─────────────────────────────────┘       └─────────────────────────────────┘
+```
+
+## U2.4 Screens: the routine builder (changes A1.4.4)
+
+- **The grip:** a button at the left of every row of the routine view: the six-dot grip icon (lucide `GripVertical`, the app's icon set), muted, a 44 × 44 px target. No visible label; its name for screen readers is "Move Rowing, Stationary".
+- **Touch (phone):** press and hold the grip for about 250 ms, then drag. Moving the finger more than a few pixels before that is a scroll, not a drag.
+- **Mouse (desktop):** drag the grip at once.
+- **Keyboard:** Tab to a grip, Space picks the row up, the arrow keys move it, Space drops it, Escape puts it back. A screen reader hears where the row is.
+- **While dragging:** the dragged row follows the pointer above the others, drawn as a white tile with a navy outline (no shadow, spec tenets); the other rows slide aside; the list scrolls near its edges.
+- **Drop:** the list takes the new order. A drag that is cancelled (Escape) leaves the order as it was.
+- **A reorder is a change:** Back asks "Discard this routine?" or "Discard your changes?" as for any other change; SAVE's error line clears as for any other change.
+- **Saving:** while SAVE runs, the grips are disabled with everything else.
+- **Desktop (lg):** the same grip in the routine column of the centred dialog. The library column is unchanged.
+- **Unchanged:** the Add exercises view (a tapped exercise goes to the end), ✕, the minutes picker, the total, the limits, the empty state.
+
+## U2.5 Data model
+
+No change. A routine's `exercises` list is stored in its order already; SAVE sends the list in the new order (`POST /api/vault` for a new routine, `PUT /api/vault` for an edited one). A session copies the order (`order_index`). A workout saved from a session becomes a built routine on SAVE, as for any EDIT (A1.5 "Editing").
+
+## U2.6 User flows
+
+24. **Move rowing first:** EDIT a routine listing squat, leg extensions, rowing; hold rowing's grip and drag it above the squat; the list reads rowing, squat, leg extensions and the total is unchanged; SAVE; the Vault lists rowing first; USE THIS WORKOUT opens a session whose first row is rowing.
+25. **Scroll, not drag:** a finger on a row's name moves the list, never the row.
+26. **Change of mind:** drag, then Back: "Discard your changes?"; Keep editing keeps the new order.
+27. **Keyboard (desktop):** Tab to rowing's grip, Space, ArrowUp twice, Space: rowing is first.
+
+## U2.7 Architecture
+
+- **New packages:** `@dnd-kit/react` and `@dnd-kit/helpers`, both exactly `0.5.3` (pinned: pre-1.0). Checked 7 Dec 2026 (npm, Context7 `/websites/dndkit`):
+  - `@dnd-kit/react` 0.5.3, published 31 Oct 2026, declares React 18 and 19. `DragDropProvider` around the list; `useSortable({ id, index })` per row returns `ref`, `handleRef` (the grip), `isDragging`; `move(items, event)` from `@dnd-kit/helpers` reorders the array on `onDragEnd` and leaves it on a cancelled drag.
+  - Built in by default: the pointer sensor (touch: 250 ms hold, 5 px tolerance; mouse on a handle: at once), the keyboard sensor, auto-scrolling, screen-reader announcements, and a Feedback plugin that lifts the dragged element into the browser's top layer with the Popover API, the layer the builder's modal `<dialog>` lives in.
+  - The classic `@dnd-kit/core` 6.3.1 with `@dnd-kit/sortable` 10.0.0 was last published in December 2024; the new line is the maintained one.
+  - Context7 served the current documentation, not a 0.5.3 snapshot: the build checks every API it uses against the installed package's types.
+- **Code:** only `src/components/vault/RoutineBuilder.tsx` changes (a row component with `useSortable`, the provider around the list). The library loads with the builder only.
+- **Tests:** the `routines` flow gains flows 24 to 27: a touch drag at 375 (a held touch on the grip, then moves, sent as real touch events), a scroll on a name that leaves the order, Back asking after a reorder, SAVE and the order in the Vault and the session; a mouse drag and the keyboard path at 1440.
+
+## U2.8 Constraints and exclusions
+
+- ❌ Dragging from anywhere on the row (a long press on the whole row): the row holds the minutes picker and ✕, and the list must keep scrolling under a finger.
+- ❌ Reordering in the Vault's list of workouts, in a running session, or in the Add exercises view.
+- ❌ Move up / move down buttons beside the grip (the keyboard path covers it without new controls).
+- ❌ Haptic feedback, sounds, or an animation beyond the library's own sliding.
