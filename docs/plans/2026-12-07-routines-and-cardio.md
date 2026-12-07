@@ -131,7 +131,7 @@ Owner sees: NEW ROUTINE and the builder with a total that grows as he adds exerc
 
 Owner sees: `30 min | 45 min | 60 min | Custom` on Train; Custom names his default routine and START SESSION runs it.
 
-- [ ] **Task 3.1: Custom on Train**
+- [x] **Task 3.1: Custom on Train** (7 Dec: `train` 375 and 1440 plus the `desktop` step for the line in the start panel; BUILD A ROUTINE is a link with `buttonClass`, it navigates)
   - Files: `src/app/(main)/(app)/train/page.tsx` (adds `getDefaultWorkout`), `src/components/train/TrainScreen.tsx`.
   - Interfaces: `TrainScreen` gains `custom: { id: string; name: string; minutes: number } | null`; the picker's value is `Duration | 'custom'`.
   - Behaviour per A1.4.5: the fourth choice; the line `Row and legs · 39 min` under the picker only while Custom is picked; START SESSION posts `{ vaultId }`; with an empty Vault the line reads "No routine yet." and the button reads BUILD A ROUTINE and goes to `/vault?open=new`; a 404 on start shows "Couldn't start. Check your connection." and reads the page again. Settings' default length keeps its three choices.

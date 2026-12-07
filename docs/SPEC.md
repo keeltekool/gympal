@@ -730,9 +730,9 @@ Migration `0003` (plain SQL in `drizzle/migrations/`, applied by `node scripts/m
 | Routine limits | 1 to 20 exercises, each at most once, a name of 1 to 80 characters, a total of at most 180 minutes |
 | Default workout | The Vault workout whose id is `default_vault_id`, if it is the user's; otherwise the oldest workout in the Vault; none when the Vault is empty. So the first workout ever made is the default, it stays the default when more are added, and deleting it hands the default to the oldest left |
 | Editing | Saving from the builder replaces the name and the list and sets `custom = true`. A workout saved from a session becomes a built routine by this: its sets follow Settings and its total is computed |
-| Starting a session from the Vault | The session's rows are copied from the workout as shown at that moment; its `duration` is the workout's total or length; its title is the workout's name. Later edits or a deletion of the workout do not touch a session |
+| Starting a session from the Vault | The session's rows are copied from the workout as shown at that moment; its `duration` is the workout's total or length, at most 180 (a routine saved at 1 set can read past 180 once Sets per exercise goes up; the forgotten-End rule must still close the session 3 hours in; build, Gate 2 review I1); its title is the workout's name. Later edits or a deletion of the workout do not touch a session |
 | Dice candidates | A1.4.6 |
-| Save to Vault | Stores the session's rows as shown (`custom = false`, the session's `duration`). If a Vault workout with that name would start with exactly these rows, nothing is added and it counts as saved |
+| Save to Vault | Stores the session's rows as shown (`custom = false`, the session's `duration`). If a Vault workout with that name would start with exactly these rows and this length, nothing is added and it counts as saved, at any length (a routine's own session never adds a twin, even one under 5 min; build, Gate 2 review m1); a new snapshot is 5 to 180 min |
 | Rotation | Unchanged: the generator avoids the exercises of the last two sessions, whichever way they were started |
 
 ### JSON examples
