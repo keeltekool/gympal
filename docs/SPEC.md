@@ -8,6 +8,7 @@
 | Owner | egertv@gmail.com |
 | URL | https://gym-app-eight-phi.vercel.app |
 | Supersedes | The parts of `PRD.md` (03/2026) about the timer, the calendar, the look and the 15-minute rule. Everything else in `PRD.md` that was built stays. |
+| Addendum 1 | 7 Dec 2026, at the end of this file: 22 more exercises (19 strength, 3 cardio), cardio by minutes, routines built by hand, a default routine, Custom on Train, sets per exercise in Settings. Where it differs from the sections above, the addendum wins. |
 
 This document is self-contained. Read top to bottom; every decision is captured here. Reference screenshots live in `docs/reference/`.
 
@@ -352,7 +353,7 @@ Today's `/api/workout/*` routes are removed once the screens use the routes abov
 - ❌ Opening doors or the turnstile, or any link to 24/7's systems.
 - ❌ Dark mode, offline mode beyond the running session, a service worker.
 - ❌ The equipment photo scanner from `PRD.md` (never built).
-- ❌ Changes to the exercise catalog or the generator's choices (5, 6 or 7 exercises; 3 × 12, 3 × 12, 4 × 10).
+- ❌ Changes to the exercise catalog or the generator's choices (5, 6 or 7 exercises; 3 × 12, 3 × 12, 4 × 10). The catalog part was lifted by the owner on 7 Dec 2026 for the 22 exercises of Addendum 1; the generator's choices stay excluded.
 - Constraint: a web app cannot run code while the iPhone sleeps. The clock is therefore computed from the saved start, and time over is shown when the screen is next looked at, not announced.
 - Constraint: the app cannot see when he leaves the gym. Time counts until END SESSION.
 - Constraint: an iPhone keeps the home-screen icon it saved when the app was added. To get the new GymPal 24/7 icon, the owner removes the app from the home screen and adds it again from Safari once, after the deploy.
@@ -474,3 +475,433 @@ The rebuild fixes each one. Each bug gets a regression step that fails on today'
 - After Phase 1 is live: delete the app from the iPhone home screen and add it again from Safari, to get the new icon.
 - At the next gym session after Phase 1: check that the clock is right after the screen wakes, and that ticks are still there after reopening the app.
 - After Phase 2 is live: enter the real membership start date, length and price in Settings.
+
+---
+
+# Addendum 1 (7 Dec 2026): more exercises, cardio, routines built by hand
+
+| | |
+|---|---|
+| Status | Written from the owner's decisions of 7 Dec 2026 (A1.13 holds his words). The owner asked for no review page. Four points he did not state outright are built on the defaults in A1.12 and marked there. |
+| Build plan | `docs/plans/2026-12-07-routines-and-cardio.md` |
+| Build order | The owner's: the exercises first, then everything else |
+
+This addendum is self-contained on top of the spec above. A builder with no other context reads the spec, then this, and knows what to build. Section numbers `A1.n` mirror the spec's sections.
+
+## A1.1 Why this exists
+
+**The problem.** The app only trains what its generator hands out: a full-body workout from 36 compound exercises, in a fixed three-workout cycle (see "What exists today" below). The owner cannot put together his own workout. And what he does at 24/7 Fitness Keila on almost every visit, the rowing machine, the treadmill and the bike, is not in the app at all, so a real visit and the workout on the screen do not match.
+
+**What exists today (checked in the code on 7 Dec 2026).**
+- **The pool:** 36 exercises from free-exercise-db, each hand-labelled with a movement pattern (squat 3, hinge 6, push 13, pull 6, lunge 5, core 3) and a tier (A, B, C). They were picked in March 2026 for one goal, "strength training for fat loss": big compound lifts per pattern, plus equipment variants so the dice has something to swap to. Isolation work (arms, calves, side and rear shoulders, leg extension, leg curl), pull-ups, chin-ups and all cardio were left out.
+- **The generator:** 30 min gives squat, hinge, push, pull, core at 3 × 12; 45 min adds lunge at 3 × 12; 60 min adds lunge and a second push at 4 × 10. A slot takes the highest-tier exercise of its pattern that was not in the last two workouts, so each pattern runs a fixed cycle of three and about half the pool only ever appears through the dice.
+- **Time:** nothing is allocated per exercise. The 30/45/60 pick sets the number of exercises and the clock's countdown. Implied: 30 min is 5 exercises × 3 sets, about 2 minutes per set with its rest.
+- **The Vault:** stores a workout only through Save to Vault inside a running session, under the session's title ("Full body · 30 min"). USE THIS WORKOUT starts it, Delete removes it. No build from scratch, no rename, no edit.
+- **Exercises tab:** browse only, three tabs (Upper body, Lower body, Core).
+- **Settings:** default length, membership, account. No sets setting.
+
+**Why this approach works.** The Vault already stores a named list of exercises and starts a session from it. A routine built by hand is the same thing made a different way, so the app gains one builder and no new concept. The exercises come from the same public-domain database as the 36, with the same two photos and the same instructions, so they look and read exactly like what is there.
+
+**The user.** Unchanged: the owner, on his iPhone first, desktop second.
+
+## A1.2 Design tenets (added to the spec's eight)
+
+9. **Simplicity stays.** The owner: "I like the current simplicity of our app - this must remain though we add new functionality here." Every existing screen keeps its shape; each gains at most one control. Train gains one choice, Settings one tile, the Vault one button.
+10. **A routine is a list, not a programme.** Exercises in the order they were added. No weeks, no days, no supersets, no weights, no per-exercise sets.
+11. **Strength counts sets, cardio counts minutes.** A strength exercise is sets × 12; a cardio exercise is minutes, 5 to 45 in steps of 5. Nothing has both.
+12. **Time is an estimate with one rule.** A set is 2 minutes, cardio is its own minutes, a routine is the sum. The same rule shows the total in the builder, in the Vault, on Train and on the session clock.
+13. **The generator is not touched.** 30, 45 and 60 produce exactly what they produced on 6 Dec 2026, from the same 36 exercises.
+14. **New exercises are indistinguishable from old ones.** The owner: "New added exercise have to look and feel exactly the same as existing ones." Same source, same photos, same row, same detail view, the database's own names.
+
+## A1.3 How it works
+
+### Building a routine
+
+1. Vault, **NEW ROUTINE**. The builder opens over the Vault.
+2. He types a name: `Row and legs`.
+3. **ADD EXERCISES** shows the library with its four tabs. He opens Cardio and taps `Rowing, Stationary`; it is marked as added. He opens Lower and taps `Barbell Squat`, `Leg Extensions`, `Lying Leg Curls`, `Standing Calf Raises`. **DONE** returns to the routine.
+4. The routine lists the five in the order he tapped them. The rowing row has a minutes picker showing `10 min`; he sets it to `15 min`. Each strength row reads `3 × 12`.
+5. The total at the bottom grew with every step: `10 min · 1 exercise` after rowing, `16 min · 2 exercises` after the squat, `34 min · 5 exercises` after the fifth, `39 min · 5 exercises` after setting rowing to 15.
+6. **SAVE**. The Vault lists `Row and legs` with `39 min · 5 exercises`. It is the first workout in the Vault, so it is the default.
+
+### Training a routine
+
+1. Train: he picks **Custom** in the length picker (`30 min | 45 min | 60 min | Custom`). Under the picker the default routine is named: `Row and legs · 39 min`.
+2. **START SESSION**. The Session screen opens with the title `Row and legs`, the clock at `39:00`, five rows. The rowing row reads `15 min · machine`, the others `3 × 12 · barbell` and so on.
+3. Everything else is the session he knows: tick in any order, the phone may sleep, the clock runs into time over, END SESSION, the day is a visit.
+
+### Choosing the default
+
+Vault, open a routine, **MAKE DEFAULT**. That routine is now marked Default and is what Custom starts. Exactly one workout in the Vault is the default at any time (A1.5).
+
+### Changing sets
+
+Settings, **Sets per exercise**, `1 | 2 | 3`. Every strength exercise in every built routine has that many sets from then on, and every total follows: with `2`, `Row and legs` reads `31 min`.
+
+### Primary new screen (the builder, phone)
+
+```
+┌───────────────────────────────────┐
+│ ← Back                            │
+│ New routine                       │
+│ Name                              │
+│ [ Row and legs                  ] │
+│ ┌───────────────────────────────┐ │
+│ │ [img] Rowing, Stationary    ✕ │ │
+│ │       [ 15 min ▾ ]            │ │  cardio: minutes picker
+│ │ [img] Barbell Squat         ✕ │ │
+│ │       3 × 12 · barbell        │ │  strength: sets × 12, not editable
+│ │ [img] Leg Extensions        ✕ │ │
+│ │       3 × 12 · machine        │ │
+│ │   …                           │ │
+│ └───────────────────────────────┘ │
+│ [ ADD EXERCISES ]                 │
+├───────────────────────────────────┤
+│ 39 min · 5 exercises     [ SAVE ] │  fixed at the bottom
+└───────────────────────────────────┘
+```
+
+## A1.4 Screens
+
+All copy English, button labels shown in capitals, numbers in tabular figures, as in the spec. New copy is collected in A1.12 for the owner to reword.
+
+### A1.4.1 Exercises (changes spec 4.8)
+
+- **Count line:** `58 exercises in the library`.
+- **Tabs:** `Upper 31 | Lower 18 | Core 6 | Cardio 3` (were `Upper body 19 | Lower body 14 | Core 3`). Four tabs fit a phone only with one-word labels, so "Upper body" and "Lower body" lose "body" at every width.
+- **Lists:** each tab lists its exercises in this order: the old ones as today (A tier first), then the new ones in the order of the table in A1.14.
+- **Rows:** unchanged (photo, name, equipment). A new exercise's row cannot be told from an old one's.
+- **Cardio tab:** `Rowing, Stationary`, `Running, Treadmill`, `Bicycling, Stationary`, each with the equipment line `Machine`.
+- **States:** unchanged; the library is bundled with the app, so there is no loading or error state.
+
+### A1.4.2 Exercise detail (changes spec 4.8)
+
+- Unchanged for every strength exercise, old or new: both photos, numbered instructions, primary and secondary muscles, equipment, level, Effort guidance.
+- **A cardio exercise** shows the same, except Effort guidance, which is about sets and weight and is not shown.
+- **Opened from a session:** a strength exercise shows the fact `Sets × reps` as today. A cardio exercise shows no such fact.
+
+### A1.4.3 Vault (changes spec 4.9)
+
+- **Purpose:** the owner's workouts: the ones he built and the ones he saved from a session. Start one, choose the default, edit, delete, build a new one.
+- **Layout (phone):**
+
+```
+┌───────────────────────────────────┐
+│ Vault              [ NEW ROUTINE ]│
+│ ┌───────────────────────────────┐ │
+│ │ Row and legs                ˅ │ │
+│ │ Default · 39 min · 5 exercises│ │
+│ └───────────────────────────────┘ │
+│ ┌───────────────────────────────┐ │
+│ │ Upper day                   ˄ │ │  open row
+│ │ 36 min · 6 exercises          │ │
+│ │ Pullups                3 × 12 │ │
+│ │ Incline Dumbbell Press 3 × 12 │ │
+│ │ …                             │ │
+│ │ [     USE THIS WORKOUT      ] │ │
+│ │ EDIT   MAKE DEFAULT    Delete │ │
+│ └───────────────────────────────┘ │
+│ ┌───────────────────────────────┐ │
+│ │ Full body · 30 min          ˅ │ │  saved from a session, as today
+│ │ 30 min · 5 exercises          │ │
+│ └───────────────────────────────┘ │
+└───────────────────────────────────┘
+```
+
+- **Elements:**
+  - **NEW ROUTINE:** opens the builder empty.
+  - **Row:** name; under it `39 min · 5 exercises`. The default's line starts with `Default · `. Order: newest first, as today.
+  - **Open row** (phone: under the row; desktop: the panel on the right, as today): the exercises in order, a strength one with `3 × 12`, a cardio one with `15 min`; **USE THIS WORKOUT**; **EDIT** (opens the builder filled with this workout); **MAKE DEFAULT** (not shown on the default); **Delete**.
+- **Interactions:**
+  - USE THIS WORKOUT: starts a session, as today ("Starting…", "Couldn't start. Check your connection.").
+  - MAKE DEFAULT: saved at once; the `Default · ` mark moves; on failure "Couldn't save. Check your connection." and the mark stays where it was.
+  - Delete: removes the workout at once, as today (a confirm step is the owner's pending decision from 6 Dec; not part of this addendum). Deleting the default makes another the default by the rule in A1.5.
+  - After any change the screen and every screen kept for Back are read again (`router.refresh()`): Train names the default.
+- **States:**
+  - Empty: "No routines yet. Build one, or save a session with Save to Vault." and NEW ROUTINE.
+  - A workout whose every exercise has left the catalog lists no exercises and cannot be started (as today).
+- **Data:** see A1.5, Vault list.
+
+### A1.4.4 Routine builder (new)
+
+- **Purpose:** put a routine together or change one.
+- **Opened by:** NEW ROUTINE (title "New routine", empty) or EDIT (title "Edit routine", filled). It opens over the Vault the way the exercise detail opens over Exercises: the whole screen on the phone, a centred dialog on desktop.
+- **Layout (phone):** the wireframe in A1.3. It has two views: the routine, and Add exercises.
+- **The routine view:**
+  - **Back:** closes the builder. With unsaved changes the builder first asks "Discard this routine?" (when editing: "Discard your changes?") with **DISCARD** and **Keep editing**. Escape, the phone's Back and a click beside the dialog do the same as Back.
+  - **Name:** a text field, label "Name", up to 80 characters. Required.
+  - **The list:** one row per exercise, in the order added: photo, name, the remove button (✕, "Remove Barbell Squat" for screen readers), and under the name:
+    - strength: `3 × 12 · barbell` (the sets from Settings, 12 reps, the equipment). Not editable here.
+    - cardio: a minutes picker with `5 min`, `10 min`, `15 min`, `20 min`, `25 min`, `30 min`, `35 min`, `40 min`, `45 min`. A cardio exercise is added at `10 min`.
+  - **ADD EXERCISES:** shows the Add exercises view.
+  - **The bottom bar:** the total, `39 min · 5 exercises`, updated with every change, and **SAVE**.
+- **The Add exercises view:**
+  - The library as on the Exercises tab: the four tabs with their counts, the same rows. A row carries a tick mark when the exercise is in the routine. Tapping a row adds it to the end of the routine; tapping it again removes it. A row does not open the exercise detail here.
+  - The bottom bar shows the same total and **DONE**, which returns to the routine view.
+- **Rules:**
+  - An exercise is in a routine at most once.
+  - 1 to 20 exercises.
+  - The total may not exceed 180 minutes (the forgotten-End rule closes a session after 3 hours at its planned length). Over it, the line "Keep it under 3 hours." shows above the bottom bar and SAVE is disabled.
+  - SAVE is disabled until there is at least one exercise. Without a name, SAVE shows "Give it a name." under the field and keeps the builder open.
+- **States:**
+  - Empty (new): the name field, the line "No exercises yet.", ADD EXERCISES, the total `0 min · 0 exercises`, SAVE disabled.
+  - Saving: SAVE reads "Saving…", everything else is disabled.
+  - Save failed: "Couldn't save. Check your connection." above the bottom bar; the builder stays as it was.
+  - Saved: the builder closes; the Vault shows the routine (a new one at the top).
+- **Desktop:** the routine on the left, the library on the right, both always visible; no ADD EXERCISES and no DONE.
+- **Data sent:** `{ "name": "Row and legs", "exercises": [ { "name": "Rowing, Stationary", "minutes": 15 }, { "name": "Barbell Squat" }, { "name": "Leg Extensions" }, { "name": "Lying Leg Curls" }, { "name": "Standing Calf Raises" } ] }`
+
+### A1.4.5 Train (changes spec 4.2)
+
+- **Length picker:** `30 min | 45 min | 60 min | Custom`. It is preselected from Settings' default length as today; Custom is picked by hand.
+- **With Custom picked:**
+  - A line under the picker names the default workout: `Row and legs · 39 min`.
+  - START SESSION starts it ("Starting…", and on failure "Couldn't start. Check your connection." as today).
+  - With an empty Vault: the line reads "No routine yet." and the button reads **BUILD A ROUTINE**; it opens the Vault with the builder open (`/vault?open=new`).
+- **With 30, 45 or 60 picked:** exactly as today; the line is not shown.
+- **Data added to Train's:** `{ "custom": { "id": "5d1e…", "name": "Row and legs", "minutes": 39 } }` or `"custom": null`.
+
+### A1.4.6 Session (changes spec 4.3)
+
+- **Title:** the workout's name (`Row and legs`), as for every session started from the Vault today.
+- **Clock:** counts down from the workout's total (`39:00`), then time over, as today. A total of 60 minutes or more counts down as `75:00`.
+- **A cardio row:** photo, name, `15 min · machine` where a strength row has `3 × 12 · barbell`, the dice, the tick. It is ticked like any other; the minutes are not counted down per row.
+- **The dice:**
+  - On one of the 36: as today, another of the same movement pattern.
+  - On a cardio exercise: one of the other two cardio exercises; the minutes stay.
+  - On any other new exercise: another library exercise with the same first primary muscle (biceps for a curl), old or new; the sets × reps stay.
+  - Never an exercise already in the session. With nothing to swap to, the dice is dimmed, as today.
+- **Shuffle and Save to Vault:** as today in a session started from the Vault. Shuffle replaces the list with a generated workout for the nearest length (up to 30 → 30, up to 45 → 45, more → 60) and drops the title. Save to Vault saves what is on the screen as a fixed workout; saving a list the Vault already holds under that name adds nothing.
+- **End sheet, 5-minute rule, 3-hour rule, offline behaviour:** unchanged.
+
+### A1.4.7 Settings (changes spec 4.10)
+
+- **New tile under Default length: "Sets per exercise"** with `1 | 2 | 3`, saved on tap ("Saved" shows briefly; on failure it goes back and shows "Couldn't save. Check your connection."), exactly like Default length. Default `3`.
+- It sets the sets of every strength exercise in every built routine. It does not touch the generator (3 × 12, 3 × 12, 4 × 10) or a workout saved from a session (those keep the sets they were saved with).
+
+### A1.4.8 Day sheet (changes spec 4.6)
+
+- In a session's exercise list a cardio exercise shows `15 min` where a strength one shows `3 × 12`. Nothing else changes.
+
+## A1.5 Data model
+
+Migration `0003` (plain SQL in `drizzle/migrations/`, applied by `node scripts/migrate.mjs`). Every new column keeps existing rows valid.
+
+### Tables
+
+**`user_settings`**
+
+| Field | Type | Notes |
+|---|---|---|
+| `default_sets` | int, not null, default 3 | new; check 1 to 3 |
+| `default_vault_id` | uuid, null | new; the workout the owner made default. No foreign key: a stale id is handled by the default rule below |
+
+**`vault_workouts`**
+
+| Field | Type | Notes |
+|---|---|---|
+| `custom` | boolean, not null, default false | new. `true`: built or edited in the builder. `false`: saved from a session (every row that exists today) |
+| `duration` | int | unchanged column. For `custom = false` it is the saved session's planned minutes and is what the app shows. For `custom = true` it holds the total at the time of saving and is never read; the total is computed |
+| `exercises` | json | built: `[{ "name": "Rowing, Stationary", "minutes": 15 }, { "name": "Barbell Squat" }]`. Saved from a session: `[{ "name": "Barbell Squat", "sets": 3, "reps": 12 }, { "name": "Rowing, Stationary", "minutes": 15 }]` |
+
+**`workout_exercises`**
+
+| Field | Type | Notes |
+|---|---|---|
+| `minutes` | int, null | new; cardio rows only; check 5 to 45 |
+| `sets`, `reps` | int, null | become nullable; null on a cardio row. Check: a row has either `minutes`, or `sets` and `reps` |
+| `movement_pattern`, `tier` | text, null | become nullable; null for an exercise outside the 36 |
+
+**`workout_sessions`**: no change. `duration` holds the routine's total in minutes for a session started from a built routine.
+
+**The catalog** (`src/lib/exercise-catalog.json`, bundled): 58 entries with the fields the 36 have. In code every exercise has a tab (`upper`, `lower`, `core`, `cardio`); only the 36 have a movement pattern and a tier.
+
+### Rules
+
+| Rule | Definition |
+|---|---|
+| Cardio exercise | One in the Cardio tab. Carries minutes: 5, 10, 15, 20, 25, 30, 35, 40 or 45. Added at 10 |
+| Strength exercise | Every other exercise. Carries sets × reps |
+| Sets of a built routine's strength exercise | `user_settings.default_sets` as it is when the routine is shown or started; reps are 12 |
+| Sets of a saved workout's exercise | The sets × reps stored in its row (3 × 12 or 4 × 10 from the generator) |
+| Minutes of an exercise | Cardio: its minutes. Strength: sets × 2 |
+| Total of a built routine | The sum of its exercises' minutes. Computed whenever shown; changes when Sets per exercise changes |
+| Length of a saved workout | Its stored `duration` (30, 45, 60, or the total of the routine session it was saved from) |
+| Routine limits | 1 to 20 exercises, each at most once, a name of 1 to 80 characters, a total of at most 180 minutes |
+| Default workout | The Vault workout whose id is `default_vault_id`, if it is the user's; otherwise the oldest workout in the Vault; none when the Vault is empty. So the first workout ever made is the default, it stays the default when more are added, and deleting it hands the default to the oldest left |
+| Editing | Saving from the builder replaces the name and the list and sets `custom = true`. A workout saved from a session becomes a built routine by this: its sets follow Settings and its total is computed |
+| Starting a session from the Vault | The session's rows are copied from the workout as shown at that moment; its `duration` is the workout's total or length; its title is the workout's name. Later edits or a deletion of the workout do not touch a session |
+| Dice candidates | A1.4.6 |
+| Save to Vault | Stores the session's rows as shown (`custom = false`, the session's `duration`). If a Vault workout with that name would start with exactly these rows, nothing is added and it counts as saved |
+| Rotation | Unchanged: the generator avoids the exercises of the last two sessions, whichever way they were started |
+
+### JSON examples
+
+Vault list (`GET /api/vault`):
+
+```json
+[ { "id": "5d1e…", "name": "Row and legs", "custom": true, "isDefault": true, "minutes": 39,
+    "exercises": [ { "name": "Rowing, Stationary", "minutes": 15 },
+                   { "name": "Barbell Squat", "sets": 3, "reps": 12 },
+                   { "name": "Leg Extensions", "sets": 3, "reps": 12 } ] },
+  { "id": "9a40…", "name": "Full body · 30 min", "custom": false, "isDefault": false, "minutes": 30,
+    "exercises": [ { "name": "Barbell Squat", "sets": 3, "reps": 12 } ] } ]
+```
+
+Session started from a built routine:
+
+```json
+{ "id": "8f2c…", "duration": 39, "source": "workout", "title": "Row and legs",
+  "startedAt": "2026-12-09T16:02:11Z", "completedAt": null, "actualDuration": null,
+  "exercises": [ { "id": "a1…", "exerciseName": "Rowing, Stationary", "movementPattern": null, "tier": null,
+                   "sets": null, "reps": null, "minutes": 15, "orderIndex": 0, "completed": false },
+                 { "id": "b2…", "exerciseName": "Barbell Squat", "movementPattern": "squat", "tier": "A",
+                   "sets": 3, "reps": 12, "minutes": null, "orderIndex": 1, "completed": false } ] }
+```
+
+Settings:
+
+```json
+{ "defaultDuration": 45, "defaultSets": 3, "defaultVaultId": "5d1e…",
+  "membershipStart": "2026-11-29", "membershipMonths": 6, "membershipPriceCents": 12000 }
+```
+
+## A1.6 User flows
+
+13. **Build the first routine:** Vault (empty), NEW ROUTINE, name, ADD EXERCISES, tap exercises across tabs, DONE, set the rowing minutes, SAVE. The Vault lists it, marked Default.
+14. **Train the default:** Train, Custom (the line names the routine), START SESSION, Session with the routine's rows and its total on the clock, END SESSION. The day is a visit; the Day sheet lists the exercises, rowing with its minutes.
+15. **Custom with an empty Vault:** Train, Custom, "No routine yet.", BUILD A ROUTINE, the Vault opens with the builder; after SAVE he taps Train, picks Custom and starts.
+16. **A second routine, another default:** NEW ROUTINE, build, SAVE (the first stays the default). Open the new one, MAKE DEFAULT. Train's Custom line names the new one.
+17. **Change a routine:** Vault, open it, EDIT, change the rowing from 10 to 20 minutes, remove one exercise, add another, SAVE. The total and the list follow.
+18. **Fewer sets:** Settings, Sets per exercise `2`. Vault totals and Train's Custom line drop; the next session from a routine has 2 × 12 rows. A workout saved from a session still reads 3 × 12.
+19. **Delete the default:** Vault, open the default, Delete. The oldest remaining workout is the default; with none left, Train's Custom reads "No routine yet.".
+20. **Leave the builder by mistake:** Back with changes, "Discard this routine?", Keep editing; nothing is lost.
+21. **Swap in a routine session:** the dice on rowing gives the bike or the treadmill with the same minutes; the dice on a curl gives another biceps exercise.
+22. **Start a routine straight from the Vault:** Vault, open any workout, USE THIS WORKOUT (as today; it need not be the default).
+23. **Save fails:** the builder's SAVE without a connection shows "Couldn't save. Check your connection." and keeps everything on screen.
+
+## A1.7 Architecture and stack
+
+- No new packages, no new services, no paid AI. Same stack as spec §7.
+- **Source of the exercises:** free-exercise-db (`github.com/yuhonas/free-exercise-db`, Unlicense, checked 7 Dec 2026: 880 entries; the app takes 58). Entry data is copied into `src/lib/exercise-catalog.json` and the root `exercise-catalog.json` (identical files); the two photos of each go to `public/exercises/<Folder_Name>/0.jpg` and `1.jpg` at their original size (850 px wide), exactly as for the 36. The folder name is the exercise name with every run of non-alphanumerics turned into one underscore (`Rowing_Stationary`, `Hyperextensions_Back_Extensions`).
+- **One data correction:** the source files `Hyperextensions (Back Extensions)` under equipment `other`; the app's catalog says `hyperextension bench`, because a row shows the equipment.
+- **The time rule** lives in one pure module with unit tests (`2` minutes per set, the cardio steps, the limits), used by the server and the builder alike.
+- **The builder** keeps its draft in the page only; nothing is stored until SAVE.
+- **Design:** new UI is built from the existing tokens and `src/components/ui` components; the builder follows the exercise detail's dialog. `impeccable`'s craft floor principles only (CLAUDE.md §4).
+- **Tests:** `scripts/check-ui-flows.mjs` gains the flows of A1.6, at 375 and 1440; unit tests for the time rule and the default rule.
+- **Started work:** branch `phase-1-library-wip` (commit `b41214d`) holds the 22 catalog entries, their 44 photos and the code split of A1.4.1 and A1.4.2. It was typechecked only, never built or tested. Phase 1 of the plan starts from it.
+
+## A1.8 API routes
+
+All routes need a signed-in user and touch only that user's rows, as in spec §8.
+
+| Route | Method | Purpose | Request | Response |
+|---|---|---|---|---|
+| `/api/vault` | GET | The Vault, newest first | | see A1.5, Vault list |
+| `/api/vault` | POST | Save to Vault from a session (as today, now with cardio rows and any length) | `{ name, duration, exercises }`, a row being `{ name, sets, reps }` or `{ name, minutes }` | the workout; 400 for no name, a length outside 5 to 180, or no usable exercise |
+| `/api/vault` | POST | Build a routine | `{ custom: true, name, exercises }`, a row being `{ name }` or `{ name, minutes }` | the workout; 400 when a rule of A1.5 "Routine limits" is broken or an exercise is not in the catalog |
+| `/api/vault` | PUT | Edit a workout from the builder | `{ id, name, exercises }`, rows as for building | the workout (`custom: true`); 404 when it is not the user's; 400 as above |
+| `/api/vault` | DELETE | Delete (unchanged) | `{ id }` | `{ ok: true }` |
+| `/api/settings` | PUT | Now also sets per exercise and the default workout | `{ defaultSets }` (1, 2 or 3) or `{ defaultVaultId }` | settings; 400 for a bad value; 404 when the workout is not the user's. One kind of change per request, as today |
+| `/api/session` | POST | Start (unchanged shape) | `{ minutes }` or `{ vaultId }` | the session; rows may carry `minutes` |
+| `/api/session/[id]/exercise/[exerciseId]` | PATCH | Tick or swap (unchanged shape) | `{ completed }` or `{ swapTo }` | the exercise; a swap is checked against the candidates of A1.4.6 |
+
+Train reads the default workout on the server with the rest of its data, so Custom starts it with `{ vaultId }`. A workout deleted on another device in between answers 404; Train shows "Couldn't start. Check your connection." and reads itself again.
+
+## A1.9 Auth and access
+
+Unchanged. Every Vault and settings statement filters on the signed-in user. A `defaultVaultId` or an edited `id` that belongs to someone else is "not found". What a row stores came from a phone, so it is read through the catalog: only an exercise's name, a cardio row's minutes and a saved row's sets × reps are taken, each checked against its range.
+
+## A1.10 Responsive and devices
+
+| Viewport | Layout |
+|---|---|
+| Phone, 375 px | Exercises: four tabs in one row. Vault: NEW ROUTINE beside the title; EDIT, MAKE DEFAULT and Delete in one row under USE THIS WORKOUT. Builder: full screen, two views, the total and SAVE fixed at the bottom. Train: four choices in the picker, the Custom line under it |
+| Tablet, 768 px | As the phone, one wider column |
+| Desktop, 1440 and 1920 px | Vault: list left, the picked workout right with the same four actions, NEW ROUTINE in the header row. Builder: a centred dialog, the routine left and the library right. Train: the Custom line inside the start panel under the picker. Settings: the new tile takes its place in the two-column grid |
+
+## A1.11 Constraints and exclusions
+
+- ❌ More exercises than the 22 of A1.14. The source has 880; the owner on the full strength set: "this is clearly too fucking much".
+- ❌ Cardio beyond rowing, treadmill running and the stationary bike. The owner: "These 3 are sufficient for Cardio exercises."
+- ❌ Changes to the generator: its 36 exercises, its slots, its sets × reps, its rotation. New exercises never appear in a 30, 45 or 60 workout.
+- ❌ Sets per exercise inside a routine, reps other than 12, weights, rest timers. Strength time is not adjustable; only cardio has a time picker.
+- ❌ A per-exercise countdown for cardio. The row is ticked when done; the session clock is the only clock.
+- ❌ Changing a cardio exercise's minutes during a session (edit the routine instead). Suggested by the builder, not asked for.
+- ❌ Custom as a choice of Settings' default length. Suggested by the builder, not asked for.
+- ❌ Reordering a routine's exercises by dragging. The order is the order added; a session is ticked in any order anyway.
+- ❌ The same exercise twice in one routine.
+- ❌ Opening the exercise detail from the builder's Add exercises view (the Exercises tab has it).
+- ❌ A confirm step before Delete in the Vault: the owner's pending decision from 6 Dec 2026, not decided here.
+- ❌ The gym scan (photo or video of the gym, AI lists the equipment, routines from it). The owner, 7 Dec 2026: "this will come in an additional spec and an additional development phase, not here currently."
+- ❌ Renaming the database's exercise names (`Rowing, Stationary` stays as the source writes it, like `Barbell Bench Press - Medium Grip`).
+- Constraint: the total is an estimate (2 minutes per set). The session records the real time between Start and End, as always.
+
+## A1.12 Decisions
+
+**Stated by the owner (7 Dec 2026):** the three cardio machines; minutes 5 to 45 in steps of 5; several routines mixed and matched by hand; one default, chosen on the routines screen, started by Custom on the main view; a running time total in the builder; sets default 3, changeable to 2 or 1 in Settings; strength time stays as it is implied today (2 minutes per set); the new exercises look and feel exactly like the old; the app stays simple; the build starts with the exercises; no review page.
+
+**Built on a default he did not state outright.** Each is the smallest reading of his words; he overrules any of them with one line.
+
+| # | Default taken | The other reading |
+|---|---|---|
+| 1 | The routines live in the Vault tab, which keeps its name; built and saved workouts are one list | A separate Routines screen |
+| 2 | Sets per exercise is one value in Settings that every built routine follows, also after it was built | The setting only seeds new exercises and each exercise's sets can be changed in the builder |
+| 3 | The 19 strength exercises of A1.14 (he ordered "all additional exercises" after seeing that list) | A shorter list |
+| 4 | Tab labels `Upper`, `Lower`, `Core`, `Cardio` | Keeping "Upper body" and "Lower body" would not fit four tabs on a phone |
+
+**New copy (his to reword):** `Custom`; `NEW ROUTINE`; `New routine`; `Edit routine`; `Name`; `ADD EXERCISES`; `DONE`; `SAVE`; `Saving…`; `No exercises yet.`; `Give it a name.`; `Keep it under 3 hours.`; `Discard this routine?`; `Discard your changes?`; `DISCARD`; `Keep editing`; `EDIT`; `MAKE DEFAULT`; `Default · `; `No routine yet.`; `BUILD A ROUTINE`; `No routines yet. Build one, or save a session with Save to Vault.`; `Sets per exercise`; `Cardio`; `Upper`; `Lower`; `58 exercises in the library`. Error lines reuse the approved "Couldn't save. Check your connection." and "Couldn't start. Check your connection.".
+
+## A1.13 Decision log (7 Dec 2026, one session)
+
+The owner's words (dictated or typed fast, so some are rough), in order. A later line overrides an earlier one.
+
+1. **The gap.** "we have this pool of different exercises ... I didn't now find a way to combine my own practice routine based on it." "I can myself also put together some kind of new sample workout routine, combining the exercises myself into one bundle. This bundle can be selected as custom."
+2. **More exercises.** "when I started going over the current pool of existing exercises, I felt kind of limited." He asked to investigate the source. Found: 880 entries, 584 in the strength category, 18 cardio.
+3. **Not all of them.** On adding the 548 remaining strength exercises: "this is clearly too fucking much." Then: "not more than 20 additional exercises, excluding those cardio ones, which I definitely would want separately. Then what would those be, and why?" Answer given: the 19 of A1.14, one per gap.
+4. **Gym scan parked.** Photograph or film the gym, AI identifies the equipment, routines from it: "this will come in an additional spec and an additional development phase, not here currently."
+5. **Cardio.** "what I do in Gym 24 Kelo almost always is this row machine, also running ... machine and bike." After seeing the source's cardio entries and photos: "These 3 are sufficient for Cardio exercises!!!"
+6. **Cardio time.** "for those cardio exercises, I would like to select the time length as well because these are different than those strength sets ... for the row machine, I would really much like to alter and switch it, maybe from 10 minutes to 20 ... Maybe 5-minute intervals would be sufficient. Select the time: 5, 10, 15, 20, going forward up to 45."
+7. **Routines.** "I want to be able to create and multiple custom routines by mixing and matching myself."
+8. **Default.** "Out of those user created custom routines one is always selected as default, user selects in the custom routines screenes witch one of those is default at the time - and that default is what gets selected under "Custom" in the main view to start the the training!"
+9. **Running total.** "I would also like to see when I put custom routine together how much time is occupied growing and displayed when I add exercises. For example is select rowing add time 15 minutes."
+10. **Sets.** "Then add exercise (default sets in exercise is 3 - but this must also be changeable to something else like 2 or 1 under settings - do we have settings?)"
+11. **Simplicity.** "I like the current simplicity of our app - this must remain though we add new functionality here!!!"
+12. **Strength time.** Shown that today nothing is allocated per exercise and a set is about 2 minutes: "Lets keep the same thing, only the cardio will get the time customization steps as i wrote!"
+13. **Order.** "Building must first start that you aquire and implement all additional exercices from the database and implement into our app, from there you proceed to next things."
+14. **Same look.** "New added exercise have to look and feel exactly the same as existing ones!"
+15. **Process.** The builder started coding the exercises before a spec and a plan existed and was stopped: "We have build principles, spec and build plant." The work was moved to branch `phase-1-library-wip`. Then: "I dont want review page but I neeed fulll ... detailed spec as much detailed as possille agreed, bc. we need to clear and refresh contecxt to zero while build ... put together detailed spec and build plan."
+
+## A1.14 The 22 exercises
+
+Names, equipment and level as the source has them (one equipment correction, A1.7). Each has two photos and its instructions in the source, checked on 7 Dec 2026.
+
+| # | Name | Tab | Equipment | Level | Why it is in |
+|---|---|---|---|---|---|
+| 1 | Pullups | Upper | body only | beginner | Bodyweight vertical pull; the 36 only have pulldowns |
+| 2 | Chin-Up | Upper | body only | beginner | Same bar, more biceps |
+| 3 | One-Arm Dumbbell Row | Upper | dumbbell | beginner | One side at a time; the current rows are two-handed |
+| 4 | Incline Dumbbell Press | Upper | dumbbell | beginner | Upper chest; every current press is flat |
+| 5 | Butterfly | Upper | machine | beginner | Chest without the triceps giving out first (pec deck) |
+| 6 | Side Lateral Raise | Upper | dumbbell | beginner | Side shoulders; presses barely reach them |
+| 7 | Reverse Flyes | Upper | dumbbell | beginner | Rear shoulders; balances the pressing |
+| 8 | Dumbbell Shrug | Upper | dumbbell | beginner | Traps |
+| 9 | Barbell Curl | Upper | barbell | beginner | Biceps, the basic one |
+| 10 | Hammer Curls | Upper | dumbbell | beginner | Biceps plus forearm |
+| 11 | Triceps Pushdown | Upper | cable | beginner | Triceps on the cable |
+| 12 | Standing Dumbbell Triceps Extension | Upper | dumbbell | beginner | Triceps overhead, the part pushdowns miss |
+| 13 | Hyperextensions (Back Extensions) | Lower | hyperextension bench | beginner | Lower back has nothing direct in the 36; sits with the hinge exercises |
+| 14 | Leg Extensions | Lower | machine | beginner | Quads alone |
+| 15 | Lying Leg Curls | Lower | machine | beginner | Hamstrings alone |
+| 16 | Standing Calf Raises | Lower | machine | beginner | Calves have nothing in the 36 |
+| 17 | Cable Crunch | Core | cable | beginner | Abs with added weight |
+| 18 | Hanging Leg Raise | Core | body only | expert | Lower abs |
+| 19 | Air Bike | Core | body only | beginner | Obliques |
+| 20 | Rowing, Stationary | Cardio | machine | intermediate | The owner's rowing machine |
+| 21 | Running, Treadmill | Cardio | machine | beginner | The owner's treadmill |
+| 22 | Bicycling, Stationary | Cardio | machine | beginner | The owner's bike |
+
+Tab counts after the addition: Upper 19 + 12 = 31, Lower 14 + 4 = 18, Core 3 + 3 = 6, Cardio 3; 58 in total.
+
+**Proposed and dropped on 7 Dec 2026 (do not propose again):** the whole strength category (548 more); six cardio machines (elliptical, Stairmaster, walking added to the three); a search field and muscle filters for the library (only needed for hundreds of exercises); giving the new exercises movement patterns and tiers so the generator uses them.
+
