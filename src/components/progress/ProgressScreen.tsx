@@ -9,6 +9,7 @@ import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
 import type { Summary as SummaryData } from '@/lib/summary'
 import { addMonths } from '@/lib/time'
+import { useOpenOnce } from '@/lib/use-open-once'
 import type { DayDetail } from '@/lib/visits'
 import { DaySheet } from './DaySheet'
 import { MonthCalendar } from './MonthCalendar'
@@ -35,8 +36,9 @@ export function ProgressScreen({ today, first, initial, summary, openDay }: {
   const [view, setView] = useState<'month' | 'summary'>('month')
   const [shown, setShown] = useState(initial)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [dayAsked, openedDay] = useOpenOnce('day') // Train's last-session row; the page read that day's detail
   const [picked, setPicked] = useState<Picked | null>(
-    openDay && { day: openDay.date, visit: openDay.visit, detail: openDay, open: true, n: 0 },
+    openDay && dayAsked ? { day: openDay.date, visit: openDay.visit, detail: openDay, open: true, n: 0 } : null,
   )
   const wanted = useRef(initial.month) // the month asked for last; quick taps move on from it, not from the shown one
   const shownMonth = useRef(initial.month)
@@ -65,7 +67,7 @@ export function ProgressScreen({ today, first, initial, summary, openDay }: {
 
   function close() {
     setPicked((p) => p && { ...p, open: false })
-    if (location.search) history.replaceState(null, '', '/progress') // Train's ?day= opens the sheet once
+    openedDay()
   }
 
   function changed(day: string, visit: boolean) {

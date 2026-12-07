@@ -70,7 +70,10 @@ async function newPage(browser, width) {
   page.on('response', (r) => {
     const url = r.url().replace(/\?.*/, '')
     const to = (r.headers().location ?? '').replace(/\?.*/, '')
-    if ((url.includes('clerk.accounts.dev') && (r.status() >= 400 || url.includes('handshake'))) || to.includes('handshake') || to.endsWith('/sign-in')) {
+    const clerk = url.includes('clerk.accounts.dev')
+    const toSignIn = to.endsWith('/sign-in') && !clerk && !url.endsWith('/sign-in') // not signIn()'s own handshake
+    const handshake = to.includes('handshake') ? !url.endsWith('/sign-in') : clerk && url.includes('handshake') && !to.endsWith('/sign-in')
+    if (toSignIn || handshake || (clerk && r.status() >= 400)) {
       authLog.push({ at: Date.now(), text: `${r.status()} ${r.request().method()} ${url}${to ? ` → ${to}` : ''}` })
     }
   })
@@ -363,6 +366,10 @@ const flows = {
       t('routines: Row and legs lists 39 min, the default, rowing 15, strength 3 × 12'), w)
     const [legsRow] = await sql`SELECT exercises FROM vault_workouts WHERE id = ${legsId ?? null}`
     ok(JSON.stringify(legsRow?.exercises) === JSON.stringify(ROW_AND_LEGS.exercises), t('routines: stored as names and cardio minutes only'), legsRow)
+    // Finish review R4: SAVE again after a lost reply (the same name and list) adds no twin
+    const beforeRetry = await vaultCount()
+    r = await call(page, 'POST', '/api/vault', ROW_AND_LEGS)
+    ok(r.status === 200 && r.body?.id === legsId && (await vaultCount()) === beforeRetry, t('routines: the same routine built twice is one row (finish review R4)'), { status: r.status, same: r.body?.id === legsId })
     await call(page, 'PUT', '/api/settings', { defaultSets: 2 })
     w = await vaultItem(legsId)
     ok(w?.minutes === 31 && w.exercises.slice(1).every((x) => x.sets === 2 && x.reps === 12), t('routines: Sets per exercise 2 → 31 min, rows 2 × 12'), w)
@@ -489,6 +496,11 @@ const flows = {
     const s7 = (await call(page, 'POST', '/api/session', { vaultId: tiny?.id })).body
     r = await call(page, 'POST', '/api/vault', { name: 'Tiny', duration: s7?.duration, exercises: [{ name: 'Pullups', sets: 1, reps: 12 }] })
     ok(s7?.duration === 2 && r.status === 200 && r.body?.id === tiny?.id, t('sessions: Save to Vault of a 2-min routine\'s own session counts as saved (Gate 2 review m1)'), { duration: s7?.duration, status: r.status })
+    // Finish review R5: left running 3 hours, a session planned under 5 min still closes as a visit, at 5 min
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '4 hours' WHERE id = ${s7?.id ?? null}`
+    await call(page, 'GET', '/api/session')
+    const [closedTiny] = await sql`SELECT actual_duration, completed_at - started_at = interval '5 minutes' AS at_five FROM workout_sessions WHERE id = ${s7?.id ?? null}`
+    ok(closedTiny?.actual_duration === 300 && closedTiny.at_five, t('sessions: a 2-min routine left running closes at 5 min, still a visit (finish review R5)'), closedTiny)
     await call(page, 'PUT', '/api/settings', { defaultSets: 3 })
     await clearSessions()
     await clearVault()
@@ -734,6 +746,21 @@ const flows = {
     ok(await until(() => /\/vault\?open=new$/.test(page.url())) && await seen(sheet(page).getByRole('heading', { name: 'New routine' })), t('train: BUILD A ROUTINE opens the Vault with the builder'), page.url())
     await page.keyboard.press('Escape')
     await sheetClosed(page)
+    // Finish review (unverified there): Back to that Vault page later must not open the builder again. The same holds
+    // for every page a one-time parameter opens a sheet on
+    const closedOnBack = async (path) => {
+      await go(page, 'Train')
+      await page.goBack()
+      return await until(() => page.url().endsWith(path)) && !(await seen(sheet(page), 2000))
+    }
+    ok(await closedOnBack('/vault'), t('train: Back to the Vault after BUILD A ROUTINE leaves the builder closed'), page.url())
+    for (const url of [`/progress?day=${todayIn()}`, '/settings?open=membership']) {
+      await page.goto(`${base}${url}`)
+      await sheet(page).waitFor()
+      await page.keyboard.press('Escape')
+      await sheetClosed(page)
+      ok(await closedOnBack(url.split('?')[0]), t(`Back to ${url} after its sheet was closed leaves it closed`), page.url())
+    }
 
     await call(page, 'POST', '/api/vault', ROW_AND_LEGS)
     await page.goto(`${base}/train`)
@@ -1500,6 +1527,9 @@ const flows = {
     ok(JSON.stringify(await listed()) === JSON.stringify(['Rowing, Stationary', ...LEGS]), t('builder: the routine lists them in the order tapped'), await listed())
     const rowingMinutes = b.getByLabel('Minutes of Rowing, Stationary')
     ok((await rowingMinutes.inputValue()) === '10' && await seen(routine.getByText('3 × 12', { exact: true }).first()), t('builder: rowing has the minutes picker at 10, strength reads 3 × 12'))
+    // Finish review R1: iOS zooms the page into a form control under 16 px; the app's touch targets are 44 px
+    const pickerSize = await rowingMinutes.evaluate((el) => ({ font: parseFloat(getComputedStyle(el).fontSize), height: el.getBoundingClientRect().height }))
+    ok(pickerSize.font >= 16 && pickerSize.height >= 44, t('builder: the minutes picker has 16 px text and is 44 px tall (finish review R1)'), pickerSize)
     await rowingMinutes.selectOption('15')
     ok(await total() === '39 min · 5 exercises', t('builder: rowing at 15 → 39 min · 5 exercises'), await total())
     await save.click()

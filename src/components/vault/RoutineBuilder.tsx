@@ -139,7 +139,8 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
                                     const minutes = Number(e.target.value)
                                     setItems((list) => list.map((i) => (i.name === x.name ? { ...i, minutes } : i)))
                                   }}
-                                  className="focus-ring h-9 appearance-none rounded-control bg-(--inset) pr-8 pl-3 text-small font-bold text-navy tabular-nums"
+                                  // 16 px text, or iOS zooms the page into the picker; a 44 px target (finish review R1)
+                                  className="focus-ring h-11 appearance-none rounded-control bg-(--inset) pr-8 pl-3 text-body-lg font-bold text-navy tabular-nums"
                                 >
                                   {CARDIO_MINUTES.map((m) => <option key={m} value={m}>{m} min</option>)}
                                 </select>

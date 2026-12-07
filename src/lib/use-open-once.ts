@@ -1,0 +1,16 @@
+import { useSearchParams } from 'next/navigation'
+
+/**
+ * A sheet a link opens once through the address (`/vault?open=new`, `/progress?day=…`): whether the address asks for
+ * it (any value when `value` is left out), and `done`, which takes the parameter out of the address when it closes.
+ * Read from the address, never from a server prop: Back to the page later restores the server render made with the
+ * parameter, but the address `done` rewrote, so the sheet stays closed (finish review, 7 Dec 2026).
+ */
+export function useOpenOnce(param: string, value?: string) {
+  const got = useSearchParams().get(param)
+  const open = value === undefined ? got !== null : got === value
+  const done = () => {
+    if (location.search) history.replaceState(null, '', location.pathname)
+  }
+  return [open, done] as const
+}

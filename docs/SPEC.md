@@ -227,7 +227,7 @@ Neon Postgres via Drizzle. Every row belongs to one Clerk user (`clerk_user_id`)
 | Visit | A day with at least one counted session. One visit per day, however many sessions |
 | End under 5 min | The session and its exercises are deleted |
 | Counted time | `completed_at − started_at` in seconds |
-| Left running | A session still open 3 h after `started_at` is closed at its planned length (`actual_duration = duration × 60`, `completed_at = started_at + duration`) the next time the app reads sessions |
+| Left running | A session still open 3 h after `started_at` is closed at its planned length (`actual_duration = duration × 60`, `completed_at = started_at + duration`) the next time the app reads sessions; never under 5 min, so a routine planned shorter stays the visit it was (Addendum 1 build, finish review R5) |
 | Hand-added visit | `source = manual`, 45 min, no exercises; only offered on a day with no visit |
 | Remove visit | Deletes every session of that day with its exercises |
 | Membership period | From `membership_start` for `membership_months` calendar months (a start on the 31st lands on the target month's last day); last day = that date − 1 day. Days total = last day − start + 1 (29 Nov 2026 + 6 months: 29 Nov to 28 May, 181 days) |

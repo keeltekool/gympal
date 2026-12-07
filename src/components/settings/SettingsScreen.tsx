@@ -14,6 +14,7 @@ import { formatEuros, membershipPeriod } from '@/lib/membership'
 import { SETS_OPTIONS } from '@/lib/routine'
 import type { Settings } from '@/lib/settings'
 import { formatDate, plural } from '@/lib/time'
+import { useOpenOnce } from '@/lib/use-open-once'
 import { MembershipSheet } from './MembershipSheet'
 
 const heading = 'text-small font-bold text-muted'
@@ -22,15 +23,12 @@ const SETS = SETS_OPTIONS.map((value) => ({ value, label: String(value) }))
 type Choice = 'defaultDuration' | 'defaultSets'
 
 /** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the account. */
-export function SettingsScreen({ settings: initial, email, openMembership }: {
-  settings: Settings
-  email: string | null
-  openMembership: boolean
-}) {
+export function SettingsScreen({ settings: initial, email }: { settings: Settings; email: string | null }) {
   const { signOut } = useClerk()
   const router = useRouter()
   const [settings, setSettings] = useState(initial)
   const [status, setStatus] = useState<{ key: Choice; saved: boolean } | null>(null)
+  const [openMembership, openedMembership] = useOpenOnce('open', 'membership') // the Summary's ADD MEMBERSHIP
   const [sheet, setSheet] = useState({ open: openMembership, n: 0 })
   const hideSaved = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -67,7 +65,7 @@ export function SettingsScreen({ settings: initial, email, openMembership }: {
 
   function closeSheet() {
     setSheet((s) => ({ ...s, open: false }))
-    if (location.search) history.replaceState(null, '', '/settings') // the Summary's ADD MEMBERSHIP opens it once
+    openedMembership()
   }
 
   const { membershipStart: start, membershipMonths: months, membershipPriceCents: price } = settings

@@ -91,28 +91,36 @@ function routineInput(input: Record<string, unknown>, sets: Sets) {
     items.push(isCardio(ex) ? { name: ex.name, minutes: minutes as number } : { name: ex.name })
   }
   const total = totalMinutes(toRows(items, sets))
-  return total > MAX_TOTAL ? null : { name, total, stored: JSON.stringify(items) }
+  return total > MAX_TOTAL ? null : { name, items, total, stored: JSON.stringify(items) }
 }
 
 /**
  * Builds a routine (no `id`) or replaces a workout's name and list from the builder (`id`; it becomes a built routine,
  * A1.5 "Editing"). Null for input that breaks a limit, undefined when the id is not the user's (deleted on another
- * device, or someone else's). Two round trips: the limit depends on the user's sets.
+ * device, or someone else's). Building a routine the Vault already holds with that name and list returns that one (SAVE
+ * again after a lost reply; finish review R4); behind the per-user lock, as Save to Vault. Two round trips: the limit
+ * depends on the user's sets.
  */
 export async function writeRoutine(userId: string, input: Record<string, unknown>, id?: string): Promise<VaultWorkout | null | undefined> {
   const [st] = await settingsOf(userId)
   const routine = routineInput(input, setsOf(st))
   if (!routine) return null
-  const values = { name: routine.name, duration: routine.total, exercises: sql`${routine.stored}::json`, custom: true }
-  const [, written, rows, [after]] = await db.batch([
+  const { name, items, total, stored } = routine
+  const values = { name, duration: total, exercises: sql`${stored}::json`, custom: true }
+  const twin = and(eq(v.clerkUserId, userId), eq(v.name, name), eq(v.custom, true), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
+  const [, , rows, [after]] = await db.batch([
     lock(userId),
     id
-      ? db.update(v).set(values).where(mine(userId, id)).returning({ id: v.id })
-      : db.insert(v).values({ clerkUserId: userId, ...values }).returning({ id: v.id }),
+      ? db.update(v).set(values).where(mine(userId, id))
+      : db.execute(sql`INSERT INTO ${v} (clerk_user_id, name, duration, exercises, custom)
+          SELECT ${userId}, ${name}, ${total}, ${stored}::json, true WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${twin})`),
     workoutsOf(userId),
     settingsOf(userId),
   ])
-  return written.length ? toList(rows, after).find((w) => w.id === written[0].id) : undefined
+  // The edited workout, or the newest built one with this name and list (the one just added, or its twin)
+  const want = JSON.stringify(toRows(items, setsOf(after)))
+  const same = (w: VaultWorkout) => w.custom && w.name === name && JSON.stringify(w.exercises) === want
+  return toList(rows, after).find(id ? (w) => w.id === id : same)
 }
 
 /**

@@ -32,13 +32,15 @@ const inMonth = (month: string) => startsBetween(`${month}-01`, `${addMonths(mon
 const onDay = (day: string) => startsBetween(day, addDays(day, 1))
 
 /**
- * A session left running 3 hours closes at its planned length (spec §5, "Left running"). Returns the statement, so it
- * runs on await or as the first step of a db.batch. Every read of the running session sweeps first (getRunning, End).
+ * A session left running 3 hours closes at its planned length (spec §5, "Left running"), at least 5 min: it ran past
+ * 5 min, so it stays the visit it already was (a routine can plan 2 min; finish review R5). Returns the statement, so
+ * it runs on await or as the first step of a db.batch. Every read of the running session sweeps first (getRunning, End).
  */
 export function closeStale(userId: string) {
+  const seconds = sql`GREATEST(${s.duration} * 60, ${MIN_SECONDS})`
   return db
     .update(s)
-    .set({ completedAt: sql`${s.startedAt} + make_interval(mins => ${s.duration})`, actualDuration: sql`${s.duration} * 60` })
+    .set({ completedAt: sql`${s.startedAt} + make_interval(secs => ${seconds})`, actualDuration: seconds })
     .where(and(eq(s.clerkUserId, userId), isNull(s.completedAt), sql`${s.startedAt} <= now() - interval '3 hours'`))
 }
 

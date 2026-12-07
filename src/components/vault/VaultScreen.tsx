@@ -10,6 +10,7 @@ import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
 import { defaultId, rowLabel, type Sets } from '@/lib/routine'
 import { plural } from '@/lib/time'
+import { useOpenOnce } from '@/lib/use-open-once'
 import type { VaultWorkout } from '@/lib/vault'
 import { RoutineBuilder } from './RoutineBuilder'
 
@@ -18,8 +19,9 @@ import { RoutineBuilder } from './RoutineBuilder'
  * starts a session, opens in the builder (EDIT), becomes the default Custom starts, or goes. On the phone a row opens
  * under itself; from lg the list sits left and the picked workout (the first until one is picked) right.
  */
-export function VaultScreen({ workouts, defaultSets, openNew }: { workouts: VaultWorkout[]; defaultSets: Sets; openNew: boolean }) {
+export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[]; defaultSets: Sets }) {
   const router = useRouter()
+  const [openNew, openedNew] = useOpenOnce('open', 'new') // Train's BUILD A ROUTINE
   const [expandedId, setExpandedId] = useState<string | null>(null) // the phone: the row open under itself
   const [selectedId, setSelectedId] = useState<string | null>(null) // desktop: the one shown on the right
   const [deleted, setDeleted] = useState<string[]>([]) // gone from the screen at once; the page is read again behind it
@@ -65,7 +67,7 @@ export function VaultScreen({ workouts, defaultSets, openNew }: { workouts: Vaul
 
   function closeBuilder() {
     setBuilder(null)
-    if (location.search) history.replaceState(null, '', '/vault') // Train's BUILD A ROUTINE opens it once
+    openedNew()
   }
 
   const body = (w: VaultWorkout) => (

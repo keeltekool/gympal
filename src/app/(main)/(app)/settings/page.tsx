@@ -5,17 +5,11 @@ import { getSettings } from '@/lib/settings'
 
 export const metadata = { title: 'Settings · GymPal 24/7' }
 
-/** Read on the server, so the saved length and membership show at once. `?open=membership` opens the membership sheet
- *  (a valued parameter: on Vercel a bare `?membership` never reaches searchParams on a client navigation). */
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** Read on the server, so the saved length and membership show at once. `?open=membership` (read by the screen)
+ *  opens the membership sheet; a valued parameter, as a bare `?membership` never arrives on Vercel. */
+export default async function SettingsPage() {
   const { userId } = await auth()
   if (!userId) redirect('/sign-in')
-  const [settings, user, params] = await Promise.all([getSettings(userId), currentUser(), searchParams])
-  return (
-    <SettingsScreen
-      settings={settings}
-      email={user?.primaryEmailAddress?.emailAddress ?? null}
-      openMembership={params.open === 'membership'}
-    />
-  )
+  const [settings, user] = await Promise.all([getSettings(userId), currentUser()])
+  return <SettingsScreen settings={settings} email={user?.primaryEmailAddress?.emailAddress ?? null} />
 }
