@@ -53,11 +53,22 @@ Owner sees: Settings has a "Your club" tile; it opens a page about Keila Vesives
   - Proof (new `club` steps in the `settings` flow, 375 and 1440): Settings shows `Your club`, `Keila Vesiveski`, `24/7 Fitness · Tallinna mnt 18`; tapping the tile opens `/settings/club` with the title, `Getting in`, the five area headings in order, `Not at this club`, the closing line; every image has its alt text and has loaded (`naturalWidth > 0`); Settings is `aria-current="page"` in the nav; Back returns to `/settings`; `tel:+37253096707` and `mailto:info@24-7fitness.ee` links exist; no page errors. `desktop` flow at 1440: the header photo left of the intro, area photos in a row, nothing scrolls sideways.
   - Done when: the `settings` and `desktop` flows pass at 375, 1440, and `--width 768`, `--width 1920`.
 
-- [ ] **Task 1.3: suite**
+- [x] **Task 1.3: suite**
   - Files: `scripts/check-ui-flows.mjs` (the steps of 1.1 and 1.2); `STACK.md` (exercises: 68, tab counts; the club page and its source folder).
   - Done when: the full suite passes at 375 and 1440 on a local `next start`.
 
 **Gate 1 (tier Feature: a new screen):** lint, `npm test`, `next build` + `next start`; flows `exercises, settings, desktop` at 375 and 1440, `settings, desktop` at 768 and 1920; a look at the club page at 375, 768, 1440, 1920 (photos, rhythm, no card in a card); `/simplify` on the diff. No `code-reviewer` (content and a catalog addition, no data or login). Ship: `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs --flows exercises,settings,desktop /settings /settings/club /exercises`. Gate record here.
+
+**Gate 1 record (9 Dec 2026): closed.**
+- Local, on `next build` + `next start` with the final code (after `/simplify`): `npm run lint` clean; `npm test` design check and 23/23 units; `tsc --noEmit` clean.
+- Flows `exercises, settings, desktop` at 375 and 1440: 181/0; `settings, desktop` at 768: 38/0, at 1920: 61/0.
+- Task 1.3, the whole suite at 375 and 1440 (before `/simplify`'s last edits, which touched only image `sizes` and the tile's title): every flow but `journey` 643/1. The one FAIL, `session` "Back to Progress after END SESSION shows today crossed out", ran at 00:05 Tallinn: the step moves a session's start 6 min back, so the visit lands on yesterday. Rerun alone at 00:11: 39/0; added to the STACK.md midnight gotcha. `journey` alone at 00:49: 56/0.
+- The club page looked at in full-page screenshots at 375, 768, 1440 and 1920: photos load and keep 3:2 (the header 16:9), the phone rows snap, desktop grids of two or three, Getting in beside Not at this club, no card in a card. Fixed on the way: the email link wrapped at its hyphen (now kept whole), the address line left "floor" alone (balanced).
+- `/simplify` (reuse, simplification, efficiency, altitude). Applied: the Settings tile no longer imports the club copy into the client bundle; image `sizes` follow the real columns (240 px in a row of three, 370 px otherwise, the lone Lobby photo full width on the phone); the `CLUB` type annotation dropped (the literal gives it). Skipped: a shared link-tile class (the other copies are on Train and Exercises, which this build leaves alone); replacing the desktop `order` swap (the spec sets both orders); the 16:9 header crop (spec); forcing the photos to load eagerly in the suite (it scrolls each one in, as a user does).
+- Interface note: `CLUB` has `phoneHours` beside `phone` (the contact line's `(09:00–21:00)`), so all copy stays in `club.ts`.
+- No `code-reviewer`, as planned.
+- Ship (tier Feature): commit `d519ed4`, `dpl_EUvv8bzgEqTjZWytkTQdytxGXzhm` created 9 Dec 00:14. verify-deploy PASS on `/settings`, `/settings/club`, `/exercises` at 375 and 1440 (0 console errors, 0 failed requests); flows `exercises, settings, desktop` on production 181/0.
+- Owner's side: Settings → Your club on the iPhone; Exercises → Lower → Hack Squat.
 
 ## Phase 2: automatic routines and the Vault in two lists
 
