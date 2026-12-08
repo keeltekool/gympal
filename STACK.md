@@ -43,6 +43,7 @@ Navy `#1a3b59` (pressed `#0e2132`), red `#de1d3d`, light slate ground, white til
 - Deploy: `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs [--flows a,b] <routes>`
 
 ## Test user
+One `api` step is a production data check (finish review R4, 9 Dec 2026): it counts, never reads or changes, the rows of every other user where a workout saved from a session (`custom = false`) sits under Manual; it must be 0 (migration 0004's backfill, and every insert path sets `origin`). A real row breaking that fails the suite.
 Automated runs sign in as Clerk user `user_3N6JPStxCwQcQqfbhpS6Bfhc6Uj` (`external_id` `gympal-check`, email `gympal-check+clerk_test@example.com`); the suite deletes its rows at the start and end. `scripts/test-user.mjs` mints a sign-in token (Backend API) and redeems it in the page: `Clerk.client.signIn.create({ strategy: 'ticket' })` + `setActive`.
 Recreating it: Clerk redeems tokens only for a user with an email, and this instance has email off. `clerk config pull` (keep a copy) → `clerk config patch --json '{"auth_email":{"used_for_sign_up":true,"verification_strategies":["email_code"]}}'` → `POST /v1/users` with the `external_id` → `POST /v1/email_addresses` `{ user_id, email_address, verified: true, primary: true }` → patch back to `false` / `[]` → `clerk config pull` and diff against the copy (must be identical).
 

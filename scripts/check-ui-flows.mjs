@@ -340,15 +340,16 @@ const flows = {
     // Vault ownership and content (Gate 1 review I4, I5): another user's row survives a delete; stored content is
     // never trusted: a non-list is a 404, not a server error, and pattern, tier, sets and reps come from the catalog
     await clearSessions()
-    const [otherVault] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises) VALUES (${OTHER}, 'Other', 30, '[]') RETURNING id`
+    // Saved-from-session fixtures (custom false) sit under Automatic, as Save to Vault and migration 0004 put them (finish review R1)
+    const [otherVault] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin) VALUES (${OTHER}, 'Other', 30, '[]', 'automatic') RETURNING id`
     await call(page, 'DELETE', '/api/vault', { id: otherVault.id })
     const [{ n: kept }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE id = ${otherVault.id}`
     ok(kept === 1, t('api: deleting another user\'s vault workout changes nothing'), { kept })
-    const [broken] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises) VALUES (${uid}, 'Broken', 30, '{"not":"a list"}') RETURNING id`
+    const [broken] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin) VALUES (${uid}, 'Broken', 30, '{"not":"a list"}', 'automatic') RETURNING id`
     r = await call(page, 'POST', '/api/session', { vaultId: broken.id })
     ok(r.status === 404, t('api: a vault workout with no usable exercises → 404, not a server error'), r.status)
-    const [crafted] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises)
-                                VALUES (${uid}, 'Crafted', 30, '[{"name":"Plank","movementPattern":"squat","tier":"Z","sets":999,"reps":-1}, null]') RETURNING id`
+    const [crafted] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin)
+                                VALUES (${uid}, 'Crafted', 30, '[{"name":"Plank","movementPattern":"squat","tier":"Z","sets":999,"reps":-1}, null]', 'automatic') RETURNING id`
     r = await call(page, 'POST', '/api/session', { vaultId: crafted.id })
     const plank = r.body?.exercises?.[0]
     ok(r.body?.exercises?.length === 1 && plank.movementPattern === 'core' && plank.tier === 'B' && plank.sets === 3 && plank.reps === 12,
@@ -480,10 +481,10 @@ const flows = {
     ok(saved?.origin === 'automatic' && saved.custom === false && everyRow?.length === autoRows + 2 && everyRow.every((x) => ['manual', 'automatic'].includes(x.origin)),
       t('origin: Save to Vault → automatic (review focus 2); GET lists origin on every row'), { saved: saved?.origin, listed: everyRow?.map?.((x) => x.origin) })
     await sql`DELETE FROM vault_workouts WHERE id = ANY(${[auto, plain, odd, byHand, saved].map((x) => x?.id).filter(Boolean)})`
-    // Migration 0004's backfill (review focus 2): no workout saved from a session sits under Manual. Every row in the
-    // database but this suite's own fixtures, counted only
+    // Migration 0004's backfill (review focus 2): no workout saved from a session sits under Manual. A production data
+    // check (finish review R4, STACK.md): every row but this suite's own fixtures, counted only, never read or changed
     const [{ n: leftManual }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE custom = false AND origin = 'manual' AND clerk_user_id NOT IN (${uid}, ${OTHER})`
-    ok(leftManual === 0, t('origin: migration 0004 left no saved-from-session workout under Manual'), { leftManual })
+    ok(leftManual === 0, t('origin: no saved-from-session workout sits under Manual (migration 0004\'s backfill)'), { leftManual })
 
     // Review focus 5: a workout saved before this build lists and starts as before; EDIT makes it a built routine. Saved
     // from a session, so migration 0004 put it under Automatic
@@ -1801,6 +1802,8 @@ const flows = {
     ok(first.length === 7 && automaticOk(first) && (await b.getByLabel(`Minutes of ${first[0]}`).inputValue()) === '5' && await total() === '41 min · 7 exercises' && (await nameField.inputValue()) === 'Full body · 45 min',
       t('automatic: 45 min → cardio at 5 min, six the club can do, 41 min · 7 exercises, named Full body · 45 min (flow 28)'), { first, total: await total(), name: await nameField.inputValue() })
     await snap(page, `w${width}-builder-automatic.png`)
+    await segment(lengths, '45 min').click()
+    ok(JSON.stringify(await listed()) === JSON.stringify(first) && await total() === '41 min · 7 exercises', t('automatic: tapping the chosen length again changes nothing (finish review R3)'), await listed())
     await roll.click()
     const second = await listed()
     ok(second.length === 7 && automaticOk(second) && second.every((n, i) => n !== first[i]) && await total() === '41 min · 7 exercises' && (await nameField.inputValue()) === 'Full body · 45 min',
@@ -2105,9 +2108,9 @@ const flows = {
     ok(await until(async () => !(await detail.isVisible())), t('desktop: a click beside the exercise detail closes it'))
 
     // Vault: the list left, the picked workout right (the newest until one is picked)
-    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, created_at) VALUES
-      (${uid}, 'Older', 30, '[{"name":"Plank","sets":3,"reps":12}]', now() - interval '1 hour'),
-      (${uid}, 'Newer', 45, '[{"name":"Barbell Squat","sets":3,"reps":12},{"name":"Plank","sets":3,"reps":12}]', now())`
+    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin, created_at) VALUES
+      (${uid}, 'Older', 30, '[{"name":"Plank","sets":3,"reps":12}]', 'automatic', now() - interval '1 hour'),
+      (${uid}, 'Newer', 45, '[{"name":"Barbell Squat","sets":3,"reps":12},{"name":"Plank","sets":3,"reps":12}]', 'automatic', now())`
     await page.goto(`${base}/vault`)
     const panel = page.getByRole('region', { name: 'Workout' })
     const list = await box(page.getByRole('button', { name: /^Newer/ }))
@@ -2125,13 +2128,13 @@ const flows = {
     await snap(page, `w${width}-desktop-builder.png`)
     await page.keyboard.press('Escape')
     await sheetClosed(page)
-    // Spec update 3 (review focus 4): both lists in the left column; the panel shows the first row on screen, here an
-    // automatic workout older than both manual ones, until one is picked
-    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin, created_at)
-      VALUES (${uid}, 'Auto older', 30, '[{"name":"Plank","sets":3,"reps":12}]', 'automatic', now() - interval '2 hours')`
+    // Spec update 3 (review focus 4): both lists in the left column; the panel shows the first row on screen (Newer, at
+    // the top of Automatic), not the newest workout (a routine built by hand after it, under Manual), until one is picked
+    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, custom, created_at)
+      VALUES (${uid}, 'Built newest', 6, '[{"name":"Plank"}]', true, now() + interval '1 minute')`
     await page.reload()
     const [autoHead, manualHead, panelBox] = await Promise.all([box(page.getByRole('heading', { name: 'Automatic', exact: true })), box(page.getByRole('heading', { name: 'Manual', exact: true })), box(panel)])
-    ok(autoHead.y < manualHead.y && autoHead.width > 0 && autoHead.x + autoHead.width <= panelBox.x && manualHead.x + manualHead.width <= panelBox.x && await seen(panel.getByRole('heading', { name: 'Auto older' })),
+    ok(autoHead.y < manualHead.y && autoHead.width > 0 && autoHead.x + autoHead.width <= panelBox.x && manualHead.x + manualHead.width <= panelBox.x && await seen(panel.getByRole('heading', { name: 'Newer' })),
       t('desktop: both lists sit left, Automatic first; the panel shows the first row on screen'), { autoHead, manualHead, panelBox })
     await snap(page, `w${width}-desktop-vault-two-lists.png`)
     await clearVault()

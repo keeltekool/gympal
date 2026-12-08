@@ -35,6 +35,7 @@ export default function ClubPage() {
             width={1600}
             height={1067}
             preload
+            fetchPriority="high"
             sizes="(min-width: 1200px) 680px, (min-width: 1024px) 58vw, 100vw"
             className="aspect-video h-auto w-full rounded-photo bg-sunken object-cover"
           />
