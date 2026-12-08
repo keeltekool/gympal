@@ -1,0 +1,115 @@
+# GymPal 24/7, the home club and automatic routines: Build Plan
+
+**Status: written 8 Dec 2026; not started.** Tick tasks here as they land; each gate gets a record under it.
+
+**Goal:** a page about the owner's home club Keila Vesiveski under Settings, 10 exercises for its floor, "Create automatically" in the routine builder, and the Vault in two lists (Automatic, Manual).
+**Spec:** `docs/SPEC.md`, "Spec update 3 (8 Dec 2026)" at the end, U3.1 to U3.12, on top of the spec, Addendum 1 and Spec update 2.
+**Stack (lockfile):** next 16.5.0, react 19.2.3, tailwindcss 4.2.1, lucide-react 0.577.0, typescript 5.9.3, @dnd-kit/react and @dnd-kit/helpers 0.5.3, sharp (Next's own, for resizing photos in a script), Playwright 1.61.1 (from `~/.claude/scripts/node_modules`). No new package.
+
+## Read first (a fresh window has no other context)
+
+1. `STACK.md` (commands, test user, gotchas, including the journey's midnight window).
+2. `docs/SPEC.md`: A1.4.3 (Vault), A1.4.4 (builder), A1.5 (data), Spec update 2, then Spec update 3 in full.
+3. This plan.
+4. `docs/gyms/keila-vesiveski/README.md` and `equipment.json` (the source of the club page's facts and photos).
+5. Code: `src/lib/exercises.ts`, `src/lib/routine.ts`, `src/lib/vault.ts`, `src/app/api/vault/route.ts`, `src/db/schema.ts`, `src/components/vault/RoutineBuilder.tsx`, `src/components/vault/VaultScreen.tsx`, `src/components/settings/SettingsScreen.tsx`, and in `scripts/check-ui-flows.mjs` the flows `api`, `exercises`, `vault`, `routines`, `settings`, `desktop`, `journey` with their helpers (`tapLibrary`, `vaultMeta`, `drag`, `sheet`, `backOnline`).
+
+## Approvals
+
+The owner's go (pasting the continuation prompt) covers all of these; work to the end without stopping for permission.
+1. Migration `0004_vault_origin.sql` on the Neon database (`node scripts/migrate.mjs`), before Phase 2's code ships. It only adds a column with a default and backfills it; the running app keeps working.
+2. Commit and push to `master` at each gate; Vercel deploys production.
+3. Tests sign in as the Clerk test user only and delete its rows at the start and end.
+4. No paid AI anywhere in this build.
+
+Ask only for new scope. Everything in U3.8 stays out.
+
+## Global constraints
+
+- Train and the Session screen do not change (U3.2 tenet 17). Train's generator and its 36 do not change (tenet 13).
+- Copy exactly as U3.4 writes it, English only, no em dashes in new copy (the spec's own `·` and `–` stay as written).
+- Design system first: tokens in `src/app/tokens.css`, components in `src/components/ui`. `cn()` does not merge classes: one class per property. `npm test` refuses colour literals, shadows, arbitrary type sizes. No card in a card.
+- Automatic routine: lengths 30, 45, 60; cardio 5 min first; strength = Settings' sets × 2 min each; `n = min(19, floor((length − 5) / (2 × sets)))`; place order and pools exactly U3.9 and U3.10; `NOT_AT_CLUB` = Leg Extensions, Lying Leg Curls, Standing Calf Raises, Hyperextensions (Back Extensions), Dips - Triceps Version.
+- `origin` is `'manual' | 'automatic'`; Save to Vault and Create automatically give `'automatic'`; EDIT never changes it.
+- `router.refresh()` after any change another screen shows; query parameters always carry a value; a sheet opened by a parameter reads it through `useOpenOnce`.
+- Every bug fix gets a suite step run red on the old build first. New behaviour gets a step, no red run.
+- Verify: `npm run lint`, `npm test`, `npx next build && npx next start -p 3000`, `node scripts/check-ui-flows.mjs http://localhost:3000 [--only …] [--width …]`; deploy only with `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs [--flows a,b | --no-flows] <routes>`.
+
+## Phase 1: the club page and the 10 exercises
+
+Owner sees: Settings has a "Your club" tile; it opens a page about Keila Vesiveski with its photos; the Exercises tab lists 68 exercises including Hack Squat and Pallof Press.
+
+- [ ] **Task 1.1: the 10 exercises**
+  - Files: `src/lib/exercise-catalog.json` and the root `exercise-catalog.json` (byte-identical), `public/exercises/<Folder>/0.jpg`, `1.jpg` (10 folders), `src/lib/exercises.ts` (`libraryOnly`, with a comment line "Spec update 3, 8 Dec 2026: for the machines and stations of Keila Vesiveski").
+  - Source: `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json` (entry by exact name, U3.5 table) and photos from `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/<source id>/0.jpg` and `1.jpg`, saved at source size under the app's folder name (`toFolderName` in `exercises.ts`: `Straight-Arm Pulldown` → `Straight_Arm_Pulldown`). Fields `name, level, mechanic, equipment, primaryMuscles, secondaryMuscles, instructions, images`, the catalog sorted by name.
+  - Groups: lower: Hack Squat, Smith Machine Squat, Pull Through; upper: Smith Machine Incline Bench Press, Cable Crossover, Leverage High Row, Straight-Arm Pulldown, Cable Rope Rear-Delt Rows; core: Pallof Press, Standing Cable Wood Chop.
+  - Proof: the `exercises` flow reads `Upper 36 | Lower 21 | Core 8 | Cardio 3` and the desktop line `68 exercises in the library`; opening Hack Squat and Pallof Press shows both photos and numbered steps (the flow's detail helper).
+  - Done when: `npm test` passes (catalog check), the `exercises` and `desktop` flows pass at 375 and 1440 with the new counts.
+
+- [ ] **Task 1.2: the club page and the Settings tile**
+  - Files: create `src/lib/club.ts` (page content per U3.4: title, subtitle, intro, getting-in lines, areas `{ heading, text, photos: { file, alt }[] }[]`, not-at-club line, closing line, and `NOT_AT_CLUB: readonly string[]`), `src/app/(main)/(app)/settings/club/page.tsx`, `public/club/keila-vesiveski/*.jpg` (the 14 photos of U3.4 at 1600 px, JPEG 80, made once with a script using Next's `sharp` from `docs/gyms/keila-vesiveski/photos/`; the script stays in the scratchpad, not the repo); modify `src/components/settings/SettingsScreen.tsx` (the tile after Membership, a link).
+  - Design: a new screen: read impeccable's `reference/craft-floor.md` for principles only (CLAUDE.md §4: none of its process), then build in the app's design system.
+  - Interfaces: `export const CLUB: { title: string; subtitle: string; intro: string; gettingIn: string[]; phone: string; email: string; hero: { file: string; alt: string }; areas: { heading: string; text: string; photos: { file: string; alt: string }[] }[]; notHere: string; closing: string }`; `export const NOT_AT_CLUB: readonly string[]` (Phase 2 uses it).
+  - Proof (new `club` steps in the `settings` flow, 375 and 1440): Settings shows `Your club`, `Keila Vesiveski`, `24/7 Fitness · Tallinna mnt 18`; tapping the tile opens `/settings/club` with the title, `Getting in`, the five area headings in order, `Not at this club`, the closing line; every image has its alt text and has loaded (`naturalWidth > 0`); Settings is `aria-current="page"` in the nav; Back returns to `/settings`; `tel:+37253096707` and `mailto:info@24-7fitness.ee` links exist; no page errors. `desktop` flow at 1440: the header photo left of the intro, area photos in a row, nothing scrolls sideways.
+  - Done when: the `settings` and `desktop` flows pass at 375, 1440, and `--width 768`, `--width 1920`.
+
+- [ ] **Task 1.3: suite**
+  - Files: `scripts/check-ui-flows.mjs` (the steps of 1.1 and 1.2); `STACK.md` (exercises: 68, tab counts; the club page and its source folder).
+  - Done when: the full suite passes at 375 and 1440 on a local `next start`.
+
+**Gate 1 (tier Feature: a new screen):** lint, `npm test`, `next build` + `next start`; flows `exercises, settings, desktop` at 375 and 1440, `settings, desktop` at 768 and 1920; a look at the club page at 375, 768, 1440, 1920 (photos, rhythm, no card in a card); `/simplify` on the diff. No `code-reviewer` (content and a catalog addition, no data or login). Ship: `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs --flows exercises,settings,desktop /settings /settings/club /exercises`. Gate record here.
+
+## Phase 2: automatic routines and the Vault in two lists
+
+Owner sees: NEW ROUTINE offers "Create automatically 30 | 45 | 60"; 45 gives rowing (or another cardio) at 5 min and six exercises; ROLL AGAIN changes them; SAVE puts it under "Automatic"; his hand-built routines sit under "Manual"; one Default; Custom on Train starts whichever is the Default.
+
+- [ ] **Task 2.1: `origin` in the database and the API**
+  - Files: create `drizzle/migrations/0004_vault_origin.sql` (exactly U3.5); modify `src/db/schema.ts` (`origin: text('origin', { enum: ['manual', 'automatic'] }).notNull().default('manual')`), `src/lib/vault.ts` (`VaultWorkout.origin`; `writeRoutine` stores `input.origin === 'automatic' ? 'automatic' : 'manual'` on insert, never on update, and its twin check compares `origin`; `saveToVault` inserts `'automatic'`; `toList` passes `origin`), `src/app/api/vault/route.ts` (doc comments).
+  - Order: apply the migration with `node scripts/migrate.mjs` first (approval 1), check the backfill: `SELECT origin, custom, count(*) FROM vault_workouts GROUP BY 1, 2` shows no `custom = false` row with `origin = 'manual'`.
+  - Proof (`api` flow, real calls as the test user): POST `{ custom: true, name, exercises, origin: 'automatic' }` → `origin: 'automatic'`; POST without `origin` → `'manual'`; POST with `origin: 'x'` → `'manual'`; PUT on the automatic one with `origin: 'manual'` → stays `'automatic'`; Save to Vault → `'automatic'`; the same automatic routine posted twice is one row; GET lists `origin` on every row.
+  - Done when: those steps pass.
+
+- [ ] **Task 2.2: the automatic routine**
+  - Files: create `src/lib/automatic.ts`, `src/lib/automatic.test.ts`; export `routineInput` from `src/lib/vault.ts` only if the test needs it (else test the limits through `toRows`/`totalMinutes` from `routine.ts`).
+  - Interfaces: `export type Place = 'legs' | 'back of the legs' | 'chest' | 'back' | 'shoulders' | 'core' | 'arms'`; `export const PLACE_OF: Record<string, Place | 'cardio'>` (the 63 of U3.10, explicit); `export const PLACE_ORDER: Place[]` (the 19 of U3.9); `export const AUTOMATIC_LENGTHS = [30, 45, 60] as const`; `export function createAutomatic(length: 30 | 45 | 60, sets: Sets, previous?: Item[], random?: () => number): Item[]`.
+  - Proof: the unit tests listed in U3.9 (counts and totals for every length × sets, cardio first at 5, order, no duplicates, nothing from `NOT_AT_CLUB`, pools of at least 5, `PLACE_OF` covers exactly the library minus `NOT_AT_CLUB`, a roll with `previous` differs at every place, limits hold). The flow proof is Task 2.3's.
+  - Done when: `npm test` passes with the new file.
+
+- [ ] **Task 2.3: Create automatically in the builder**
+  - Files: `src/components/vault/RoutineBuilder.tsx` only.
+  - Behaviour exactly U3.4 "The routine builder": the block (sunken panel, heading `Create automatically`, Segmented labelled `Length`, `30 min | 45 min | 60 min`, nothing selected) for a new routine while empty or once automatic; a length tap fills via `createAutomatic(length, defaultSets)`; `ROLL AGAIN` (secondary) calls it with `previous`; the name rule (`Full body · <length> min` only into an empty field or the last filled name); a new routine started by ADD EXERCISES hides the block; SAVE posts `origin: 'automatic'` for an automatic routine; EDIT unchanged.
+  - Proof (`routines` flow, flows 28, 30, 34, 35 at 375 and 1440): NEW ROUTINE shows the block with no length selected; 45 min → the first row is a cardio exercise at 5 min, 7 rows, `41 min · 7 exercises` (the test user's Settings at 3 sets), the name `Full body · 45 min`, every row in `PLACE_OF` and none in `NOT_AT_CLUB`; ROLL AGAIN → a different list of the same total; a typed name survives ROLL AGAIN and a tap on 60 min (60 → `59 min · 10 exercises`); drag (U2 helper), ✕, the minutes picker work on the filled list; Back → "Discard this routine?" → Discard stores nothing; SAVE → the Vault lists it under Automatic; a routine started with ADD EXERCISES shows no block after the first add and lands under Manual.
+  - Done when: those steps and every existing `routines` step pass at 375 and 1440.
+
+- [ ] **Task 2.4: the Vault in two lists**
+  - Files: `src/components/vault/VaultScreen.tsx` (group `shown` by `origin`, Automatic first, newest first inside; headings `Automatic`, `Manual` in the Settings heading style; a group without rows has no heading; desktop picks the first row on screen until one is picked; everything else on a row unchanged).
+  - Proof (`vault` and `desktop` flows; flows 29, 31, 32): with one routine of each origin, the headings read `Automatic` then `Manual` with the right rows under each; EDIT on the automatic one shows no block and no ROLL AGAIN, SAVE keeps it under Automatic; Train 30, START, Save to Vault → `Full body · 30 min` under Automatic; MAKE DEFAULT on the automatic one moves `Default · ` there and Train's Custom names it; with only manual routines there is no `Automatic` heading; `desktop` at 1440: both headings in the left column, the panel shows the first row on screen.
+  - Done when: `vault`, `routines`, `desktop` pass at 375 and 1440, `routines` and `desktop` at 768 and 1920.
+
+- [ ] **Task 2.5: the journey and the docs**
+  - Files: `scripts/check-ui-flows.mjs` (`journey`: after the hand-built Row and legs, one Create automatically 45 routine saved and listed under Automatic, then deleted in the housekeeping); `STACK.md` (the migration 0004, `origin`, the automatic routine in one line, a gotcha if one appeared).
+  - Done when: `journey` passes at 375 and 1440 (outside 00:00 to 00:48 Tallinn, STACK.md gotcha).
+
+**Gate 2 (tier Full: a database change and stored user work):** lint, `npm test`, `next build` + `next start`; **every** flow at 375 and 1440 (the whole suite, about 6 minutes), `routines, vault, desktop, settings` at 768 and 1920, the logged-out journey, the STACK.md smoke tests; `/simplify` on the phase's diff; a `code-reviewer` pass (Opus, high effort) with inputs only: the project path, `docs/SPEC.md`, this plan, the diff range of Phase 2. Fix every real finding in one batch (bug fixes get a red-first step). Ship: `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs --no-flows /train /vault /settings /settings/club /exercises` (the suite outlasts ship's 10-minute cap), then the whole suite on production yourself right after. Gate record here.
+
+## Finish
+
+1. One headed journey from an empty account at 375 and 1440 (the `journey` flow with `--headed`).
+2. `node ~/.claude/scripts/review.mjs` (it reads the newest plan by file name: this one). Answer every finding under "## Responses" in its report; a Critical or Important left unfixed needs the owner's yes.
+3. `/simplify`, deploy, CLAUDE.md §2 verification (Full tier as Gate 2).
+4. Lighthouse on the live app, signed in: `node ~/.claude/scripts/lighthouse-check.mjs https://gym-app-eight-phi.vercel.app --login scripts/lh-login.mjs /train /progress /exercises /vault /settings /settings/club`; fix what it lists and ship the fixes.
+5. `/wrap-up`: STACK.md, the memory note, the Finish record here, `RESUME-HERE.md` removed.
+
+Owner sees: on his iPhone, Settings → Your club; Vault → NEW ROUTINE → 45 min → ROLL AGAIN → SAVE; the routine under Automatic; MAKE DEFAULT; Train → Custom → START.
+
+## Review focus
+
+1. **A typed name overwritten by a roll**: the name rule; covered by the Task 2.3 step "a typed name survives".
+2. **The migration's backfill**: a saved-from-session row left `manual`; covered by the Task 2.1 query and the Save to Vault API step.
+3. **Twin rows**: the same automatic routine saved twice after a lost reply; covered by the API step "posted twice is one row".
+4. **Desktop panel after grouping**: the panel showing a row that is not first on screen; covered by the Task 2.4 desktop step.
+5. **Pools drifting from the catalog**: an exercise renamed or added later with no place; covered by the unit test "`PLACE_OF` covers exactly the library minus `NOT_AT_CLUB`".
+
+## Out of scope
+
+Copied from U3.8: any change to Train (30/45/60 stay the classic generator, Custom stays the Vault default); any change to the Session screen (its dice may offer a NOT_AT_CLUB exercise: accepted); ROLL AGAIN or Create automatically when editing; a badge on each Vault row; which machine an exercise uses, a floor map, occupancy; another club; functional-area exercises (sled, ropes, boxes, wall balls); more than these 10 exercises and more cardio machines; removing the NOT_AT_CLUB exercises from the library; weights, rest timers, AI weight advice, streaks, badges, charts; the camera.

@@ -9,6 +9,8 @@
 | URL | https://gym-app-eight-phi.vercel.app |
 | Supersedes | The parts of `PRD.md` (03/2026) about the timer, the calendar, the look and the 15-minute rule. Everything else in `PRD.md` that was built stays. |
 | Addendum 1 | 7 Dec 2026, at the end of this file: 22 more exercises (19 strength, 3 cardio), cardio by minutes, routines built by hand, a default routine, Custom on Train, sets per exercise in Settings. Where it differs from the sections above, the addendum wins. |
+| Spec update 2 | 7 Dec 2026: drag to reorder in the routine builder |
+| Spec update 3 | 8 Dec 2026: the home club page, 10 exercises for its floor, automatic routines and the Vault in two lists |
 
 This document is self-contained. Read top to bottom; every decision is captured here. Reference screenshots live in `docs/reference/`.
 
@@ -822,7 +824,7 @@ Unchanged. Every Vault and settings statement filters on the signed-in user. A `
 
 ## A1.11 Constraints and exclusions
 
-- ❌ More exercises than the 22 of A1.14. The source has 880; the owner on the full strength set: "this is clearly too fucking much".
+- ❌ More exercises than the 22 of A1.14. The source has 880; the owner on the full strength set: "this is clearly too fucking much". **Superseded 8 Dec 2026 by the owner for 10 more: see "Spec update 3" at the end.**
 - ❌ Cardio beyond rowing, treadmill running and the stationary bike. The owner: "These 3 are sufficient for Cardio exercises."
 - ❌ Changes to the generator: its 36 exercises, its slots, its sets × reps, its rotation. New exercises never appear in a 30, 45 or 60 workout.
 - ❌ Sets per exercise inside a routine, reps other than 12, weights, rest timers. Strength time is not adjustable; only cardio has a time picker.
@@ -988,3 +990,368 @@ No change. A routine's `exercises` list is stored in its order already; SAVE sen
 - ❌ Reordering in the Vault's list of workouts, in a running session, or in the Add exercises view.
 - ❌ Move up / move down buttons beside the grip (the keyboard path covers it without new controls).
 - ❌ Haptic feedback, sounds, or an animation beyond the library's own sliding.
+
+
+# Spec update 3 (8 Dec 2026): the home club, 10 exercises for its floor, automatic routines
+
+| | |
+|---|---|
+| Status | SPEC: complete. Every decision is the owner's, made in chat on 8 Dec 2026 (U3.11 holds his words). No review page, by his order. Defaults he did not state outright are in U3.12. |
+| Build plan | `docs/plans/2026-12-08-club-and-automatic-routines.md` |
+| Source material | `docs/gyms/keila-vesiveski/` (README, `equipment.json`, 15 photos, Gymleco reference). Collected 8 Dec 2026 |
+
+Sections `U3.n` mirror the spec's sections. Everything not named here stays as the spec, Addendum 1 and Spec update 2 describe it. **Train and the Session screen do not change at all.**
+
+## U3.1 Why this exists
+
+**The owner's words (8 Dec 2026):** "that is my gym, and that is my home gym. That is where 99% of my subscription usage happens." His home club is **24/7 Fitness Keila Vesiveski** (Tallinna mnt 18, Vesiveski Keskus, 2nd floor). He wants the app to know it: a page about the club, exercises for the machines it has, and routines the app builds from that equipment.
+
+**Today:**
+- The app knows nothing about the club. The library has 58 exercises from a public database, chosen without looking at any floor.
+- A routine in the Vault is built by hand only (A1.4.4). Train's 30/45/60 workouts come from the generator (spec §3, A1.1): five compound patterns, no cardio, the original 36 exercises.
+- The owner rows, runs or cycles on almost every visit (A1.13), so a routine that starts with cardio is what he does.
+
+**What changes:**
+1. **Your club**: a page under Settings that describes Keila Vesiveski from the collected material, and says the app uses its equipment for automatic routines.
+2. **10 new exercises** for machines and stations that stand on that floor (58 → 68).
+3. **Create automatically**: in the Vault's routine builder, a length (30, 45, 60 min) gives a full-body routine: 5 min of cardio, then strength exercises that can all be done at Vesiveski. ROLL AGAIN draws a new one. It is then a routine like any other: editable, saveable, can be the default.
+4. **Two lists in the Vault**: "Automatic" (made by the app) and "Manual" (built by hand), one view, one Default across both.
+
+**What the data supports and what it does not.** 24/7 publishes counts by type (10 Gymleco weight-stack machines, 20 plate-loaded), not models. Three models are confirmed from the placards in the photos (Gymleco 343 Seated Leg Press, 326 Standing Pec Fly, 334 Standing Side Lateral). So the app works at the level of **equipment types**, which is complete: barbells and racks, Smith machine, dumbbells, kettlebells, benches, cable stations, leg press, hack squat, chest press machine, pec fly, cardio machines. It never claims which machine an exercise uses.
+
+## U3.2 Design tenets (added)
+
+17. **Train is untouched.** 30/45/60 stay the classic generator; Custom stays the Vault's default. The new automatic routines live in the Vault and reach Train only through Custom, like any routine.
+18. **Only what the floor supports.** An automatic routine uses only exercises whose equipment is at Vesiveski (U3.10). The club page states facts from 24/7's published material and the photos, nothing invented.
+19. **An automatic routine is a routine.** Once made it is edited, saved, made default, started and deleted exactly as a manual one. The only difference is the list it sits in.
+20. **Full body, cardio first.** Every automatic routine is 5 min of cardio, then legs, back of the legs, chest, back, shoulders, core (and more at 60 min), in that order. ROLL AGAIN changes which exercise fills each place, never the plan's shape.
+
+Tenet 13 (the generator is not touched) stands: the automatic routine is a separate function used only by the builder.
+
+## U3.3 How it works
+
+**Create automatically (phone):**
+1. Vault, NEW ROUTINE. The builder opens empty: Name, a "Create automatically" block with `30 min | 45 min | 60 min`, "No exercises yet.", ADD EXERCISES.
+2. He taps **45 min**. The list fills: `Rowing, Stationary 5 min`, then six strength exercises (at Settings' 3 sets: 3 × 12 each). The total reads `41 min · 7 exercises`. The name field fills with `Full body · 45 min`.
+3. He taps **ROLL AGAIN**. Every place gets a different exercise where it has another option; the cardio may change machine. Total and name stay.
+4. He drags the leg exercise to the top, removes the shoulders exercise, adds Hammer Curls through ADD EXERCISES, changes rowing to 10 min. All as today (A1.4.4, U2).
+5. SAVE. The Vault lists it under **Automatic**. MAKE DEFAULT makes it Custom on Train.
+
+**The club page:** Settings, the "Your club" tile, then the page: a photo of the building, how to get in, five areas of the floor with their photos and what 24/7 lists there, what the club does not have, and one line saying automatic routines use this list.
+
+**The Vault:** one list view as today, split by two headings: **Automatic** (routines made with Create automatically, and workouts saved from a session with Save to Vault) and **Manual** (routines built with ADD EXERCISES). One of all of them is the Default, marked as today.
+
+## U3.4 Screens
+
+### Settings (changes spec 4.10, A1.4.7)
+
+A new tile after Membership, before Account. The whole tile is one link to `/settings/club`.
+
+```
+┌──────────────────────────────────────┐
+│ Your club                            │
+│ Keila Vesiveski                    › │
+│ 24/7 Fitness · Tallinna mnt 18       │
+└──────────────────────────────────────┘
+```
+- Heading `Your club` in the Settings heading style; line 1 `Keila Vesiveski` (body-lg bold); line 2 `24/7 Fitness · Tallinna mnt 18` (body, muted); a chevron right. Hover and pressed: the tile's sunken fill, as the Train "Last session" row.
+- Desktop: one more tile in the two-column grid, in the same order.
+
+### Your club (new, `/settings/club`)
+
+**Purpose:** what the home club is and has, in one readable page. Read-only. Settings stays the active tab.
+
+**Layout (phone):**
+```
+← Back
+Keila Vesiveski                          (display)
+24/7 Fitness · Tallinna mnt 18, Vesiveski Keskus, 2nd floor
+┌──────────────────────────────────────┐
+│ [photo: the building, Rimi Super]    │
+└──────────────────────────────────────┘
+Your home club is on the second floor …   (intro)
+
+Getting in                                (tile)
+  Front door 07:00–22:00 …
+
+Cardio by the windows
+  [photo][photo]   (a row that scrolls sideways)
+  Five Technogym treadmills …
+Machines
+  [photo][photo][photo][photo]
+  …
+Free weights            …
+Functional area         …
+Lobby                   …
+
+Not at this club                          (tile)
+  No leg extension, leg curl …
+
+GymPal uses this equipment when it creates automatic routines: every exercise it picks can be done here.
+```
+- **Back** returns to Settings (the text Back control of the builder and the exercise detail).
+- **Photos:** in a row per area, each about 80% of the screen width at 3:2, rounded as a photo, snap scrolling; nothing happens on tap. The top photo is full width at 16:9. Every photo has an alt text (below).
+- **Desktop (lg):** content width of the app; the header photo and the intro side by side (photo 3fr, text 2fr); each area is a row with its text left (1fr) and its photos right (2fr) in a grid of up to three, no sideways scrolling. Getting in and Not at this club sit side by side.
+
+**Copy (all of it; English):**
+
+- Title: `Keila Vesiveski`
+- Under the title: `24/7 Fitness · Tallinna mnt 18, Vesiveski Keskus, 2nd floor`
+- Intro: `Your home club is on the second floor of the Vesiveski Keskus, above Rimi Super. It opened on 18 September 2025 as the first 24/7 club in Keila: 842 m², windows along one side, open around the clock and run without staff.`
+- **Getting in** (tile heading), lines:
+  - `Front door 07:00–22:00. From 22:01 to 06:59 you get in with your membership card or the 24/7 app.`
+  - `Free parking in front of the building and in the underground car park, which has two EV chargers.`
+  - `Accessible with reduced mobility.`
+  - `+372 5309 6707 (09:00–21:00) · info@24-7fitness.ee` (the number is a `tel:` link, the address a `mailto:` link)
+- Areas (heading, then text):
+  - **Cardio by the windows**: `Five Technogym treadmills, a StairMaster, six Gymleco bikes, four cross-trainers, three Concept2 rowers, a SkiErg and a Rogue Echo Bike.`
+  - **Machines**: `Ten weight-stack and twenty plate-loaded Gymleco machines. Among them a seated leg press, a standing pec fly, a standing side raise, a seated chest press, iso-lateral pulldowns, 45° hack squat machines and a cable station.`
+  - **Free weights**: `A Smith machine, half racks, an Eleiko lifting platform, dumbbells, kettlebells, benches, EZ and hex bars, and a Glute Builder.`
+  - **Functional area**: `A 9 × 6 m rig with pull-up bars, suspension straps, battle ropes, medicine balls and punching bags, and a turf lane with a push sled and plyo boxes.`
+  - **Lobby**: `Men's and women's changing rooms with padlock lockers (bring a padlock or buy one from the vending machine), and drinks and snacks.`
+- **Not at this club** (tile heading): `No leg extension, leg curl or calf raise machine, no back-extension bench, no dip bars.`
+- Closing line (body, muted): `GymPal uses this equipment when it creates automatic routines: every exercise it picks can be done here.`
+
+**Photos** (copied from `docs/gyms/keila-vesiveski/photos/` into `public/club/keila-vesiveski/` at 1600 px on the longer edge, JPEG quality 80, same file names; shown with `next/image`):
+
+| Place | Files | Alt text |
+|---|---|---|
+| Top | `247-gallery-01-exterior-vesiveski-keskus-rimi.jpg` | `The Vesiveski Keskus building with Rimi Super and the 24/7 Fitness sign` |
+| Cardio | `247-gallery-10-cardio-zone-rowergs-by-windows.jpg`, `247-gallery-11.jpg` | `Three Concept2 rowers and the cardio machines along the windows`; `Treadmills, cross-trainers and bikes on the cardio side` |
+| Machines | `247-gallery-12.jpg`, `247-gallery-13-cable-station-low-row.jpg`, `247-gallery-09.jpg`, `247-gallery-03.jpg` | `The seated leg press, the SkiErg and the 45° hack squat machines`; `The cable station with a low-row bench`; `The standing side raise and standing pec fly machines by the dumbbells`; `Plate-loaded machines by the mirrored wall` |
+| Free weights | `247-gallery-05-smith-machine-half-racks.jpg`, `247-gallery-08-eleiko-platform-and-turf.jpg`, `247-gallery-06-iso-lateral-pulldown-dumbbells-benches.jpg` | `The Smith machine and a half rack`; `The lifting platform with bumper plates`; `Iso-lateral pulldowns, benches and dumbbells` |
+| Functional | `247-gallery-02-functional-rig-sled-lane.jpg`, `247-gallery-04-rig-punching-bags.jpg`, `247-gallery-14-turf-plyo-boxes-sled.jpg` | `The rig and the turf sled lane`; `Punching bags, straps and medicine balls on the rig`; `Plyo boxes and a push sled on the turf` |
+| Lobby | `247-gallery-15.jpg` | `The lobby with vending machines and the changing rooms` |
+
+Photo 07 is not used (it repeats the plate-loaded zone).
+
+**States:** static content; no loading or error state. Offline: the page is a normal page load (spec §11, no offline mode beyond the running session).
+
+### The routine builder (changes A1.4.4 and U2)
+
+Only a **new** routine (NEW ROUTINE, or Train's BUILD A ROUTINE through `?open=new`) changes. EDIT is exactly as today: no Create automatically, no ROLL AGAIN.
+
+**Empty, new routine (phone):**
+```
+← Back
+New routine
+Name [                                ]
+┌──────────────────────────────────────┐
+│ Create automatically                 │
+│ ( 30 min | 45 min | 60 min )         │
+└──────────────────────────────────────┘
+No exercises yet.
+[ ADD EXERCISES ]
+0 min · 0 exercises              [SAVE]
+```
+- The block is a sunken panel inside the routine column (not a tile in a tile: the routine column sits on the page ground, as today). Heading `Create automatically` in the Settings heading style; a Segmented control labelled `Length` with `30 min`, `45 min`, `60 min`, **nothing selected**.
+
+**After tapping 45 min:**
+```
+New routine
+Name [ Full body · 45 min             ]
+┌──────────────────────────────────────┐
+│ Create automatically                 │
+│ ( 30 min | 45 min ● | 60 min )       │
+└──────────────────────────────────────┘
+┌──────────────────────────────────────┐
+│ ⠿ [img] Rowing, Stationary  [5 min ▾] ✕ │
+│ ⠿ [img] Hack Squat          3 × 12 …  ✕ │
+│ ⠿ [img] Romanian Deadlift   3 × 12 …  ✕ │
+│ ⠿ [img] Dumbbell Bench Press …        ✕ │
+│ ⠿ [img] Leverage High Row   …         ✕ │
+│ ⠿ [img] Side Lateral Raise  …         ✕ │
+│ ⠿ [img] Pallof Press        …         ✕ │
+└──────────────────────────────────────┘
+[ ROLL AGAIN ]  [ ADD EXERCISES ]
+41 min · 7 exercises             [SAVE]
+```
+
+**Rules:**
+- **When the block shows:** a new routine whose list is empty, and a new routine made with Create automatically (it stays for the rest of that builder visit, with its length selected). A new routine started with ADD EXERCISES (an exercise added while the list was empty and no length chosen) hides the block for the rest of that visit; its list is **Manual**.
+- **Tapping a length** fills the list with a fresh automatic routine of that length (U3.10), replacing whatever the list holds. Tapping the selected length again does nothing.
+- **ROLL AGAIN** (secondary button, beside ADD EXERCISES; phone: in the routine view under the list; desktop: under the list in the routine column) draws a new routine of the selected length and replaces the list. Shown only when a length is selected.
+- **The name:** when a length is tapped or ROLL AGAIN is pressed and the name field is empty or still holds the last name the app filled in, it becomes `Full body · <length> min`. A name he typed is never replaced.
+- **What counts as a change** (Back asks "Discard this routine?"): unchanged from A1.4.4; an automatically filled list is a change.
+- **After filling** everything is the builder of today: drag (U2), ✕, the cardio minutes picker, ADD EXERCISES (a tapped exercise goes to the end), the total, the limits, SAVE.
+- **Saving:** a routine made with Create automatically is saved as **automatic**, whatever was changed by hand afterwards; any other new routine as **manual**. EDIT never changes it.
+- **Desktop (lg):** the block sits in the routine column under Name; the library column is unchanged.
+
+### The Vault (changes A1.4.3)
+
+```
+Vault                            [NEW ROUTINE]
+
+Automatic
+┌──────────────────────────────────────┐
+│ Full body · 45 min                 ⌄ │
+│ 41 min · 7 exercises                 │
+└──────────────────────────────────────┘
+┌──────────────────────────────────────┐
+│ Full body · 30 min                 ⌄ │
+│ 30 min · 5 exercises                 │
+└──────────────────────────────────────┘
+
+Manual
+┌──────────────────────────────────────┐
+│ Row and legs                       ⌄ │
+│ Default · 39 min · 5 exercises       │
+└──────────────────────────────────────┘
+```
+- Two headings, `Automatic` then `Manual`, in the Settings heading style, each above its rows. Rows inside each list newest first, as today. A heading with no rows is not shown. With no workouts at all, today's empty line stays.
+- Everything on a row is as today: open under itself on the phone, shown in the panel on desktop; USE THIS WORKOUT, EDIT, MAKE DEFAULT, DELETE; `Default · ` on exactly one row across both lists.
+- **Desktop:** the left column holds both headings and lists; the panel on the right shows the picked workout, the first row on screen until one is picked.
+- After SAVE the builder closes and the saved routine is picked, in its list, as today.
+
+### Exercises (changes A1.4.2)
+
+The library has **68** exercises. Tabs: `Upper 36 | Lower 21 | Core 8 | Cardio 3`. The desktop line reads `68 exercises in the library`. The 10 new exercises look and work exactly like the others (A1 tenet 14): the source's two photos, its name, its instructions, the same row and detail view.
+
+## U3.5 Data model
+
+**`vault_workouts`**, one new column (migration `drizzle/migrations/0004_vault_origin.sql`, applied by `node scripts/migrate.mjs`):
+
+```sql
+-- Spec update 3 (U3.5): which of the Vault's two lists a workout sits in. automatic: made by the app (Create
+-- automatically, or Save to Vault from a session); manual: built by hand in the builder. Editing never changes it.
+ALTER TABLE vault_workouts ADD COLUMN origin text NOT NULL DEFAULT 'manual'
+  CONSTRAINT vault_workouts_origin_check CHECK (origin IN ('manual', 'automatic'));
+-- Workouts saved from a session were made by the app
+UPDATE vault_workouts SET origin = 'automatic' WHERE custom = false;
+```
+
+- `custom` keeps its meaning (A1.5: built or edited in the builder, sets follow Settings). `origin` is separate: a workout saved from a session and then edited has `custom = true` and `origin = 'automatic'`.
+- **API shape** (`VaultWorkout`): gains `origin: 'manual' | 'automatic'`.
+  ```json
+  { "id": "6f1c…", "name": "Full body · 45 min", "custom": true, "origin": "automatic", "isDefault": false, "minutes": 41,
+    "exercises": [{ "name": "Rowing, Stationary", "minutes": 5 }, { "name": "Hack Squat", "sets": 3, "reps": 12 }] }
+  ```
+- **POST `/api/vault`**, building a routine: `{ custom: true, name, exercises, origin?: 'automatic' }`. `origin` other than `'automatic'` or missing stores `'manual'`. The "same routine built twice is one row" check (finish review R4) also compares `origin`.
+- **POST `/api/vault`**, Save to Vault (no `custom`): stores `origin = 'automatic'`.
+- **PUT `/api/vault`** (EDIT): ignores `origin`; the row keeps it.
+- No other table changes. Sessions copy a routine as today.
+
+**Catalog:** the 10 new exercises are copied from free-exercise-db (`github.com/yuhonas/free-exercise-db`, `dist/exercises.json`, Unlicense; checked 8 Dec 2026) into both `src/lib/exercise-catalog.json` and the root `exercise-catalog.json` (byte-identical, fields `name, level, mechanic, equipment, primaryMuscles, secondaryMuscles, instructions, images`, sorted by name), their two photos into `public/exercises/<Folder>/0.jpg` and `1.jpg` (the app's folder rule: every run of non-alphanumerics becomes one `_`; the source's folders are the source `id`, e.g. `Straight-Arm_Pulldown` → app folder `Straight_Arm_Pulldown`), and `{ name, group }` into `libraryOnly` in `src/lib/exercises.ts`. They get no movement pattern and no tier: Train's generator never picks them (tenet 13).
+
+| Name (exact) | Source id | Equipment | Primary | Group |
+|---|---|---|---|---|
+| Hack Squat | `Hack_Squat` | machine | quadriceps | lower |
+| Smith Machine Squat | `Smith_Machine_Squat` | machine | quadriceps | lower |
+| Pull Through | `Pull_Through` | cable | glutes | lower |
+| Smith Machine Incline Bench Press | `Smith_Machine_Incline_Bench_Press` | machine | chest | upper |
+| Cable Crossover | `Cable_Crossover` | cable | chest | upper |
+| Leverage High Row | `Leverage_High_Row` | machine | middle back | upper |
+| Straight-Arm Pulldown | `Straight-Arm_Pulldown` | cable | lats | upper |
+| Cable Rope Rear-Delt Rows | `Cable_Rope_Rear-Delt_Rows` | cable | shoulders | upper |
+| Pallof Press | `Pallof_Press` | cable | abdominals | core |
+| Standing Cable Wood Chop | `Standing_Cable_Wood_Chop` | cable | abdominals | core |
+
+**The club** (`src/lib/club.ts`, code constants, no table): the page copy and photo list of U3.4, and `NOT_AT_CLUB`, the five library exercises whose equipment Vesiveski lacks (owner, 8 Dec 2026): `Leg Extensions`, `Lying Leg Curls`, `Standing Calf Raises`, `Hyperextensions (Back Extensions)`, `Dips - Triceps Version`. They stay in the library and can be added by hand; Create automatically never picks them.
+
+## U3.6 User flows
+
+28. **Automatic routine:** Vault, NEW ROUTINE, 45 min; the list fills with rowing (or another cardio) at 5 min and six strength exercises, `41 min · 7 exercises`, name `Full body · 45 min`; ROLL AGAIN changes the exercises; SAVE; the Vault lists it under Automatic.
+29. **Edit an automatic routine:** EDIT on it; drag, remove, add, minutes, rename as for any routine; SAVE; it stays under Automatic. The builder shows no Create automatically and no ROLL AGAIN.
+30. **Manual stays manual:** NEW ROUTINE, ADD EXERCISES first; the Create automatically block hides; SAVE; the routine sits under Manual.
+31. **Save to Vault lands under Automatic:** Train 30, START SESSION, Save to Vault; the Vault lists `Full body · 30 min` under Automatic.
+32. **One default across both lists:** MAKE DEFAULT on an automatic routine; the manual one loses `Default · `; Train's Custom names the automatic one and starts it.
+33. **The club page:** Settings, Your club; the page reads as U3.4; Back returns to Settings; Settings stays the active tab.
+34. **Length change mid-way:** after 45 min, tapping 60 min refills the list at 60; a name he typed stays.
+35. **Change of mind:** after Create automatically, Back asks "Discard this routine?"; Discard drops it, nothing stored.
+
+## U3.7 Architecture
+
+- **No new packages, no new service, no paid AI.** Randomness is `Math.random` on the phone.
+- **`src/lib/automatic.ts`** (pure, unit-tested with `node --test`, shared by nothing else): `createAutomatic(length: 30 | 45 | 60, sets: Sets, previous?: Item[], random = Math.random): Item[]`, the routine as builder items (cardio `{ name, minutes: 5 }` first, then `{ name }`). Rules in U3.10.
+- **`src/lib/club.ts`**: the club page content and `NOT_AT_CLUB`.
+- **`src/app/(main)/(app)/settings/club/page.tsx`**: the page (server component, static).
+- **`src/components/settings/SettingsScreen.tsx`**: the Your club tile.
+- **`src/components/vault/RoutineBuilder.tsx`**: the Create automatically block, ROLL AGAIN, the name rule, `origin` on POST.
+- **`src/components/vault/VaultScreen.tsx`**: the two lists.
+- **`src/lib/vault.ts`, `src/app/api/vault/route.ts`, `src/db/schema.ts`**: `origin`.
+- **`src/lib/exercises.ts`**, both catalog files, `public/exercises/`: the 10 exercises.
+- **Tests** (`scripts/check-ui-flows.mjs`): the `exercises` flow's counts and first names; `vault` and `routines` flows for 28 to 32, 34, 35; a `club` flow (or inside `settings`) for 33; `desktop` for the club page and the Vault's two lists at 1440; the `journey` gains one automatic routine. API steps: `origin` on POST, PUT, Save to Vault; the migration's backfill. Unit tests for `createAutomatic` (U3.10).
+
+## U3.8 Constraints and exclusions
+
+- ❌ Any change to Train: 30/45/60 stay the classic generator, Custom stays the Vault's default (owner, 8 Dec: "I would still want those most classic ones ... and also Custom").
+- ❌ Any change to the Session screen. Save to Vault stays the only way a session's workout reaches the Vault. Known and accepted: the session dice swaps a library-only exercise for another with the same first muscle (A1.6), so in a session started from an automatic routine it can offer one of the five NOT_AT_CLUB exercises.
+- ❌ ROLL AGAIN or Create automatically when editing a saved routine.
+- ❌ A badge or mark on each Vault row; the two headings are the marking (owner agreed).
+- ❌ Which machine an exercise uses, a floor map, occupancy: the data has types, not models.
+- ❌ Choosing another club, or any 24/7 club but Keila Vesiveski.
+- ❌ Exercises for the functional area (sled, battle ropes, plyo boxes, wall balls): they are timed or distance work; the app counts strength as sets of 12.
+- ❌ More exercises than these 10 (owner: "just tell how much you really need"), and more cardio machines (SkiErg, Echo Bike, StairMaster stay out, A1.11).
+- ❌ Removing the five NOT_AT_CLUB exercises from the library.
+- ❌ Weights in any form, rest timers, AI weight advice, streaks, badges, charts (dropped 8 Dec 2026, below).
+- ❌ The camera "what's this machine" (later, if ever).
+
+**Proposed and dropped on 8 Dec 2026 (do not propose again):** weight logging of any kind, including "last time" weights ("I'm not micromanaging. I'm not letting the app micromanage me and lose my focus in the gym"); a rest timer; moving the automatic engine onto Train's 30/45/60; a Train page split into "Automatic | My routine"; marking every machine an exercise uses.
+
+## U3.9 The automatic routine (the rule)
+
+**Shape.** Cardio first at 5 min, then strength places in this order, as many as fit:
+
+| # | Place | # | Place | # | Place |
+|---|---|---|---|---|---|
+| 1 | legs | 8 | legs | 15 | legs |
+| 2 | back of the legs | 9 | back | 16 | back |
+| 3 | chest | 10 | chest | 17 | chest |
+| 4 | back | 11 | back of the legs | 18 | back of the legs |
+| 5 | shoulders | 12 | shoulders | 19 | shoulders |
+| 6 | core | 13 | arms | | |
+| 7 | arms | 14 | core | | |
+
+**How many.** A strength exercise is Settings' sets × 2 minutes (A1 time rule). `n = min(19, floor((length − 5) / (2 × sets)))`.
+
+| Sets | 30 min | 45 min | 60 min |
+|---|---|---|---|
+| 3 | 4 → 29 min | 6 → 41 min | 9 → 59 min |
+| 2 | 6 → 29 min | 10 → 45 min | 13 → 57 min |
+| 1 | 12 → 29 min | 19 → 43 min | 19 → 43 min |
+
+The total is never over the length; 20 exercises (A1.5) and 180 min are never reached.
+
+**Choosing.** Cardio: one of `Rowing, Stationary`, `Running, Treadmill`, `Bicycling, Stationary` at random, 5 min. Each strength place: one exercise at random from its pool (U3.10), never one already in the routine. **ROLL AGAIN** passes the current list as `previous`: each place, and the cardio, takes an exercise other than the one it had when its pool has another unused option.
+
+**Tests** (`src/lib/automatic.test.ts`): every length × sets gives the counts and totals above; the first row is cardio at 5 min; places follow the order; no duplicates; nothing from `NOT_AT_CLUB`; every pool has at least 5; with a seeded `random`, a roll with `previous` differs at every place; the result passes the builder's own limits (`routineInput` in `src/lib/vault.ts`).
+
+## U3.10 The pools (63 exercises: the 68 minus NOT_AT_CLUB)
+
+The place comes from the database's first primary muscle (quadriceps → legs; hamstrings, glutes, lower back → back of the legs; chest → chest; lats, middle back → back; shoulders, traps → shoulders; abdominals → core; biceps, triceps → arms), with one exception: Mountain Climbers (quadriceps in the source) is core. Written as an explicit map in `src/lib/automatic.ts`; a unit test checks every eligible exercise has exactly one place.
+
+| Place | Exercises |
+|---|---|
+| legs (10) | Barbell Squat, Goblet Squat, Leg Press, Hack Squat, Smith Machine Squat, Barbell Lunge, Barbell Walking Lunge, Dumbbell Lunges, Barbell Step Ups, Dumbbell Step Ups |
+| back of the legs (7) | Barbell Deadlift, Romanian Deadlift, Stiff-Legged Barbell Deadlift, Barbell Hip Thrust, Barbell Glute Bridge, One-Arm Kettlebell Swings, Pull Through |
+| chest (11) | Barbell Bench Press - Medium Grip, Dumbbell Bench Press, Incline Dumbbell Press, Machine Bench Press, Butterfly, Smith Machine Incline Bench Press, Cable Crossover, Pushups, Incline Push-Up, Decline Push-Up, Push-Ups With Feet Elevated |
+| back (11) | Bent Over Barbell Row, Bent Over Two-Dumbbell Row, One-Arm Dumbbell Row, Alternating Renegade Row, Wide-Grip Lat Pulldown, Close-Grip Front Lat Pulldown, Seated Cable Rows, Pullups, Chin-Up, Leverage High Row, Straight-Arm Pulldown |
+| shoulders (7) | Barbell Shoulder Press, Dumbbell Shoulder Press, Kettlebell Thruster, Side Lateral Raise, Reverse Flyes, Dumbbell Shrug, Cable Rope Rear-Delt Rows |
+| core (8) | Plank, Russian Twist, Mountain Climbers, Cable Crunch, Hanging Leg Raise, Air Bike, Pallof Press, Standing Cable Wood Chop |
+| arms (6) | Barbell Curl, Hammer Curls, Triceps Pushdown, Standing Dumbbell Triceps Extension, Bench Dips, Push-Ups - Close Triceps Position |
+| cardio (3) | Rowing, Stationary; Running, Treadmill; Bicycling, Stationary |
+
+## U3.11 Decision log (8 Dec 2026, one session)
+
+The owner's words, in order (dictated, some rough). A later line overrides an earlier one.
+
+1. **His gym.** "that is my gym, and that is my home gym. That is where 99% of my subscription usage happens." The club is Keila Vesiveski (the Rimi building), not Keila Keskus.
+2. **The material.** "store everything: all the pictures you can get ... every piece of info, excluding ... the owner, equipment supplier, or app developer". Stored in `docs/gyms/keila-vesiveski/`.
+3. **The club page.** "Create under settings (or where appropriate) the full separate Vesiveski description - use the scraped material and display and narrate this in there (and also saying that this will be used in custom plan creation)".
+4. **Exercises.** "fetch additional new exercises from the database and put in to the app - how many is optimal, still dont want to overbloat". Then: "You could add think 10 more, no biggie up to 78 ... just tell how much you really need and i probably accept". Answer given: 10, final.
+5. **Automatic routines.** "Create Automatic Workout > defines time range > app proposes plan only suggesting exercises on available equipment (lets keep it full body and include default 5 min of cardio too - user can adjust and customize this further), there should also be some variety (like roll the dice which shuffles)". Every roll is full body: confirmed.
+6. **Equipment.** Kettlebells: yes. A seated chest press machine: yes. Leg extension, leg curl, calf raise machine, back-extension bench, dip bars: "missing and not there".
+7. **Train.** "I would still want those most classic ones - could we keep those and also Custom ... from under Custom still the default is selected ... that is the one that appears under custom".
+8. **The Vault.** "special marking wheter manual or automatic routine and I want there to be visual separator between those one view but 2 lists, but still only one custom". The headings are the marking and editing keeps the list: "I agree with those last 2 ones".
+9. **Editing.** "every automatically created routine is editable fully same way as manual routine, yes?" Yes.
+10. **Save to Vault.** A classic workout reaches the Vault only by his tap on Save to Vault, and lands under Automatic: "move it manually with a push of user button to store it under automatic routines - yes that would be good".
+11. **Weights.** "no fucking weight ... I'm not micromanaging." Dropped for good.
+12. **Process.** "full detail SPEC and build plan (skip the spec memo step) - but spec has to be full detailed and contain everything since building happens in new zero context fresh window after handover".
+
+## U3.12 Defaults (built this way unless the owner overrules)
+
+1. **Cardio in an automatic routine** is drawn at random from rowing, treadmill and bike on every roll (variety, as he asked for). He can change its minutes, or swap it by ✕ and ADD EXERCISES.
+2. **Create automatically has no preselected length**: one tap on a length fills the list.
+3. **Automatic above Manual** in the Vault, as in the mock he agreed to.
+4. **The name** fills as `Full body · <length> min`, the way Save to Vault names a session's workout.
+5. **The Your club tile** sits after Membership.
