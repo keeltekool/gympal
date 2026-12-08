@@ -10,15 +10,20 @@ import { ExerciseList } from '@/components/exercises/ExerciseList'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Field } from '@/components/ui/Field'
+import { Segmented } from '@/components/ui/Segmented'
 import { Tile } from '@/components/ui/Tile'
 import { useBackdropClose } from '@/components/ui/useBackdropClose'
 import { api, OFFLINE } from '@/lib/api-client'
+import { createAutomatic, type AutomaticLength } from '@/lib/automatic'
 import { cn } from '@/lib/cn'
+import { DURATION_OPTIONS } from '@/lib/durations'
 import { getExerciseByName, isCardio, type Exercise } from '@/lib/exercises'
 import { CARDIO_DEFAULT, CARDIO_MINUTES, MAX_EXERCISES, MAX_NAME, MAX_TOTAL, ROUTINE_REPS, rowLabel, toRows, totalMinutes, type Item, type Row, type Sets } from '@/lib/routine'
 import { plural } from '@/lib/time'
 import type { VaultWorkout } from '@/lib/vault'
 
+/** The name Create automatically fills in (the way Save to Vault names a session's workout). */
+const fullBody = (length: number | null) => (length ? `Full body · ${length} min` : '')
 const toItem = (row: Row): Item => ('minutes' in row ? { name: row.name, minutes: row.minutes } : { name: row.name })
 /** A row's icon button (the grip, ✕): a 20 px icon on a 44 px target */
 const iconButton = 'focus-ring grid size-11 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-sunken active:bg-sunken'
@@ -42,7 +47,9 @@ function SortableRow({ name, index, disabled, children }: { name: string; index:
 /**
  * The routine builder (spec A1.4.4), over the Vault the way the exercise detail opens over Exercises: full screen on the
  * phone with two views (the routine, Add exercises), from lg a centred dialog with both side by side. The draft lives in
- * the page only; nothing is stored until SAVE. Back, Escape and a click beside it ask before dropping changes.
+ * the page only; nothing is stored until SAVE. Back, Escape and a click beside it ask before dropping changes. A new
+ * routine can be filled by Create automatically (U3.4): a length, then ROLL AGAIN for another draw; it is saved under
+ * Automatic. One started with ADD EXERCISES hides that block and is saved under Manual. EDIT never offers it.
  */
 export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   /** EDIT: the workout to change; NEW ROUTINE: none */
@@ -61,6 +68,10 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   const [failed, setFailed] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [initial] = useState(() => JSON.stringify([name, items]))
+  // A new routine is automatic once a length is tapped (U3.4); one whose first exercise was added by hand is manual and
+  // hides Create automatically for the rest of this visit
+  const [length, setLength] = useState<AutomaticLength | null>(null)
+  const [byHand, setByHand] = useState(false)
 
   const close = () => ref.current?.close() // the dialog's own close: focus goes back to the opener, then onClose
   const back = () => {
@@ -80,8 +91,20 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
 
   function toggle(x: Exercise) {
     setFailed(false)
+    if (!length) setByHand(true)
     if (names.includes(x.name)) setItems((list) => list.filter((i) => i.name !== x.name))
     else if (items.length < MAX_EXERCISES) setItems((list) => [...list, isCardio(x) ? { name: x.name, minutes: CARDIO_DEFAULT } : { name: x.name }])
+  }
+
+  /** A fresh automatic routine of that length, replacing the list; ROLL AGAIN passes the list to draw away from. A name
+   *  he typed stays; an empty one, or the one filled last, becomes "Full body · 45 min". */
+  function create(next: AutomaticLength, previous?: Item[]) {
+    setFailed(false)
+    setLength(next)
+    setItems(createAutomatic(next, defaultSets, previous))
+    if (name.trim() && name !== fullBody(length)) return
+    setName(fullBody(next))
+    setNameMissing(false)
   }
 
   async function save() {
@@ -89,7 +112,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
     setSaving(true)
     setFailed(false)
     const exercises = items // the stored shape already: strength by name, cardio with its minutes
-    const res = await api('/api/vault', workout ? 'PUT' : 'POST', workout ? { id: workout.id, name, exercises } : { custom: true, name, exercises }).catch(() => null)
+    const res = await api('/api/vault', workout ? 'PUT' : 'POST', workout ? { id: workout.id, name, exercises } : { custom: true, name, exercises, origin: length ? 'automatic' : 'manual' }).catch(() => null)
     if (res?.ok) {
       onSaved(await res.json())
       return close()
@@ -136,6 +159,12 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
                   setNameMissing(false)
                 }}
               />
+              {!workout && !byHand && (
+                <div className="mt-4 rounded-tile bg-sunken p-tile">
+                  <h3 className="text-small font-bold text-muted">Create automatically</h3>
+                  <Segmented className="mt-3" label="Length" name="automatic-length" options={DURATION_OPTIONS} value={length} onChange={(v) => create(v)} />
+                </div>
+              )}
               {items.length ? (
                 <Tile className="mt-4 py-2">
                   <DragDropProvider
@@ -196,8 +225,9 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
               ) : (
                 <p className="mt-4 text-body text-muted">No exercises yet.</p>
               )}
-              <div className="mt-4 lg:hidden">
-                <Button variant="secondary" onClick={() => setView('add')}>Add exercises</Button>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {length && <Button variant="secondary" onClick={() => create(length, items)}>Roll again</Button>}
+                <Button variant="secondary" className="lg:hidden" onClick={() => setView('add')}>Add exercises</Button>
               </div>
             </section>
 

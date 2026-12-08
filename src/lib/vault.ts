@@ -10,7 +10,9 @@ import {
   type Item, type Row, type Sets,
 } from './routine'
 
-export type VaultWorkout = { id: string; name: string; custom: boolean; isDefault: boolean; minutes: number; exercises: Row[] }
+/** Which of the Vault's two lists a workout sits in (Spec update 3, U3.5). */
+export type Origin = (typeof v.$inferSelect)['origin']
+export type VaultWorkout = { id: string; name: string; custom: boolean; origin: Origin; isDefault: boolean; minutes: number; exercises: Row[] }
 
 /** A whole number from 1 to max, or undefined. */
 const whole = (n: unknown, max: number) => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max ? (n as number) : undefined)
@@ -47,7 +49,7 @@ function toList(rows: (typeof v.$inferSelect)[], st: SettingsRow): VaultWorkout[
   const def = defaultId(rows.map((r) => r.id), st?.vaultId ?? null)
   return rows.map((row) => {
     const exercises = readRows(row.exercises, row.custom ? sets : null)
-    return { id: row.id, name: row.name, custom: row.custom, isDefault: row.id === def, minutes: row.custom ? totalMinutes(exercises) : row.duration, exercises }
+    return { id: row.id, name: row.name, custom: row.custom, origin: row.origin, isDefault: row.id === def, minutes: row.custom ? totalMinutes(exercises) : row.duration, exercises }
   })
 }
 
@@ -97,29 +99,31 @@ function routineInput(input: Record<string, unknown>, sets: Sets) {
 /**
  * Builds a routine (no `id`) or replaces a workout's name and list from the builder (`id`; it becomes a built routine,
  * A1.5 "Editing"). Null for input that breaks a limit, undefined when the id is not the user's (deleted on another
- * device, or someone else's). Building a routine the Vault already holds with that name and list returns that one (SAVE
- * again after a lost reply; finish review R4); behind the per-user lock, as Save to Vault. Two round trips: the limit
- * depends on the user's sets.
+ * device, or someone else's). A new routine's list is `origin: 'automatic'` (Create automatically) or else manual; an
+ * edit never changes it (U3.5). Building a routine the Vault already holds with that name, list and origin returns that
+ * one (SAVE again after a lost reply; finish review R4); behind the per-user lock, as Save to Vault. Two round trips: the
+ * limit depends on the user's sets.
  */
 export async function writeRoutine(userId: string, input: Record<string, unknown>, id?: string): Promise<VaultWorkout | null | undefined> {
   const [st] = await settingsOf(userId)
   const routine = routineInput(input, setsOf(st))
   if (!routine) return null
   const { name, items, total, stored } = routine
+  const origin: Origin = input.origin === 'automatic' ? 'automatic' : 'manual'
   const values = { name, duration: total, exercises: sql`${stored}::json`, custom: true }
-  const twin = and(eq(v.clerkUserId, userId), eq(v.name, name), eq(v.custom, true), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
+  const twin = and(eq(v.clerkUserId, userId), eq(v.name, name), eq(v.custom, true), eq(v.origin, origin), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
   const [, , rows, [after]] = await db.batch([
     lock(userId),
     id
       ? db.update(v).set(values).where(mine(userId, id))
-      : db.execute(sql`INSERT INTO ${v} (clerk_user_id, name, duration, exercises, custom)
-          SELECT ${userId}, ${name}, ${total}, ${stored}::json, true WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${twin})`),
+      : db.execute(sql`INSERT INTO ${v} (clerk_user_id, name, duration, exercises, custom, origin)
+          SELECT ${userId}, ${name}, ${total}, ${stored}::json, true, ${origin} WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${twin})`),
     workoutsOf(userId),
     settingsOf(userId),
   ])
-  // The edited workout, or the newest built one with this name and list (the one just added, or its twin)
+  // The edited workout, or the newest built one with this name, list and origin (the one just added, or its twin)
   const want = JSON.stringify(toRows(items, setsOf(after)))
-  const same = (w: VaultWorkout) => w.custom && w.name === name && JSON.stringify(w.exercises) === want
+  const same = (w: VaultWorkout) => w.custom && w.origin === origin && w.name === name && JSON.stringify(w.exercises) === want
   return toList(rows, after).find(id ? (w) => w.id === id : same)
 }
 
@@ -143,8 +147,9 @@ export async function saveToVault(userId: string, input: Record<string, unknown>
   const snapshot = and(eq(v.clerkUserId, userId), eq(v.name, name), eq(v.duration, duration), eq(v.custom, false), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
   const [, , rowsAfter, [st]] = await db.batch([
     lock(userId),
-    db.execute(sql`INSERT INTO ${v} (clerk_user_id, name, duration, exercises)
-      SELECT ${userId}, ${name}, ${duration}, ${stored}::json WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${snapshot})`),
+    // Made by the app, so it sits under Automatic (U3.5)
+    db.execute(sql`INSERT INTO ${v} (clerk_user_id, name, duration, exercises, origin)
+      SELECT ${userId}, ${name}, ${duration}, ${stored}::json, 'automatic' WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${snapshot})`),
     workoutsOf(userId),
     settingsOf(userId),
   ])

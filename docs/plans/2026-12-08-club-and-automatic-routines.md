@@ -1,6 +1,6 @@
 # GymPal 24/7, the home club and automatic routines: Build Plan
 
-**Status: written 8 Dec 2026; Phase 1 built 9 Dec 2026.** Tick tasks here as they land; each gate gets a record under it.
+**Status: written 8 Dec 2026; Phase 1 live 9 Dec 2026; Phase 2 built 9 Dec 2026.** Tick tasks here as they land; each gate gets a record under it.
 
 **Goal:** a page about the owner's home club Keila Vesiveski under Settings, 10 exercises for its floor, "Create automatically" in the routine builder, and the Vault in two lists (Automatic, Manual).
 **Spec:** `docs/SPEC.md`, "Spec update 3 (8 Dec 2026)" at the end, U3.1 to U3.12, on top of the spec, Addendum 1 and Spec update 2.
@@ -74,30 +74,30 @@ Owner sees: Settings has a "Your club" tile; it opens a page about Keila Vesives
 
 Owner sees: NEW ROUTINE offers "Create automatically 30 | 45 | 60"; 45 gives rowing (or another cardio) at 5 min and six exercises; ROLL AGAIN changes them; SAVE puts it under "Automatic"; his hand-built routines sit under "Manual"; one Default; Custom on Train starts whichever is the Default.
 
-- [ ] **Task 2.1: `origin` in the database and the API**
+- [x] **Task 2.1: `origin` in the database and the API**
   - Files: create `drizzle/migrations/0004_vault_origin.sql` (exactly U3.5); modify `src/db/schema.ts` (`origin: text('origin', { enum: ['manual', 'automatic'] }).notNull().default('manual')`), `src/lib/vault.ts` (`VaultWorkout.origin`; `writeRoutine` stores `input.origin === 'automatic' ? 'automatic' : 'manual'` on insert, never on update, and its twin check compares `origin`; `saveToVault` inserts `'automatic'`; `toList` passes `origin`), `src/app/api/vault/route.ts` (doc comments).
   - Order: apply the migration with `node scripts/migrate.mjs` first (approval 1), check the backfill: `SELECT origin, custom, count(*) FROM vault_workouts GROUP BY 1, 2` shows no `custom = false` row with `origin = 'manual'`.
   - Proof (`api` flow, real calls as the test user): POST `{ custom: true, name, exercises, origin: 'automatic' }` → `origin: 'automatic'`; POST without `origin` → `'manual'`; POST with `origin: 'x'` → `'manual'`; PUT on the automatic one with `origin: 'manual'` → stays `'automatic'`; Save to Vault → `'automatic'`; the same automatic routine posted twice is one row; GET lists `origin` on every row.
   - Done when: those steps pass.
 
-- [ ] **Task 2.2: the automatic routine**
+- [x] **Task 2.2: the automatic routine**
   - Files: create `src/lib/automatic.ts`, `src/lib/automatic.test.ts`; export `routineInput` from `src/lib/vault.ts` only if the test needs it (else test the limits through `toRows`/`totalMinutes` from `routine.ts`).
   - Interfaces: `export type Place = 'legs' | 'back of the legs' | 'chest' | 'back' | 'shoulders' | 'core' | 'arms'`; `export const PLACE_OF: Record<string, Place | 'cardio'>` (the 63 of U3.10, explicit); `export const PLACE_ORDER: Place[]` (the 19 of U3.9); `export const AUTOMATIC_LENGTHS = [30, 45, 60] as const`; `export function createAutomatic(length: 30 | 45 | 60, sets: Sets, previous?: Item[], random?: () => number): Item[]`.
   - Proof: the unit tests listed in U3.9 (counts and totals for every length × sets, cardio first at 5, order, no duplicates, nothing from `NOT_AT_CLUB`, pools of at least 5, `PLACE_OF` covers exactly the library minus `NOT_AT_CLUB`, a roll with `previous` differs at every place, limits hold). The flow proof is Task 2.3's.
   - Done when: `npm test` passes with the new file.
 
-- [ ] **Task 2.3: Create automatically in the builder**
+- [x] **Task 2.3: Create automatically in the builder**
   - Files: `src/components/vault/RoutineBuilder.tsx` only.
   - Behaviour exactly U3.4 "The routine builder": the block (sunken panel, heading `Create automatically`, Segmented labelled `Length`, `30 min | 45 min | 60 min`, nothing selected) for a new routine while empty or once automatic; a length tap fills via `createAutomatic(length, defaultSets)`; `ROLL AGAIN` (secondary) calls it with `previous`; the name rule (`Full body · <length> min` only into an empty field or the last filled name); a new routine started by ADD EXERCISES hides the block; SAVE posts `origin: 'automatic'` for an automatic routine; EDIT unchanged.
   - Proof (`routines` flow, flows 28, 30, 34, 35 at 375 and 1440): NEW ROUTINE shows the block with no length selected; 45 min → the first row is a cardio exercise at 5 min, 7 rows, `41 min · 7 exercises` (the test user's Settings at 3 sets), the name `Full body · 45 min`, every row in `PLACE_OF` and none in `NOT_AT_CLUB`; ROLL AGAIN → a different list of the same total; a typed name survives ROLL AGAIN and a tap on 60 min (60 → `59 min · 10 exercises`); drag (U2 helper), ✕, the minutes picker work on the filled list; Back → "Discard this routine?" → Discard stores nothing; SAVE → the Vault lists it under Automatic; a routine started with ADD EXERCISES shows no block after the first add and lands under Manual.
   - Done when: those steps and every existing `routines` step pass at 375 and 1440.
 
-- [ ] **Task 2.4: the Vault in two lists**
+- [x] **Task 2.4: the Vault in two lists**
   - Files: `src/components/vault/VaultScreen.tsx` (group `shown` by `origin`, Automatic first, newest first inside; headings `Automatic`, `Manual` in the Settings heading style; a group without rows has no heading; desktop picks the first row on screen until one is picked; everything else on a row unchanged).
   - Proof (`vault` and `desktop` flows; flows 29, 31, 32): with one routine of each origin, the headings read `Automatic` then `Manual` with the right rows under each; EDIT on the automatic one shows no block and no ROLL AGAIN, SAVE keeps it under Automatic; Train 30, START, Save to Vault → `Full body · 30 min` under Automatic; MAKE DEFAULT on the automatic one moves `Default · ` there and Train's Custom names it; with only manual routines there is no `Automatic` heading; `desktop` at 1440: both headings in the left column, the panel shows the first row on screen.
   - Done when: `vault`, `routines`, `desktop` pass at 375 and 1440, `routines` and `desktop` at 768 and 1920.
 
-- [ ] **Task 2.5: the journey and the docs**
+- [x] **Task 2.5: the journey and the docs**
   - Files: `scripts/check-ui-flows.mjs` (`journey`: after the hand-built Row and legs, one Create automatically 45 routine saved and listed under Automatic, then deleted in the housekeeping); `STACK.md` (the migration 0004, `origin`, the automatic routine in one line, a gotcha if one appeared).
   - Done when: `journey` passes at 375 and 1440 (outside 00:00 to 00:48 Tallinn, STACK.md gotcha).
 
@@ -112,6 +112,14 @@ Owner sees: NEW ROUTINE offers "Create automatically 30 | 45 | 60"; 45 gives row
 5. `/wrap-up`: STACK.md, the memory note, the Finish record here, `RESUME-HERE.md` removed.
 
 Owner sees: on his iPhone, Settings → Your club; Vault → NEW ROUTINE → 45 min → ROLL AGAIN → SAVE; the routine under Automatic; MAKE DEFAULT; Train → Custom → START.
+
+## Deviations (9 Dec 2026)
+
+1. **ROLL AGAIN draws away from every name the list holds**, not only from the one at the same position. Same result on an untouched list (every place changes, the unit test proves it), and it stays right after the list was dragged, cut or added to by hand, where "the one it had" has no position. When a pool has nothing else unused it falls back to any unused exercise (unit test: a list holding the whole legs pool).
+2. **`Segmented` takes `value: T | null`** for "nothing selected" (the builder's Length). No other consumer changes.
+3. **`automatic.ts` exports `poolOf(place)`** beside the planned names: the unit test checks the pools through it.
+4. **`CLUB.phoneHours`** beside `phone` (Phase 1): the contact line's hours stay in `club.ts`.
+5. **The unit test checks the builder's limits through `routine.ts`** (`toRows`, `totalMinutes`, `MAX_EXERCISES`, `MAX_TOTAL`, `isCardioMinutes`), as the plan allowed: `routineInput` stays private (`vault.ts` imports the database).
 
 ## Review focus
 

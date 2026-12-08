@@ -6,13 +6,14 @@ import { cn } from '@/lib/cn'
 /**
  * Picks one of 2-4 values (length 30 | 45 | 60, Month | Summary). Native radios underneath: arrow keys, focus and the
  * screen reader's "1 of 3" come with them. The chosen one is a navy pill; the track follows the surface (--inset).
- * A label may be a node (Exercises puts each group's count beside its name).
+ * A label may be a node (Exercises puts each group's count beside its name). `null`: nothing chosen yet (the builder's
+ * Create automatically).
  */
 export function Segmented<T extends string | number>({ label, name, options, value, onChange, className }: {
   label: string
   name: string
   options: readonly { value: T; label: ReactNode }[]
-  value: T
+  value: T | null
   onChange: (value: T) => void
   className?: string
 }) {

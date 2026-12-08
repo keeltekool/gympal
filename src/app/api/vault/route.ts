@@ -9,8 +9,9 @@ export async function GET() {
 }
 
 /**
- * Build a routine `{ custom: true, name, exercises: [{ name } | { name, minutes }] }`, or Save to Vault
- * `{ name, duration, exercises: [{ name, sets, reps } | { name, minutes }] }`; returns the workout (A1.8).
+ * Build a routine `{ custom: true, name, exercises: [{ name } | { name, minutes }], origin?: 'automatic' }` (any other or
+ * no origin is manual), or Save to Vault `{ name, duration, exercises: [{ name, sets, reps } | { name, minutes }] }`,
+ * stored as automatic; returns the workout (A1.8, U3.5).
  */
 export async function POST(req: Request) {
   const userId = await requireUser()
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   return saved ? json(saved) : badRequest('a name, a length of 5 to 180 and at least one catalog exercise')
 }
 
-/** Edit from the builder `{ id, name, exercises }`; 404 when the workout is not the user's. */
+/** Edit from the builder `{ id, name, exercises }` (an `origin` is ignored: the row keeps its list); 404 when the workout is not the user's. */
 export async function PUT(req: Request) {
   const userId = await requireUser()
   if (typeof userId !== 'string') return userId

@@ -67,12 +67,18 @@ export const workoutExercises = pgTable(
   ],
 )
 
-export const vaultWorkouts = pgTable('vault_workouts', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  clerkUserId: text('clerk_user_id').notNull(),
-  name: text('name').notNull(),
-  duration: integer('duration').notNull(),
-  exercises: json('exercises').notNull(),
-  custom: boolean('custom').notNull().default(false),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+export const vaultWorkouts = pgTable(
+  'vault_workouts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    clerkUserId: text('clerk_user_id').notNull(),
+    name: text('name').notNull(),
+    duration: integer('duration').notNull(),
+    exercises: json('exercises').notNull(),
+    custom: boolean('custom').notNull().default(false),
+    /** The Vault's list (Spec update 3): automatic (Create automatically, Save to Vault) or manual. Editing keeps it */
+    origin: text('origin', { enum: ['manual', 'automatic'] }).notNull().default('manual'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [check('vault_workouts_origin_check', sql`${t.origin} IN ('manual', 'automatic')`)],
+)

@@ -1,6 +1,6 @@
 # GymPal 24/7: STACK.md
 
-**Last updated:** 2026-12-09 (Spec update 3: the home club page and 10 exercises for its floor)
+**Last updated:** 2026-12-09 (Spec update 3: the home club page, 10 exercises, automatic routines, the Vault in two lists)
 
 ## Stack
 - **Framework:** Next.js 16.5.0 (App Router), React 19.2, TypeScript; `src/proxy.ts` (Clerk), functions in `fra1` (`vercel.json`)
@@ -30,6 +30,7 @@ Navy `#1a3b59` (pressed `#0e2132`), red `#de1d3d`, light slate ground, white til
 - **Source:** free-exercise-db (`github.com/yuhonas/free-exercise-db`, Unlicense; 880 entries, checked 7 Dec 2026), names as the source writes them. One correction: `Hyperextensions (Back Extensions)` has equipment `hyperextension bench` (the source says `other`).
 - **Adding one:** copy the source entry (fields `name, level, mechanic, equipment, primaryMuscles, secondaryMuscles, instructions, images`, sorted by name) into both `src/lib/exercise-catalog.json` and the root `exercise-catalog.json` (keep them byte-identical); put its two photos at source size in `public/exercises/<Folder_Name>/0.jpg` and `1.jpg` (every run of non-alphanumerics → one `_`, trailing `_` dropped); add `{ name, group }` to `libraryOnly` in `src/lib/exercises.ts` (a name missing from the catalog is silently left out of the library). Only `catalogData` entries (pattern + tier) reach the generator and the dice by pattern; tenet 13 says the generator stays at its 36. Then update the `exercises` flow's counts and first names.
 - **The home club** (Spec update 3): `/settings/club`, a static page from `src/lib/club.ts` (copy, photo list, `NOT_AT_CLUB`: the five library exercises the club lacks). Photos in `public/club/keila-vesiveski/` (1600 px, JPEG 80, made with Next's own `sharp` from `docs/gyms/keila-vesiveski/photos/`, the club's public material collected 8 Dec 2026). The suite reads the copy from `club.ts`.
+- **Automatic routines** (Spec update 3, U3.9 and U3.10): `src/lib/automatic.ts`, pure and unit-tested, used by the builder only (Train's generator untouched). `PLACE_OF` maps the 63 exercises the club can do to a place; 5 min of cardio, then `PLACE_ORDER`'s first `min(19, floor((length − 5) / (2 × sets)))` places; ROLL AGAIN draws away from every name the list holds. Adding an exercise to the library: give it a place in `PLACE_OF` or add it to `NOT_AT_CLUB`, or `npm test` fails.
 - **Time rule** (`src/lib/routine.ts`, unit-tested, shared by the server and the builder): a set is 2 minutes, a built routine's strength exercise is Settings' sets × 12, cardio is its own minutes (5 to 45 in steps of 5, added at 10); a routine is 1 to 20 exercises, each once, a name of 1 to 80, at most 180 min.
 
 ## Commands
@@ -37,7 +38,7 @@ Navy `#1a3b59` (pressed `#0e2132`), red `#de1d3d`, light slate ground, white til
 - Tests: `npm test` (design drift check + `node --test` units); `npm run lint`
 - Click-through: `node scripts/check-ui-flows.mjs <base> [--only flow,flow] [--width 375] [--headed]`; flows `api, regression, train, session, resilience, progress, summary, exercises, vault, routines, settings, signin, desktop, journey`. Without `--width`: 375 and 1440 (628 steps, 331 s locally on 7 Dec 2026); `--width 768` and `--width 1920` for tablet and wide. `VERBOSE=1` prints passed steps. Signs in as the test user, never the owner
 - Lighthouse, signed in: `node ~/.claude/scripts/lighthouse-check.mjs <base> --login scripts/lh-login.mjs /train /progress /exercises /vault /settings /settings/club`
-- Schema: plain SQL in `drizzle/migrations/`, applied once each by `node scripts/migrate.mjs` (table `schema_migrations`; 0001, 0002, 0003 applied). Never `drizzle-kit push`. `0003_routines.sql` (7 Dec 2026): `user_settings.default_sets` (1 to 3, default 3) and `default_vault_id`; `vault_workouts.custom`; `workout_exercises.minutes` (5 to 45) with `sets`, `reps`, `movement_pattern`, `tier` nullable and a check that a row has minutes or sets and reps
+- Schema: plain SQL in `drizzle/migrations/`, applied once each by `node scripts/migrate.mjs` (table `schema_migrations`; 0001 to 0004 applied). Never `drizzle-kit push`. `0003_routines.sql` (7 Dec 2026): `user_settings.default_sets` (1 to 3, default 3) and `default_vault_id`; `vault_workouts.custom`; `workout_exercises.minutes` (5 to 45) with `sets`, `reps`, `movement_pattern`, `tier` nullable and a check that a row has minutes or sets and reps. `0004_vault_origin.sql` (9 Dec 2026): `vault_workouts.origin` `'manual' | 'automatic'` (default manual, saved-from-session rows backfilled to automatic): the Vault's two lists. Create automatically and Save to Vault store automatic; EDIT never changes it
 - Icons after a logo change: `node scripts/make-icons.mjs`
 - Deploy: `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs [--flows a,b] <routes>`
 

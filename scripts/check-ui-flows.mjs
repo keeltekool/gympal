@@ -11,7 +11,8 @@ import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
 import { signIn, testUserId } from './test-user.mjs'
 import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth, today as todayIn } from '../src/lib/time.ts'
-import { CLUB } from '../src/lib/club.ts'
+import { CLUB, NOT_AT_CLUB } from '../src/lib/club.ts'
+import { PLACE_OF } from '../src/lib/automatic.ts'
 
 const { chromium } = createRequire('C:/Users/Kasutaja/.claude/scripts/')('playwright')
 process.loadEnvFile(join(import.meta.dirname, '../.env.local'))
@@ -172,6 +173,9 @@ const vaultMeta = async (page, name) => {
   if (await seen(row, 10000)) return (await row.innerText()).split('\n').at(-1).trim()
   return `not shown at ${page.url()}: ${await pageText(page)}`
 }
+/** The Vault list a row sits in (Spec update 3): its section's heading, Automatic or Manual; 'none' when not shown. */
+const vaultList = async (page, name) => (await page.locator('main section:not([aria-label])').filter({ has: page.getByRole('button', { name: new RegExp(`^${name}`) }) })
+  .locator('h2').first().innerText({ timeout: 5000 }).catch(() => 'none')).trim()
 /** What the page shows, for a failure's detail. */
 const pageText = async (page) => (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
 
@@ -453,6 +457,29 @@ const flows = {
     ok(w?.exercises.length === 0 && w.minutes === 0 && (await call(page, 'POST', '/api/session', { vaultId: ghost.id })).status === 404,
       t('routines: a workout whose exercises left the catalog lists none and starts nothing'), w)
     await sql`DELETE FROM vault_workouts WHERE id = ${ghost.id}`
+
+    // Spec update 3 (U3.5, plan Task 2.1): which list a workout sits in. POST origin 'automatic' (Create automatically) is
+    // automatic, none or any other value manual; EDIT keeps it; Save to Vault is automatic; the twin check compares it
+    const AUTO = { custom: true, name: 'Full body · 45 min', exercises: [{ name: 'Rowing, Stationary', minutes: 5 }, { name: 'Hack Squat' }, { name: 'Pull Through' }] }
+    const [auto, plain, odd] = await Promise.all([
+      { ...AUTO, origin: 'automatic' },
+      { custom: true, name: 'No origin', exercises: [{ name: 'Pullups' }] },
+      { custom: true, name: 'Odd origin', exercises: [{ name: 'Pullups' }], origin: 'x' },
+    ].map(async (b) => (await call(page, 'POST', '/api/vault', b)).body))
+    ok(auto?.origin === 'automatic' && plain?.origin === 'manual' && odd?.origin === 'manual', t('origin: POST with automatic → automatic; none or another value → manual'), [auto?.origin, plain?.origin, odd?.origin])
+    const autoRows = await vaultCount()
+    r = await call(page, 'POST', '/api/vault', { ...AUTO, origin: 'automatic' })
+    ok(r.body?.id === auto?.id && (await vaultCount()) === autoRows, t('origin: the same automatic routine posted twice is one row (review focus 3)'), { same: r.body?.id === auto?.id })
+    const byHand = (await call(page, 'POST', '/api/vault', AUTO)).body
+    ok(byHand?.origin === 'manual' && byHand.id !== auto?.id && (await vaultCount()) === autoRows + 1, t('origin: the same name and list built by hand is a manual row of its own'), byHand)
+    r = await call(page, 'PUT', '/api/vault', { id: auto?.id, name: 'Full body, mine', exercises: [{ name: 'Hack Squat' }], origin: 'manual' })
+    const [autoAfter] = await sql`SELECT origin FROM vault_workouts WHERE id = ${auto?.id ?? null}`
+    ok(r.body?.origin === 'automatic' && r.body.name === 'Full body, mine' && autoAfter?.origin === 'automatic', t('origin: EDIT with origin manual changes the routine, not its list'), { body: r.body?.origin, row: autoAfter })
+    const saved = (await call(page, 'POST', '/api/vault', { name: 'Full body · 30 min', duration: 30, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] })).body
+    const everyRow = (await call(page, 'GET', '/api/vault')).body
+    ok(saved?.origin === 'automatic' && saved.custom === false && everyRow?.length === autoRows + 2 && everyRow.every((x) => ['manual', 'automatic'].includes(x.origin)),
+      t('origin: Save to Vault → automatic (review focus 2); GET lists origin on every row'), { saved: saved?.origin, listed: everyRow?.map?.((x) => x.origin) })
+    await sql`DELETE FROM vault_workouts WHERE id = ANY(${[auto, plain, odd, byHand, saved].map((x) => x?.id).filter(Boolean)})`
 
     // Review focus 5: a workout saved before this build lists and starts as before; EDIT makes it a built routine
     const [old] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises) VALUES
@@ -1436,6 +1463,7 @@ const flows = {
     // Gate 3 review I1: the Vault page kept for Back must show the workout just saved. Red on the build before the fix
     await page.goBack()
     ok(/\/vault$/.test(page.url()) && await seen(page.getByRole('button', { name: /^Full body · 30 min/ })), t('Back to Vault after Save to Vault shows the workout (review I1)'), page.url())
+    ok(await vaultList(page, 'Full body · 30 min') === 'Automatic', t('two lists: a workout saved from a session sits under Automatic (flow 31)'), await vaultList(page, 'Full body · 30 min'))
 
     await page.goto(`${base}/vault`)
     const row = page.getByRole('button', { name: /^Full body · 30 min/ })
@@ -1519,8 +1547,38 @@ const flows = {
     shown = await open('Upper day')
     await shown.getByRole('button', { name: 'Delete' }).click()
     ok(await until(async () => (await vaultMeta(page, 'Row and legs')) === 'Default · 39 min · 5 exercises'), t('vault: deleting the default hands the mark to the oldest'))
+
+    // Spec update 3 (U3.4, flows 29 and 32; plan Task 2.4): two lists, Automatic above Manual, one default across both
+    const listHeadings = () => page.locator('main section:not([aria-label]) > h2').allInnerTexts()
+    ok((await listHeadings()).join() === 'Manual' && await vaultList(page, 'Row and legs') === 'Manual', t('two lists: only manual routines → no Automatic heading'), await listHeadings())
+    await call(page, 'POST', '/api/vault', { custom: true, origin: 'automatic', name: 'Full body · 45 min', exercises: [{ name: 'Running, Treadmill', minutes: 5 }, { name: 'Hack Squat' }, { name: 'Pull Through' }] })
+    await page.reload()
+    ok((await listHeadings()).join() === 'Automatic,Manual' && await vaultList(page, 'Full body · 45 min') === 'Automatic' && await vaultList(page, 'Row and legs') === 'Manual',
+      t('two lists: Automatic above Manual, each row under its own'), await listHeadings())
+    await snap(page, `w${width}-vault-two-lists.png`)
+    shown = await open('Full body · 45 min')
+    await shown.getByRole('button', { name: 'Edit' }).click()
+    const eb = sheet(page)
+    ok(await seen(eb.getByRole('heading', { name: 'Edit routine' })) && (await eb.getByRole('heading', { name: 'Create automatically' }).count()) === 0 && (await eb.getByRole('button', { name: 'Roll again' }).count()) === 0,
+      t('two lists: EDIT on an automatic routine has no Create automatically and no ROLL AGAIN (flow 29)'))
+    await eb.getByRole('button', { name: 'Remove Pull Through', exact: true }).click()
+    await eb.getByLabel('Name').fill('Full body, mine')
+    await eb.getByRole('button', { name: 'Save' }).click()
+    await sheetClosed(page)
+    ok(await until(async () => (await vaultList(page, 'Full body, mine')) === 'Automatic'), t('two lists: an edited automatic routine stays under Automatic (flow 29)'), await vaultList(page, 'Full body, mine'))
+    shown = await open('Full body, mine')
+    await shown.getByRole('button', { name: 'Make default' }).click()
+    ok(await until(async () => (await vaultMeta(page, 'Full body, mine')).startsWith('Default · ') && !(await vaultMeta(page, 'Row and legs')).startsWith('Default')),
+      t('two lists: MAKE DEFAULT on the automatic one takes the mark from the manual one (flow 32)'), [await vaultMeta(page, 'Full body, mine'), await vaultMeta(page, 'Row and legs')])
+    await tapTrain(page)
+    await segment(lengthPicker(page), 'Custom').click()
+    ok(await seen(page.getByText(/^Full body, mine · \d+ min$/)), t('two lists: Train\'s Custom names the automatic default (flow 32)'), await pageText(page))
+    await startSession(page, 'Custom', false)
+    ok(await seen(page.getByRole('heading', { name: 'Full body, mine' })) && (await exerciseNames(page)).join() === 'Running, Treadmill,Hack Squat', t('two lists: Custom starts it (flow 32)'), await exerciseNames(page))
+    await endSession(page)
+
     await page.goto(`${base}/vault?open=new`)
-    ok(await seen(sheet(page).getByRole('heading', { name: 'New routine' })), t('vault: /vault?open=new opens the builder'))
+    ok(await seen(sheet(page).getByRole('heading', { name: 'New routine' })) && await seen(sheet(page).getByRole('heading', { name: 'Create automatically' })), t('vault: /vault?open=new opens the builder with Create automatically'))
     await clearVault()
 
     ok(page.errors.length === 0, t('vault: no page errors'), page.errors)
@@ -1713,6 +1771,68 @@ const flows = {
     await page.reload()
     await openWorkout('Row first')
     ok(JSON.stringify(await shownLines()) === JSON.stringify(['Rowing, Stationary 10 min', 'Leg Extensions 3 × 12', 'Barbell Squat 3 × 12']), t('drag: the edited order reads back in the Vault after a reload'), await shownLines())
+
+    // Spec update 3, flows 28, 30, 34, 35 (plan Task 2.3): Create automatically in a new routine
+    await clearVault()
+    await page.goto(`${base}/vault`)
+    await page.getByRole('button', { name: 'New routine' }).click()
+    const lengths = b.getByRole('radiogroup', { name: 'Length' })
+    const roll = b.getByRole('button', { name: 'Roll again' })
+    const nameField = b.getByLabel('Name')
+    const automaticOk = (names) => names.length > 1 && CARDIO.includes(names[0]) && names.slice(1).every((n) => PLACE_OF[n] && PLACE_OF[n] !== 'cardio' && !NOT_AT_CLUB.includes(n))
+    ok(await seen(b.getByRole('heading', { name: 'Create automatically' })) && (await lengths.getByRole('radio', { checked: true }).count()) === 0 && (await roll.count()) === 0,
+      t('automatic: a new routine shows Create automatically with no length chosen and no ROLL AGAIN'))
+    await segment(lengths, '45 min').click()
+    const first = await listed()
+    ok(first.length === 7 && automaticOk(first) && (await b.getByLabel(`Minutes of ${first[0]}`).inputValue()) === '5' && await total() === '41 min · 7 exercises' && (await nameField.inputValue()) === 'Full body · 45 min',
+      t('automatic: 45 min → cardio at 5 min, six the club can do, 41 min · 7 exercises, named Full body · 45 min (flow 28)'), { first, total: await total(), name: await nameField.inputValue() })
+    await snap(page, `w${width}-builder-automatic.png`)
+    await roll.click()
+    const second = await listed()
+    ok(second.length === 7 && automaticOk(second) && second.every((n, i) => n !== first[i]) && await total() === '41 min · 7 exercises' && (await nameField.inputValue()) === 'Full body · 45 min',
+      t('automatic: ROLL AGAIN draws another exercise at every place; total and name stay'), { first, second })
+    // Flow 34: a typed name survives ROLL AGAIN and another length; an empty one, or the one filled last, is filled
+    await nameField.fill('Leg day')
+    await roll.click()
+    await segment(lengths, '60 min').click()
+    ok((await nameField.inputValue()) === 'Leg day' && await total() === '59 min · 10 exercises' && automaticOk(await listed()), t('automatic: a typed name survives ROLL AGAIN and 60 min; 60 → 59 min · 10 exercises (flow 34)'), [await nameField.inputValue(), await total()])
+    await nameField.fill('')
+    await segment(lengths, '30 min').click()
+    const name30 = await nameField.inputValue()
+    await segment(lengths, '45 min').click()
+    ok(name30 === 'Full body · 30 min' && (await nameField.inputValue()) === 'Full body · 45 min', t('automatic: an empty name is filled, and the filled one follows the length'), [name30, await nameField.inputValue()])
+    // After filling it is the builder of today: the minutes picker, ✕, drag
+    const filled = await listed()
+    await b.getByLabel(`Minutes of ${filled[0]}`).selectOption('10')
+    await b.getByRole('button', { name: `Remove ${filled.at(-1)}`, exact: true }).click()
+    await drag(page, grip(filled[1]), rowOf(filled[0]), { touch })
+    ok(await until(() => inOrder([filled[1], filled[0], ...filled.slice(2, -1)])) && await total() === '40 min · 6 exercises', t('automatic: the minutes picker, ✕ and drag work on the filled list'), [await listed(), await total()])
+    // Flow 35: Back asks; Discard stores nothing
+    await b.getByRole('button', { name: 'Back' }).click()
+    ok(await seen(b.getByText('Discard this routine?')), t('automatic: Back after Create automatically asks "Discard this routine?" (flow 35)'))
+    await b.getByRole('button', { name: 'Discard' }).click()
+    ok(await sheetClosed(page) && (await vaultCount()) === 0, t('automatic: Discard closes it and stores nothing (flow 35)'))
+    // Flow 28 to the end: SAVE puts it under Automatic
+    await page.getByRole('button', { name: 'New routine' }).click()
+    await segment(lengths, '45 min').click()
+    await save.click()
+    ok(await sheetClosed(page) && await until(async () => (await vaultList(page, 'Full body · 45 min')) === 'Automatic'), t('automatic: SAVE lists it under Automatic (flow 28)'), await vaultList(page, 'Full body · 45 min'))
+    // Flow 30: a routine started with ADD EXERCISES hides the block after the first add and is saved under Manual
+    await page.getByRole('button', { name: 'New routine' }).click()
+    await toLibrary()
+    await tap('Lower', 'Barbell Squat')
+    await toRoutine()
+    ok((await b.getByRole('heading', { name: 'Create automatically' }).count()) === 0 && (await roll.count()) === 0, t('manual: after the first ADD EXERCISES the block is gone (flow 30)'))
+    await toLibrary()
+    await tap('Lower', 'Barbell Squat') // out again: the list is empty, the block stays gone
+    await toRoutine()
+    ok((await b.getByRole('heading', { name: 'Create automatically' }).count()) === 0, t('manual: emptied again, the block stays gone for this visit'))
+    await toLibrary()
+    await tap('Lower', 'Goblet Squat')
+    await toRoutine()
+    await nameField.fill('By hand')
+    await save.click()
+    ok(await sheetClosed(page) && await until(async () => (await vaultList(page, 'By hand')) === 'Manual'), t('manual: SAVE lists it under Manual (flow 30)'), await vaultList(page, 'By hand'))
 
     ok(page.errors.length === 0, t('routines: no page errors'), page.errors)
     await ctx.close()
@@ -1991,6 +2111,15 @@ const flows = {
     await snap(page, `w${width}-desktop-builder.png`)
     await page.keyboard.press('Escape')
     await sheetClosed(page)
+    // Spec update 3 (review focus 4): both lists in the left column; the panel shows the first row on screen, here an
+    // automatic workout older than both manual ones, until one is picked
+    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin, created_at)
+      VALUES (${uid}, 'Auto older', 30, '[{"name":"Plank","sets":3,"reps":12}]', 'automatic', now() - interval '2 hours')`
+    await page.reload()
+    const [autoHead, manualHead, panelBox] = await Promise.all([box(page.getByRole('heading', { name: 'Automatic', exact: true })), box(page.getByRole('heading', { name: 'Manual', exact: true })), box(panel)])
+    ok(autoHead.y < manualHead.y && autoHead.width > 0 && autoHead.x + autoHead.width <= panelBox.x && manualHead.x + manualHead.width <= panelBox.x && await seen(panel.getByRole('heading', { name: 'Auto older' })),
+      t('desktop: both lists sit left, Automatic first; the panel shows the first row on screen'), { autoHead, manualHead, panelBox })
+    await snap(page, `w${width}-desktop-vault-two-lists.png`)
     await clearVault()
 
     // Settings: two columns; the membership sheet centred
@@ -2156,6 +2285,16 @@ const flows = {
     await page.getByRole('button', { name: /^Row and legs/ }).click()
     await page.getByRole('button', { name: 'Make default' }).filter({ visible: true }).click()
     ok(await until(async () => (await vaultMeta(page, 'Row and legs')) === 'Default · 39 min · 5 exercises'), t('journey: MAKE DEFAULT marks Row and legs'))
+    // Spec update 3 (flow 28): one routine from Create automatically, saved under Automatic beside the saved session
+    await page.getByRole('button', { name: 'New routine' }).click()
+    await segment(b.getByRole('radiogroup', { name: 'Length' }), '45 min').click()
+    ok(await seen(b.getByText('41 min · 7 exercises', { exact: true })) && (await b.getByLabel('Name').inputValue()) === 'Full body · 45 min', t('journey: Create automatically 45 min fills 7 exercises, 41 min and the name'))
+    await b.getByRole('button', { name: 'Roll again' }).click()
+    await snap(page, `w${width}-journey-5b-automatic.png`)
+    await b.getByRole('button', { name: 'Save' }).click()
+    await sheetClosed(page)
+    ok(await until(async () => (await vaultList(page, 'Full body · 45 min')) === 'Automatic') && await vaultList(page, 'Full body · 30 min') === 'Automatic' && await vaultList(page, 'Row and legs') === 'Manual',
+      t('journey: the automatic routine and the saved session sit under Automatic, Row and legs under Manual'), [await vaultList(page, 'Full body · 45 min'), await vaultList(page, 'Row and legs')])
     await go(page, 'Train')
     await segment(lengthPicker(page), 'Custom').click()
     ok(await seen(page.getByText('Row and legs · 39 min', { exact: true })), t('journey: Custom on Train names Row and legs · 39 min'))
@@ -2180,7 +2319,7 @@ const flows = {
 
     // Housekeeping: the Vault is emptied, then sign out
     await go(page, 'Vault')
-    for (const name of ['Row and legs', 'Full body · 30 min']) {
+    for (const name of ['Row and legs', 'Full body · 45 min', 'Full body · 30 min']) {
       await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
       await page.getByRole('button', { name: 'Delete' }).filter({ visible: true }).click()
       await until(async () => (await page.getByRole('button', { name: new RegExp(`^${name}`) }).count()) === 0)

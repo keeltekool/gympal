@@ -11,13 +11,17 @@ import { cn } from '@/lib/cn'
 import { defaultId, rowLabel, type Sets } from '@/lib/routine'
 import { plural } from '@/lib/time'
 import { useOpenOnce } from '@/lib/use-open-once'
-import type { VaultWorkout } from '@/lib/vault'
+import type { Origin, VaultWorkout } from '@/lib/vault'
 import { RoutineBuilder } from './RoutineBuilder'
 
+const ORIGINS: Origin[] = ['automatic', 'manual']
+const HEADING: Record<Origin, string> = { automatic: 'Automatic', manual: 'Manual' }
+
 /**
- * Vault (spec 4.9, A1.4.3): the routines built by hand and the workouts saved from a session, newest first. A workout
- * starts a session, opens in the builder (EDIT), becomes the default Custom starts, or goes. On the phone a row opens
- * under itself; from lg the list sits left and the picked workout (the first until one is picked) right.
+ * Vault (spec 4.9, A1.4.3, U3.4): two lists, Automatic (made by the app: Create automatically, Save to Vault) above
+ * Manual (built by hand), each newest first, one default across both. A workout starts a session, opens in the builder
+ * (EDIT), becomes the default Custom starts, or goes. On the phone a row opens under itself; from lg the lists sit left
+ * and the picked workout (the first on screen until one is picked) right.
  */
 export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[]; defaultSets: Sets }) {
   const router = useRouter()
@@ -31,7 +35,10 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
   const [error, setError] = useState<string | null>(null)
   const [builder, setBuilder] = useState<{ workout?: VaultWorkout; n: number } | null>(openNew ? { n: 0 } : null)
   const shown = workouts.filter((w) => !deleted.includes(w.id))
-  const picked = shown.find((w) => w.id === selectedId) ?? shown[0]
+  // Two lists (U3.4): Automatic above Manual, each newest first; a list without rows has no heading
+  const lists = ORIGINS.map((origin) => ({ origin, rows: shown.filter((w) => w.origin === origin) })).filter((l) => l.rows.length)
+  const onScreen = lists.flatMap((l) => l.rows)
+  const picked = onScreen.find((w) => w.id === selectedId) ?? onScreen[0] // desktop: the first row on screen until one is picked
   // The server's rule on what is on screen, so the mark moves at once on MAKE DEFAULT and on deleting the default
   const chosen = madeDefault?.on === workouts ? madeDefault.id : (workouts.find((w) => w.isDefault)?.id ?? null)
   const def = defaultId(shown.map((w) => w.id), chosen)
@@ -107,32 +114,39 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
         <p className="mt-2 text-body text-muted">No routines yet. Build one, or save a session with Save to Vault.</p>
       ) : (
         <div className="mt-4 grid items-start gap-4 lg:mt-6 lg:grid-cols-[2fr_3fr]">
-          <ul className="grid gap-2">
-            {shown.map((w) => {
-              const open = expandedId === w.id
-              return (
-                <li key={w.id} className="on-surface rounded-tile bg-surface">
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => pick(w.id)}
-                    className={cn(
-                      'focus-ring flex w-full items-center gap-3 rounded-tile p-tile text-left transition-colors',
-                      !open && 'hover:bg-sunken', // an open row is one tile with its exercises
-                      w.id === picked.id && 'lg:bg-brand-tint lg:hover:bg-brand-tint', // the one shown on the right
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-body-lg font-bold wrap-anywhere">{w.name}</span>
-                      <span className="block text-small text-muted tabular-nums">{meta(w)}</span>
-                    </span>
-                    <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform lg:hidden', open && 'rotate-180')} strokeWidth={1.75} />
-                  </button>
-                  {open && <div className="px-tile pb-tile lg:hidden">{body(w)}</div>}
-                </li>
-              )
-            })}
-          </ul>
+          <div className="grid gap-6">
+            {lists.map(({ origin, rows }) => (
+              <section key={origin}>
+                <h2 className="text-small font-bold text-muted">{HEADING[origin]}</h2>
+                <ul className="mt-2 grid gap-2">
+                  {rows.map((w) => {
+                    const open = expandedId === w.id
+                    return (
+                      <li key={w.id} className="on-surface rounded-tile bg-surface">
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          onClick={() => pick(w.id)}
+                          className={cn(
+                            'focus-ring flex w-full items-center gap-3 rounded-tile p-tile text-left transition-colors',
+                            !open && 'hover:bg-sunken', // an open row is one tile with its exercises
+                            w.id === picked.id && 'lg:bg-brand-tint lg:hover:bg-brand-tint', // the one shown on the right
+                          )}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-body-lg font-bold wrap-anywhere">{w.name}</span>
+                            <span className="block text-small text-muted tabular-nums">{meta(w)}</span>
+                          </span>
+                          <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform lg:hidden', open && 'rotate-180')} strokeWidth={1.75} />
+                        </button>
+                        {open && <div className="px-tile pb-tile lg:hidden">{body(w)}</div>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
           <section aria-label="Workout" className="on-surface hidden rounded-tile bg-surface p-tile-wide lg:block">
             <h2 className="text-title font-bold wrap-anywhere">{picked.name}</h2>
             <p className="mb-4 text-small text-muted tabular-nums">{meta(picked)}</p>
