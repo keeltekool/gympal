@@ -57,6 +57,12 @@
     { "item": "Plate-loaded machines, models unknown", "maker": "Gymleco", "model": null, "kind": "plate-loaded", "status": "seen", "photos": ["247-gallery-03.jpg", "247-gallery-07-plate-loaded-zone.jpg"], "evidence": "a seated press with a red seat, a low lever machine with plate horns, a standing machine with a tall red pad, more behind" },
     { "item": "Weight-stack machines, models unknown", "maker": "Gymleco", "model": null, "kind": "weight stack", "status": "seen", "photos": ["247-gallery-11.jpg", "247-gallery-09.jpg"], "evidence": "a machine with a red seat (placard too small to read), a single-stack cable machine" }
   ],
+  "ownerConfirmed": {
+    "date": "2026-12-08",
+    "note": "The owner trains here; his answers outrank the photos",
+    "present": ["kettlebells"],
+    "absent": ["leg extension machine", "leg curl machine (lying or seated)", "calf raise machine", "back-extension (hyperextension) bench", "dip bars"]
+  },
   "unknown": [
     "7 of the 10 Gymleco weight-stack machines",
     "most of the 20 Gymleco plate-loaded machines",
