@@ -1,0 +1,67 @@
+{
+  "club": {
+    "id": "keila-vesiveski",
+    "name": "24/7 Fitness Keila, Tallinna mnt 18, Vesiveski Keskus (2.korrus)",
+    "address": "Tallinna mnt 18, 76608 Keila, Harju maakond",
+    "floor": 2,
+    "areaM2": 842,
+    "opened": "2025-09-18",
+    "hours": "24/7",
+    "frontDoor": "07:00-22:00; 22:01-06:59 entry with the membership card or the mobile app",
+    "location": { "lat": 59.31114, "lng": 24.42873 },
+    "phone": "+372 5309 6707 (09:00-21:00)",
+    "email": "info@24-7fitness.ee"
+  },
+  "collected": "2026-12-08",
+  "sources": [
+    { "url": "https://24-7fitness.ee/meie-klubid/list/treeningsaalid/harjumaa/tallinna-mnt-18-vesiveski-keskus-2korrus/", "what": "club page (ET), equipment list, hours, parking, access" },
+    { "url": "https://24-7fitness.ee/en/our-clubs/list/treeningsaalid/harjumaa/tallinna-mnt-18-veiveski-keskus-2nd-floor-/", "what": "club page (EN, older copy)" },
+    { "url": "https://24-7fitness.ee/ru/meie-klubid/list/treeningsaalid/harjumaa/tallinna-mnt-18-vesiveski-keskus-2-j-tazh-/", "what": "club page (RU, older copy)" },
+    { "url": "https://24-7fitness.ee/userfiles/image/list/", "what": "the 15 gallery photos MPF_77xx_Keila_1..15.jpg" },
+    { "url": "https://www.rimi.ee/uudised/supermarket-jousaal-tervisekeskus-ja-palju-muud-rimi-avas-keilas-vesiveski-kaubanduskeskuse", "what": "9 x 6 m rig functional area, parking" },
+    { "url": "https://gymleco.com/collections", "what": "Gymleco product ranges used to identify machines" }
+  ],
+  "published": [
+    { "count": 5, "item": "Technogym treadmill", "kind": "cardio" },
+    { "count": 1, "item": "Technogym StairMaster", "kind": "cardio" },
+    { "count": 6, "item": "Gymleco bike", "kind": "cardio" },
+    { "count": 4, "item": "Gymleco cross-trainer", "kind": "cardio" },
+    { "count": 3, "item": "Rowing ergometer", "kind": "cardio" },
+    { "count": 1, "item": "Rogue Echo Bike", "kind": "cardio" },
+    { "count": 1, "item": "SkiErg", "kind": "cardio" },
+    { "count": 10, "item": "Gymleco weight-stack machine (plokkmasin)", "kind": "strength" },
+    { "count": 20, "item": "Gymleco plate-loaded machine (vabaraskustega masin)", "kind": "strength" },
+    { "count": 1, "item": "Eleiko lifting platform", "kind": "free weights" },
+    { "count": 1, "item": "Glute Builder", "kind": "strength" },
+    { "count": 1, "item": "Functional rack (rig), 9 x 6 m", "kind": "functional" },
+    { "count": 2, "item": "Punching bag", "kind": "functional" }
+  ],
+  "identified": [
+    { "item": "Gymleco 343 Seated Leg Press", "maker": "Gymleco", "model": "343", "kind": "weight stack", "status": "confirmed", "photos": ["247-gallery-12.jpg"], "evidence": "Active Line placard reads \"Leg Press\" and 343; curved red backrest, weight stack" },
+    { "item": "Gymleco 326 Standing Pec Fly", "maker": "Gymleco", "model": "326", "kind": "weight stack", "status": "confirmed", "photos": ["247-gallery-09.jpg"], "evidence": "Active Line placard reads \"Chest Standing\"; standing, foot platform, long arms" },
+    { "item": "Gymleco 334 Standing Side Lateral", "maker": "Gymleco", "model": "334", "kind": "weight stack", "status": "confirmed", "photos": ["247-gallery-09.jpg"], "evidence": "Active Line placard reads \"Side Lateral Standing\" and 334; standing, foot platform" },
+    { "item": "Concept2 RowErg", "count": 3, "maker": "Concept2", "model": "RowErg", "kind": "cardio", "status": "confirmed", "photos": ["247-gallery-10-cardio-zone-rowergs-by-windows.jpg", "247-gallery-11.jpg"], "evidence": "\"Concept2 RowErg\" on the rails" },
+    { "item": "Concept2 SkiErg", "maker": "Concept2", "model": "SkiErg (floor stand)", "kind": "cardio", "status": "confirmed", "photos": ["247-gallery-12.jpg"], "evidence": "black tower with the concept2 name behind the leg press" },
+    { "item": "Technogym treadmill", "count": 5, "maker": "Technogym", "model": null, "kind": "cardio", "status": "confirmed", "photos": ["247-gallery-11.jpg", "247-gallery-10-cardio-zone-rowergs-by-windows.jpg"], "evidence": "TECHNOGYM on the deck; model not read" },
+    { "item": "Gymleco cross-trainer", "count": 4, "maker": "Gymleco", "model": null, "kind": "cardio", "status": "likely", "photos": ["247-gallery-11.jpg"], "evidence": "four cross-trainers in a row" },
+    { "item": "Rogue Echo Bike", "maker": "Rogue", "model": "Echo Bike", "kind": "cardio", "status": "likely", "photos": ["247-gallery-11.jpg", "247-gallery-12.jpg"], "evidence": "fan bike by the pillar; the published list has one Echo Bike" },
+    { "item": "Gymleco multi cable station", "maker": "Gymleco", "model": "200 series, fits 215K", "kind": "weight stack (cable)", "status": "likely", "photos": ["247-gallery-13-cable-station-low-row.jpg"], "evidence": "several stacks under an overhead frame with pulleys, low-row bench and footplate" },
+    { "item": "Plate-loaded iso-lateral lat pulldown", "count": 2, "maker": "Gymleco", "model": "011 Iso Lateral Pulldown (candidate)", "kind": "plate-loaded", "status": "likely", "photos": ["247-gallery-06-iso-lateral-pulldown-dumbbells-benches.jpg"], "evidence": "two independent overhead arms, thigh pads; one more in the mirror" },
+    { "item": "Plate-loaded 45 degree hack squat / leg press", "count": 2, "maker": "Gymleco", "model": "243, 244 or 245 (candidates)", "kind": "plate-loaded", "status": "likely", "photos": ["247-gallery-12.jpg"], "evidence": "steel rails at 45 degrees, red shoulder and back pads" },
+    { "item": "Smith machine", "maker": "Gymleco", "model": "280 or 281 (candidate)", "kind": "free weights", "status": "likely", "photos": ["247-gallery-05-smith-machine-half-racks.jpg"], "evidence": "guided bar between two rods, step platform" },
+    { "item": "Half rack", "maker": "Gymleco", "model": null, "kind": "free weights", "status": "likely", "photos": ["247-gallery-05-smith-machine-half-racks.jpg"], "evidence": "rack with bar hooks and plates" },
+    { "item": "Eleiko lifting platform", "maker": "Eleiko", "model": null, "kind": "free weights", "status": "seen", "photos": ["247-gallery-08-eleiko-platform-and-turf.jpg"], "evidence": "wood centre, rubber sides; brand from the published list" },
+    { "item": "Functional rig and turf area", "maker": "Gymleco", "model": null, "kind": "functional", "status": "seen", "photos": ["247-gallery-02-functional-rig-sled-lane.jpg", "247-gallery-04-rig-punching-bags.jpg", "247-gallery-08-eleiko-platform-and-turf.jpg", "247-gallery-14-turf-plyo-boxes-sled.jpg"], "evidence": "rig with 24/7 and DARE signs; sled lane 1-10, plyo boxes, push sled, battle ropes, suspension straps, medicine balls, foam rollers, four punching bags" },
+    { "item": "Dumbbells and benches", "maker": "Gymleco", "model": null, "kind": "free weights", "status": "seen", "photos": ["247-gallery-09.jpg", "247-gallery-06-iso-lateral-pulldown-dumbbells-benches.jpg"], "evidence": "round Gymleco dumbbells on a long rack, dumbbell towers, red flat and adjustable benches, EZ and hex bars, preacher bench" },
+    { "item": "Glute Builder", "maker": "Glute Builder", "model": null, "kind": "strength", "status": "seen", "photos": ["247-gallery-07-plate-loaded-zone.jpg"], "evidence": "probably the angled bench with a plate horn; product not read" },
+    { "item": "Plate-loaded machines, models unknown", "maker": "Gymleco", "model": null, "kind": "plate-loaded", "status": "seen", "photos": ["247-gallery-03.jpg", "247-gallery-07-plate-loaded-zone.jpg"], "evidence": "a seated press with a red seat, a low lever machine with plate horns, a standing machine with a tall red pad, more behind" },
+    { "item": "Weight-stack machines, models unknown", "maker": "Gymleco", "model": null, "kind": "weight stack", "status": "seen", "photos": ["247-gallery-11.jpg", "247-gallery-09.jpg"], "evidence": "a machine with a red seat (placard too small to read), a single-stack cable machine" }
+  ],
+  "unknown": [
+    "7 of the 10 Gymleco weight-stack machines",
+    "most of the 20 Gymleco plate-loaded machines",
+    "the StairMaster and the 6 Gymleco bikes (not in any photo)",
+    "treadmill, platform and Glute Builder models",
+    "the floor plan beyond the photos"
+  ]
+}
