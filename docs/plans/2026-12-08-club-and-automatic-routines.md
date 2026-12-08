@@ -1,6 +1,6 @@
 # GymPal 24/7, the home club and automatic routines: Build Plan
 
-**Status: written 8 Dec 2026; Phase 1 live 9 Dec 2026; Phase 2 built 9 Dec 2026.** Tick tasks here as they land; each gate gets a record under it.
+**Status: finished and live 9 Dec 2026** (ship `8baf37f`, `dpl_7sByH6ryQCt7mh4js1XHVT1xsWUt`). Gate records under each phase, the Finish record under Finish; one owner question open (migration 0005, finish review R2).
 
 **Goal:** a page about the owner's home club Keila Vesiveski under Settings, 10 exercises for its floor, "Create automatically" in the routine builder, and the Vault in two lists (Automatic, Manual).
 **Spec:** `docs/SPEC.md`, "Spec update 3 (8 Dec 2026)" at the end, U3.1 to U3.12, on top of the spec, Addendum 1 and Spec update 2.
@@ -122,6 +122,13 @@ Owner sees: NEW ROUTINE offers "Create automatically 30 | 45 | 60"; 45 gives row
 5. `/wrap-up`: STACK.md, the memory note, the Finish record here, `RESUME-HERE.md` removed.
 
 Owner sees: on his iPhone, Settings → Your club; Vault → NEW ROUTINE → 45 min → ROLL AGAIN → SAVE; the routine under Automatic; MAKE DEFAULT; Train → Custom → START.
+
+**Finish record (9 Dec 2026): closed, one owner question open (R2).**
+- Headed `journey` from an empty test account on production at 375 and 1440: 60/0.
+- `review.mjs` (Opus 5.5) on `2771347..d51908a`: ready, 0 Critical, 0 Important, 4 Minor, `docs/reviews/2026-12-09-0131-finish.md` with a response to each. Fixed: R1 (saved-from-session fixtures under Automatic; the desktop two-list step now checks the panel against a newer hand-built routine), R3 (a second tap on the chosen length changes nothing), R4 kept as a documented production data check (STACK.md). R2 not fixed: its fix is a new migration 0005 (`CHECK (custom OR origin = 'automatic')`), outside the approved 0004, and the safety check stopped it on the Neon database. Its suite step ran red first (the row was stored); the step and the SQL are parked until the owner's yes.
+- `/simplify` skipped on the finish batch (one image prop and suite fixtures, under 20 lines; both phases had their pass).
+- Lighthouse signed in on production (before the fixes): desktop 100 on all six; phone Train and Progress 90, Exercises 87, Vault 90, Settings 90, Your club 87 (7 Dec: Exercises 84, Vault 88, Settings 90). New on the club page only: "LCP request discovery" (the preloaded hero had no `fetchpriority=high`), fixed. "Improve image delivery" (Next's 640 px step for a 532 px slot, already at quality 75) left as is; the rest is the app-wide list known since 6 Dec (14 KiB legacy JavaScript, a render-blocking stylesheet, the dependency tree, back/forward cache off). After the fix: the club page's LCP item gone; phone 81, then 88 on a repeat (blocking time 770 → 470 ms, first paint and main content unchanged: the usual spread).
+- Ship (tier Full): commit `8baf37f`, `dpl_7sByH6ryQCt7mh4js1XHVT1xsWUt` created 9 Dec 01:37. verify-deploy PASS on `/train`, `/progress`, `/exercises`, `/vault`, `/settings`, `/settings/club` at 375 and 1440 (0 console errors, 0 failed requests). The whole suite on production right after: 755/0 at 375 and 1440.
 
 ## Deviations (9 Dec 2026)
 
