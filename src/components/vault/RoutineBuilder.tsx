@@ -14,9 +14,9 @@ import { Segmented } from '@/components/ui/Segmented'
 import { Tile } from '@/components/ui/Tile'
 import { useBackdropClose } from '@/components/ui/useBackdropClose'
 import { api, OFFLINE } from '@/lib/api-client'
-import { createAutomatic, type AutomaticLength } from '@/lib/automatic'
+import { createAutomatic } from '@/lib/automatic'
 import { cn } from '@/lib/cn'
-import { DURATION_OPTIONS } from '@/lib/durations'
+import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
 import { getExerciseByName, isCardio, type Exercise } from '@/lib/exercises'
 import { CARDIO_DEFAULT, CARDIO_MINUTES, MAX_EXERCISES, MAX_NAME, MAX_TOTAL, ROUTINE_REPS, rowLabel, toRows, totalMinutes, type Item, type Row, type Sets } from '@/lib/routine'
 import { plural } from '@/lib/time'
@@ -70,7 +70,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   const [initial] = useState(() => JSON.stringify([name, items]))
   // A new routine is automatic once a length is tapped (U3.4); one whose first exercise was added by hand is manual and
   // hides Create automatically for the rest of this visit
-  const [length, setLength] = useState<AutomaticLength | null>(null)
+  const [length, setLength] = useState<Duration | null>(null)
   const [byHand, setByHand] = useState(false)
 
   const close = () => ref.current?.close() // the dialog's own close: focus goes back to the opener, then onClose
@@ -98,7 +98,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
 
   /** A fresh automatic routine of that length, replacing the list; ROLL AGAIN passes the list to draw away from. A name
    *  he typed stays; an empty one, or the one filled last, becomes "Full body · 45 min". */
-  function create(next: AutomaticLength, previous?: Item[]) {
+  function create(next: Duration, previous?: Item[]) {
     setFailed(false)
     setLength(next)
     setItems(createAutomatic(next, defaultSets, previous))
@@ -225,7 +225,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
               ) : (
                 <p className="mt-4 text-body text-muted">No exercises yet.</p>
               )}
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className={cn('mt-4 flex flex-wrap gap-2', !length && 'lg:hidden')}>
                 {length && <Button variant="secondary" onClick={() => create(length, items)}>Roll again</Button>}
                 <Button variant="secondary" className="lg:hidden" onClick={() => setView('add')}>Add exercises</Button>
               </div>

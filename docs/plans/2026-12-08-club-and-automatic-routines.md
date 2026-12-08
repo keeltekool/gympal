@@ -115,9 +115,9 @@ Owner sees: on his iPhone, Settings → Your club; Vault → NEW ROUTINE → 45 
 
 ## Deviations (9 Dec 2026)
 
-1. **ROLL AGAIN draws away from every name the list holds**, not only from the one at the same position. Same result on an untouched list (every place changes, the unit test proves it), and it stays right after the list was dragged, cut or added to by hand, where "the one it had" has no position. When a pool has nothing else unused it falls back to any unused exercise (unit test: a list holding the whole legs pool).
+1. **ROLL AGAIN draws away from every name the list holds**, not only from the one at the same position. Same result on an untouched list (every place changes, the unit test proves it), and it stays right after the list was dragged, cut or added to by hand, where "the one it had" has no position. When a place's pool has nothing unused outside the list, it takes any unused exercise of that same pool (unit test: a list holding the whole legs pool).
 2. **`Segmented` takes `value: T | null`** for "nothing selected" (the builder's Length). No other consumer changes.
-3. **`automatic.ts` exports `poolOf(place)`** beside the planned names: the unit test checks the pools through it.
+3. **`automatic.ts` exports `poolOf(place)`** beside the planned names: the unit test checks the pools through it. It has no `AUTOMATIC_LENGTHS`: the lengths are Train's `DURATIONS` (`durations.ts`), and the builder's Length control uses `DURATION_OPTIONS` (Gate 2 `/simplify` and review minor 4).
 4. **`CLUB.phoneHours`** beside `phone` (Phase 1): the contact line's hours stay in `club.ts`.
 5. **The unit test checks the builder's limits through `routine.ts`** (`toRows`, `totalMinutes`, `MAX_EXERCISES`, `MAX_TOTAL`, `isCardioMinutes`), as the plan allowed: `routineInput` stays private (`vault.ts` imports the database).
 

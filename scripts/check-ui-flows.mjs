@@ -480,10 +480,15 @@ const flows = {
     ok(saved?.origin === 'automatic' && saved.custom === false && everyRow?.length === autoRows + 2 && everyRow.every((x) => ['manual', 'automatic'].includes(x.origin)),
       t('origin: Save to Vault → automatic (review focus 2); GET lists origin on every row'), { saved: saved?.origin, listed: everyRow?.map?.((x) => x.origin) })
     await sql`DELETE FROM vault_workouts WHERE id = ANY(${[auto, plain, odd, byHand, saved].map((x) => x?.id).filter(Boolean)})`
+    // Migration 0004's backfill (review focus 2): no workout saved from a session sits under Manual. Every row in the
+    // database but this suite's own fixtures, counted only
+    const [{ n: leftManual }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE custom = false AND origin = 'manual' AND clerk_user_id NOT IN (${uid}, ${OTHER})`
+    ok(leftManual === 0, t('origin: migration 0004 left no saved-from-session workout under Manual'), { leftManual })
 
-    // Review focus 5: a workout saved before this build lists and starts as before; EDIT makes it a built routine
-    const [old] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises) VALUES
-      (${uid}, 'Full body · 60 min', 60, '[{"name":"Barbell Squat","sets":4,"reps":10},{"name":"Plank","sets":4,"reps":10}]') RETURNING id`
+    // Review focus 5: a workout saved before this build lists and starts as before; EDIT makes it a built routine. Saved
+    // from a session, so migration 0004 put it under Automatic
+    const [old] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin) VALUES
+      (${uid}, 'Full body · 60 min', 60, '[{"name":"Barbell Squat","sets":4,"reps":10},{"name":"Plank","sets":4,"reps":10}]', 'automatic') RETURNING id`
     await call(page, 'PUT', '/api/settings', { defaultSets: 2 })
     w = await vaultItem(old.id)
     const oldStart = (await call(page, 'POST', '/api/session', { vaultId: old.id })).body
@@ -1561,7 +1566,16 @@ const flows = {
     const eb = sheet(page)
     ok(await seen(eb.getByRole('heading', { name: 'Edit routine' })) && (await eb.getByRole('heading', { name: 'Create automatically' }).count()) === 0 && (await eb.getByRole('button', { name: 'Roll again' }).count()) === 0,
       t('two lists: EDIT on an automatic routine has no Create automatically and no ROLL AGAIN (flow 29)'))
+    const editRoutine = eb.getByRole('region', { name: 'Routine' })
     await eb.getByRole('button', { name: 'Remove Pull Through', exact: true }).click()
+    await eb.getByLabel('Minutes of Running, Treadmill').selectOption('10')
+    if (!desktop) await eb.getByRole('button', { name: 'Add exercises' }).click()
+    await tapLibrary(eb, 'Upper', 'Hammer Curls')
+    if (!desktop) await eb.getByRole('button', { name: 'Done' }).click()
+    await drag(page, editRoutine.getByRole('button', { name: 'Move Hack Squat', exact: true }), editRoutine.locator('li').filter({ hasText: 'Running, Treadmill' }), { touch: width < 768 })
+    // the drop settles first (dnd-kit's placeholder row stays for its animation)
+    const edited = () => editRoutine.locator('li').evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0]).join('|'))
+    ok(await until(async () => (await edited()) === 'Hack Squat|Running, Treadmill|Hammer Curls'), t('two lists: drag, ✕, add and minutes work in EDIT of an automatic routine (flow 29)'), await edited())
     await eb.getByLabel('Name').fill('Full body, mine')
     await eb.getByRole('button', { name: 'Save' }).click()
     await sheetClosed(page)
@@ -1574,7 +1588,7 @@ const flows = {
     await segment(lengthPicker(page), 'Custom').click()
     ok(await seen(page.getByText(/^Full body, mine · \d+ min$/)), t('two lists: Train\'s Custom names the automatic default (flow 32)'), await pageText(page))
     await startSession(page, 'Custom', false)
-    ok(await seen(page.getByRole('heading', { name: 'Full body, mine' })) && (await exerciseNames(page)).join() === 'Running, Treadmill,Hack Squat', t('two lists: Custom starts it (flow 32)'), await exerciseNames(page))
+    ok(await seen(page.getByRole('heading', { name: 'Full body, mine' })) && (await exerciseNames(page)).join('|') === 'Hack Squat|Running, Treadmill|Hammer Curls', t('two lists: Custom starts it (flow 32)'), await exerciseNames(page))
     await endSession(page)
 
     await page.goto(`${base}/vault?open=new`)

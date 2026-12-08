@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AUTOMATIC_LENGTHS, createAutomatic, PLACE_OF, PLACE_ORDER, poolOf, type Place } from './automatic.ts'
+import { DURATIONS } from './durations.ts'
+import { createAutomatic, PLACE_OF, PLACE_ORDER, poolOf, type Place } from './automatic.ts'
 import { NOT_AT_CLUB } from './club.ts'
 import { isCardioMinutes, MAX_EXERCISES, MAX_TOTAL, SETS_OPTIONS, toRows, totalMinutes } from './routine.ts'
 
@@ -19,7 +20,7 @@ function seeded(seed: number) {
   }
 }
 const SEEDS = Array.from({ length: 100 }, (_, i) => i + 1)
-const CASES = AUTOMATIC_LENGTHS.flatMap((length) => SETS_OPTIONS.map((sets) => ({ length, sets })))
+const CASES = DURATIONS.flatMap((length) => SETS_OPTIONS.map((sets) => ({ length, sets })))
 
 test('counts and totals for every length × sets (U3.9 table)', () => {
   const want: Record<string, [number, number]> = {

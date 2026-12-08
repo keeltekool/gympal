@@ -1,7 +1,7 @@
 // Create automatically (Spec update 3, U3.9 and U3.10): a full-body routine for Keila Vesiveski. 5 min of cardio, then
 // strength places in a fixed order, as many as the length holds at Settings' sets. Pure and used by the builder only:
 // Train's generator is not touched (tenet 13). Nothing here imports exercises.ts (the unit runner cannot load its JSON).
-import { DURATIONS, type Duration } from './durations.ts'
+import type { Duration } from './durations.ts'
 import { MIN_PER_SET, type Item, type Sets } from './routine.ts'
 
 export type Place = 'legs' | 'back of the legs' | 'chest' | 'back' | 'shoulders' | 'core' | 'arms'
@@ -90,9 +90,6 @@ export const PLACE_ORDER: Place[] = [
   'legs', 'back', 'chest', 'back of the legs', 'shoulders',
 ]
 
-/** Train's lengths, 30, 45 and 60 (U3.9). */
-export const AUTOMATIC_LENGTHS = DURATIONS
-export type AutomaticLength = Duration
 /** The cardio that opens every automatic routine. */
 const OPENER_MINUTES = 5
 
@@ -100,10 +97,11 @@ const OPENER_MINUTES = 5
 export const poolOf = (place: Place | 'cardio') => Object.keys(PLACE_OF).filter((name) => PLACE_OF[name] === place)
 
 /**
- * A fresh automatic routine as builder items: cardio at 5 min, then one exercise per place, none twice. With `previous`
- * (ROLL AGAIN) each draw avoids the exercises the list held, while its pool has another unused one.
+ * A fresh automatic routine of Train's 30, 45 or 60 min as builder items: cardio at 5 min, then one exercise per place,
+ * none twice. With `previous` (ROLL AGAIN) each draw avoids the exercises the list held, while its pool has another
+ * unused one.
  */
-export function createAutomatic(length: AutomaticLength, sets: Sets, previous: Item[] = [], random = Math.random): Item[] {
+export function createAutomatic(length: Duration, sets: Sets, previous: Item[] = [], random = Math.random): Item[] {
   const n = Math.min(PLACE_ORDER.length, Math.floor((length - OPENER_MINUTES) / (MIN_PER_SET * sets)))
   const before = new Set(previous.map((x) => x.name))
   const used = new Set<string>()
