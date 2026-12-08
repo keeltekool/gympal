@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
 import { signIn, testUserId } from './test-user.mjs'
 import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth, today as todayIn } from '../src/lib/time.ts'
+import { CLUB } from '../src/lib/club.ts'
 
 const { chromium } = createRequire('C:/Users/Kasutaja/.claude/scripts/')('playwright')
 process.loadEnvFile(join(import.meta.dirname, '../.env.local'))
@@ -237,6 +238,9 @@ const CARDIO = ['Rowing, Stationary', 'Running, Treadmill', 'Bicycling, Stationa
 const NEW22 = ['Pullups', 'Chin-Up', 'One-Arm Dumbbell Row', 'Incline Dumbbell Press', 'Butterfly', 'Side Lateral Raise', 'Reverse Flyes',
   'Dumbbell Shrug', 'Barbell Curl', 'Hammer Curls', 'Triceps Pushdown', 'Standing Dumbbell Triceps Extension', 'Hyperextensions (Back Extensions)',
   'Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises', 'Cable Crunch', 'Hanging Leg Raise', 'Air Bike', ...CARDIO]
+/** The 10 of Spec update 3 (U3.5), for Keila Vesiveski: in the library, never in a generated workout either. */
+const NEW10 = ['Hack Squat', 'Smith Machine Squat', 'Pull Through', 'Smith Machine Incline Bench Press', 'Cable Crossover', 'Leverage High Row',
+  'Straight-Arm Pulldown', 'Cable Rope Rear-Delt Rows', 'Pallof Press', 'Standing Cable Wood Chop']
 /** Every strength exercise of the library, by name (for routines of any length). */
 const STRENGTH = JSON.parse(readFileSync(join(import.meta.dirname, '../src/lib/exercise-catalog.json'), 'utf8')).map((x) => x.name).filter((n) => !CARDIO.includes(n))
 /** The routine of spec A1.3: 39 min at 3 sets, 31 at 2. */
@@ -556,7 +560,8 @@ const flows = {
       handedOut.push(...(s?.exercises ?? []).map((x) => x.exerciseName), ...(Array.isArray(shuffled) ? shuffled : []).map((x) => x.exerciseName))
       await call(page, 'POST', `/api/session/${s?.id}/end`)
     }
-    ok(handedOut.length === 2 * (5 + 6 + 7) && !handedOut.some((n) => NEW22.includes(n)), t('api: starts at 30, 45, 60 and their shuffles never hand out one of the 22 (tenet 13)'), handedOut.filter((n) => NEW22.includes(n)))
+    const libraryOnly = [...NEW22, ...NEW10]
+    ok(handedOut.length === 2 * (5 + 6 + 7) && !handedOut.some((n) => libraryOnly.includes(n)), t('api: starts at 30, 45, 60 and their shuffles never hand out one of the 32 library-only (tenet 13)'), handedOut.filter((n) => libraryOnly.includes(n)))
     await clearSessions()
 
     // Two starts at once (a double tap, two devices): one session, both get it
@@ -1331,7 +1336,7 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/exercises`)
-    ok(await seen(page.getByText('58 exercises in the library')), t('exercises: count line'))
+    ok(await seen(page.getByText('68 exercises in the library')), t('exercises: count line'))
     // Red on production 6 Dec: every screen was painted in the system font (the Lato variable sat on <body>)
     const font = await paintedFont(page, 'h1')
     ok(font === 'Lato', t('the app is painted in Lato'), font)
@@ -1341,9 +1346,9 @@ const flows = {
     ok(await fitsOneRow(tabs), t('exercises: the four tabs fit one row'))
     const rows = exerciseRows(page)
     for (const [tab, count, first, last] of [
-      ['Upper', 31, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row'], 'Standing Dumbbell Triceps Extension'],
-      ['Lower', 18, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift'], 'Standing Calf Raises'],
-      ['Core', 6, ['Plank', 'Russian Twist', 'Mountain Climbers'], 'Air Bike'],
+      ['Upper', 36, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row'], 'Cable Rope Rear-Delt Rows'],
+      ['Lower', 21, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift'], 'Pull Through'],
+      ['Core', 8, ['Plank', 'Russian Twist', 'Mountain Climbers'], 'Standing Cable Wood Chop'],
       ['Cardio', 3, CARDIO, 'Bicycling, Stationary'],
     ]) {
       await segment(tabs, tab).click()
@@ -1364,10 +1369,10 @@ const flows = {
     ok(cardioRow === 'Rowing, Stationary Machine', t('exercises: a cardio row reads its name and Machine'), cardioRow)
     await snap(page, `w${width}-exercises-cardio.png`)
 
-    // A new strength exercise and a cardio one open like the old ones; cardio has no effort guidance (A1.4.2)
+    // A new strength exercise and a cardio one open like the old ones; cardio has no effort guidance (A1.4.2). Two of the 10 of U3.5 too
     const detail = sheet(page)
     const drawn = (name, which) => detail.getByRole('img', { name: `${name}, ${which} position` }).evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false)
-    for (const [tab, name, effort] of [['Upper', 'Barbell Curl', true], ['Cardio', 'Rowing, Stationary', false]]) {
+    for (const [tab, name, effort] of [['Upper', 'Barbell Curl', true], ['Lower', 'Hack Squat', true], ['Core', 'Pallof Press', true], ['Cardio', 'Rowing, Stationary', false]]) {
       await segment(tabs, tab).click()
       await rows.filter({ hasText: name }).first().click()
       ok(await seen(detail.getByRole('heading', { name })), t(`detail: ${name} opens with its name`))
@@ -1399,7 +1404,7 @@ const flows = {
     ok(await seen(detail.getByText(/^Aim for ~80% effort on each set\./)), t('detail: the effort guidance text opens'))
     await snap(page, `w${width}-exercise-detail.png`)
     await detail.getByRole('button', { name: 'Back' }).click()
-    ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByText('58 exercises in the library')), t('detail: Back returns to Exercises'))
+    ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByText('68 exercises in the library')), t('detail: Back returns to Exercises'))
     // Gate 3 review minor 1: red on the build before the fix (Back unmounted the open dialog, so focus fell to the page)
     const focused = await page.evaluate(() => document.activeElement?.textContent ?? '')
     ok(focused.startsWith('Plank'), t('detail: Back returns focus to the row that opened it'), focused.slice(0, 40))
@@ -1807,6 +1812,42 @@ const flows = {
     ok(bad.every((r) => r.status === 400), t('api: bad settings → 400 (a length and a membership at once too)'), bad.map((r) => r.status))
     await snap(page, `w${width}-settings.png`)
 
+    // Your club (Spec update 3, U3.4, flow 33): a tile after Membership opens the club page; Settings stays the active tab
+    const headings = await page.locator('main h2').allInnerTexts()
+    ok(headings.join() === 'Default length,Sets per exercise,Membership,Your club,Account', t('club: the Your club tile sits after Membership, before Account'), headings)
+    const clubTile = page.getByRole('link', { name: /^Your club/ })
+    const clubTileText = (await clubTile.innerText().catch(() => '')).split('\n').map((s) => s.trim()).filter(Boolean).join(' | ')
+    ok(clubTileText === 'Your club | Keila Vesiveski | 24/7 Fitness · Tallinna mnt 18', t('club: the tile reads Your club, Keila Vesiveski, 24/7 Fitness · Tallinna mnt 18'), clubTileText)
+    await clubTile.click()
+    await page.waitForURL(/\/settings\/club$/)
+    const club = page.locator('main')
+    ok(await seen(page.getByRole('heading', { level: 1, name: CLUB.title })) && await seen(club.getByText(CLUB.subtitle, { exact: true })), t('club: the page opens with Keila Vesiveski and its address line'))
+    const clubHeadings = await club.locator('h2').allInnerTexts()
+    ok(clubHeadings.join() === ['Getting in', ...CLUB.areas.map((a) => a.heading), 'Not at this club'].join(), t('club: Getting in, the five areas in order, Not at this club'), clubHeadings)
+    const clubText = (await club.innerText()).replace(/\s+/g, ' ')
+    const copy = [CLUB.intro, ...CLUB.gettingIn, `${CLUB.phone} ${CLUB.phoneHours} · ${CLUB.email}`, ...CLUB.areas.map((a) => a.text), CLUB.notHere, CLUB.closing]
+    ok(copy.every((line) => clubText.includes(line)), t('club: every line of the copy, the closing line too'), copy.filter((line) => !clubText.includes(line)))
+    ok(await club.locator('a[href="tel:+37253096707"]').innerText() === CLUB.phone && await club.locator('a[href="mailto:info@24-7fitness.ee"]').innerText() === CLUB.email,
+      t('club: the number is a tel: link, the address a mailto: link'))
+    // Every photo with its alt text, drawn (the rows scroll sideways on the phone: each is scrolled to first, they load lazily)
+    const photos = club.locator('img')
+    const alts = await photos.evaluateAll((els) => els.map((e) => e.alt))
+    const wantAlts = [CLUB.hero, ...CLUB.areas.flatMap((a) => a.photos)].map((p) => p.alt)
+    ok(alts.join('|') === wantAlts.join('|'), t('club: 14 photos, each with its alt text'), alts)
+    const undrawn = []
+    for (let i = 0; i < alts.length; i++) {
+      await photos.nth(i).scrollIntoViewIfNeeded()
+      if (!(await until(() => photos.nth(i).evaluate((e) => e.complete && e.naturalWidth > 0)))) undrawn.push(alts[i])
+    }
+    ok(undrawn.length === 0, t('club: every photo has loaded'), undrawn)
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t('club: the page itself never scrolls sideways'))
+    const nav = page.getByRole('navigation', { name: 'Main' }).filter({ visible: true })
+    ok(await nav.getByRole('link', { name: 'Settings', exact: true }).getAttribute('aria-current') === 'page', t('club: Settings stays the active tab'))
+    await page.evaluate(() => scrollTo(0, 0))
+    await snap(page, `w${width}-club.png`, { fullPage: true })
+    await club.getByRole('link', { name: 'Back' }).click()
+    ok(await until(() => /\/settings$/.test(page.url())) && await seen(page.getByRole('heading', { level: 1, name: 'Settings' })), t('club: Back returns to Settings'), page.url())
+
     await page.getByRole('button', { name: 'Sign out' }).click()
     ok(await until(() => /\/sign-in/.test(page.url())), t('SIGN OUT → the sign-in page'), page.url())
     // The app's screens load Clerk without its sign-in UI; the sign-in page reached from them must still draw the card
@@ -1916,7 +1957,7 @@ const flows = {
     const [r0, r1, r2, r3] = await Promise.all([0, 1, 2, 3].map((i) => box(rows.nth(i))))
     ok(leftOf(r0, r1) && leftOf(r1, r2) && below(r3, r0), t('desktop: Exercises is a three-column grid'), { r0, r1, r2, r3 })
     const tabRow = await box(page.getByRole('radiogroup', { name: 'Body group' }))
-    ok(leftOf(await box(page.getByText('58 exercises in the library')), tabRow) && tabRow.y + tabRow.height < r0.y, t('desktop: the four tabs sit in the header row, right of the title'), tabRow)
+    ok(leftOf(await box(page.getByText('68 exercises in the library')), tabRow) && tabRow.y + tabRow.height < r0.y, t('desktop: the four tabs sit in the header row, right of the title'), tabRow)
     await frame('Exercises')
     await rows.first().click()
     const detail = sheet(page)
@@ -1959,6 +2000,18 @@ const flows = {
     await page.getByRole('button', { name: /^(Add membership|Edit)$/ }).click()
     await centred('the membership sheet')
     await sheet(page).getByRole('button', { name: 'Cancel' }).click()
+
+    // Your club (U3.4): the header photo beside the intro, Getting in beside Not at this club, each area's text left of its photos in a row
+    await page.goto(`${base}/settings/club`)
+    const img = (alt) => box(page.getByRole('img', { name: alt, exact: true }))
+    const [hero, intro, gettingIn, notHere] = await Promise.all([img(CLUB.hero.alt), box(page.getByText(CLUB.intro)),
+      box(page.getByRole('heading', { name: 'Getting in' })), box(page.getByRole('heading', { name: 'Not at this club' }))])
+    const freeWeights = CLUB.areas.find((a) => a.heading === 'Free weights')
+    const [freeText, f0, f1, f2] = await Promise.all([box(page.getByText(freeWeights.text)), ...freeWeights.photos.map((p) => img(p.alt))])
+    ok(leftOf(hero, intro) && leftOf(gettingIn, notHere) && leftOf(freeText, f0) && leftOf(f0, f1) && leftOf(f1, f2),
+      t('desktop: the club page has the photo beside the intro, the two tiles side by side, area text left of its photos in a row'), { hero, intro, gettingIn, notHere, freeText, f0, f1, f2 })
+    await frame('Club')
+    await snap(page, `w${width}-desktop-club-full.png`, { fullPage: true })
 
     ok(page.errors.length === 0, t('desktop: no page errors'), page.errors)
     await ctx.close()

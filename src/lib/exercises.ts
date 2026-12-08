@@ -105,6 +105,17 @@ const libraryOnly: Array<{ name: string; group: Group }> = [
   { name: 'Rowing, Stationary', group: 'cardio' },
   { name: 'Running, Treadmill', group: 'cardio' },
   { name: 'Bicycling, Stationary', group: 'cardio' },
+  // Spec update 3, 8 Dec 2026: for the machines and stations of Keila Vesiveski
+  { name: 'Hack Squat', group: 'lower' },
+  { name: 'Smith Machine Squat', group: 'lower' },
+  { name: 'Pull Through', group: 'lower' },
+  { name: 'Smith Machine Incline Bench Press', group: 'upper' },
+  { name: 'Cable Crossover', group: 'upper' },
+  { name: 'Leverage High Row', group: 'upper' },
+  { name: 'Straight-Arm Pulldown', group: 'upper' },
+  { name: 'Cable Rope Rear-Delt Rows', group: 'upper' },
+  { name: 'Pallof Press', group: 'core' },
+  { name: 'Standing Cable Wood Chop', group: 'core' },
 ]
 
 const PATTERN_GROUP: Record<MovementPattern, Group> = { push: 'upper', pull: 'upper', squat: 'lower', hinge: 'lower', lunge: 'lower', core: 'core' }

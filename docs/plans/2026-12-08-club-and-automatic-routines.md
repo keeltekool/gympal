@@ -1,6 +1,6 @@
 # GymPal 24/7, the home club and automatic routines: Build Plan
 
-**Status: written 8 Dec 2026; not started.** Tick tasks here as they land; each gate gets a record under it.
+**Status: written 8 Dec 2026; Phase 1 built 9 Dec 2026.** Tick tasks here as they land; each gate gets a record under it.
 
 **Goal:** a page about the owner's home club Keila Vesiveski under Settings, 10 exercises for its floor, "Create automatically" in the routine builder, and the Vault in two lists (Automatic, Manual).
 **Spec:** `docs/SPEC.md`, "Spec update 3 (8 Dec 2026)" at the end, U3.1 to U3.12, on top of the spec, Addendum 1 and Spec update 2.
@@ -39,14 +39,14 @@ Ask only for new scope. Everything in U3.8 stays out.
 
 Owner sees: Settings has a "Your club" tile; it opens a page about Keila Vesiveski with its photos; the Exercises tab lists 68 exercises including Hack Squat and Pallof Press.
 
-- [ ] **Task 1.1: the 10 exercises**
+- [x] **Task 1.1: the 10 exercises**
   - Files: `src/lib/exercise-catalog.json` and the root `exercise-catalog.json` (byte-identical), `public/exercises/<Folder>/0.jpg`, `1.jpg` (10 folders), `src/lib/exercises.ts` (`libraryOnly`, with a comment line "Spec update 3, 8 Dec 2026: for the machines and stations of Keila Vesiveski").
   - Source: `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json` (entry by exact name, U3.5 table) and photos from `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/<source id>/0.jpg` and `1.jpg`, saved at source size under the app's folder name (`toFolderName` in `exercises.ts`: `Straight-Arm Pulldown` → `Straight_Arm_Pulldown`). Fields `name, level, mechanic, equipment, primaryMuscles, secondaryMuscles, instructions, images`, the catalog sorted by name.
   - Groups: lower: Hack Squat, Smith Machine Squat, Pull Through; upper: Smith Machine Incline Bench Press, Cable Crossover, Leverage High Row, Straight-Arm Pulldown, Cable Rope Rear-Delt Rows; core: Pallof Press, Standing Cable Wood Chop.
   - Proof: the `exercises` flow reads `Upper 36 | Lower 21 | Core 8 | Cardio 3` and the desktop line `68 exercises in the library`; opening Hack Squat and Pallof Press shows both photos and numbered steps (the flow's detail helper).
   - Done when: `npm test` passes (catalog check), the `exercises` and `desktop` flows pass at 375 and 1440 with the new counts.
 
-- [ ] **Task 1.2: the club page and the Settings tile**
+- [x] **Task 1.2: the club page and the Settings tile**
   - Files: create `src/lib/club.ts` (page content per U3.4: title, subtitle, intro, getting-in lines, areas `{ heading, text, photos: { file, alt }[] }[]`, not-at-club line, closing line, and `NOT_AT_CLUB: readonly string[]`), `src/app/(main)/(app)/settings/club/page.tsx`, `public/club/keila-vesiveski/*.jpg` (the 14 photos of U3.4 at 1600 px, JPEG 80, made once with a script using Next's `sharp` from `docs/gyms/keila-vesiveski/photos/`; the script stays in the scratchpad, not the repo); modify `src/components/settings/SettingsScreen.tsx` (the tile after Membership, a link).
   - Design: a new screen: read impeccable's `reference/craft-floor.md` for principles only (CLAUDE.md §4: none of its process), then build in the app's design system.
   - Interfaces: `export const CLUB: { title: string; subtitle: string; intro: string; gettingIn: string[]; phone: string; email: string; hero: { file: string; alt: string }; areas: { heading: string; text: string; photos: { file: string; alt: string }[] }[]; notHere: string; closing: string }`; `export const NOT_AT_CLUB: readonly string[]` (Phase 2 uses it).

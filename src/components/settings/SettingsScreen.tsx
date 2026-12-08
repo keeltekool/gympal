@@ -1,14 +1,17 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useClerk } from '@clerk/nextjs'
+import { ChevronRight } from 'lucide-react'
 import { Screen } from '@/components/shell/Screen'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Segmented } from '@/components/ui/Segmented'
-import { Tile } from '@/components/ui/Tile'
+import { Tile, tileClass } from '@/components/ui/Tile'
 import { api, OFFLINE } from '@/lib/api-client'
+import { cn } from '@/lib/cn'
 import { DURATION_OPTIONS } from '@/lib/durations'
 import { formatEuros, membershipPeriod } from '@/lib/membership'
 import { SETS_OPTIONS } from '@/lib/routine'
@@ -22,7 +25,7 @@ const SETS = SETS_OPTIONS.map((value) => ({ value, label: String(value) }))
 /** The settings saved on tap. */
 type Choice = 'defaultDuration' | 'defaultSets'
 
-/** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the account. */
+/** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the club page's tile (U3.4), the account. */
 export function SettingsScreen({ settings: initial, email }: { settings: Settings; email: string | null }) {
   const { signOut } = useClerk()
   const router = useRouter()
@@ -96,6 +99,15 @@ export function SettingsScreen({ settings: initial, email }: { settings: Setting
           </Button>
         </div>
       </Tile>
+
+      <Link href="/settings/club" className={cn(tileClass, 'focus-ring flex items-center gap-3 transition-colors hover:bg-sunken active:bg-sunken')}>
+        <div className="min-w-0 flex-1">
+          <h2 className={heading}>Your club</h2>
+          <p className="mt-2 text-body-lg font-bold">Keila Vesiveski</p>
+          <p className="text-body text-muted">24/7 Fitness · Tallinna mnt 18</p>
+        </div>
+        <ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />
+      </Link>
 
       <Tile>
         <h2 className={heading}>Account</h2>
