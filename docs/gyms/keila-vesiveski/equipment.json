@@ -60,7 +60,7 @@
   "ownerConfirmed": {
     "date": "2026-12-08",
     "note": "The owner trains here; his answers outrank the photos",
-    "present": ["kettlebells"],
+    "present": ["kettlebells", "seated chest press machine"],
     "absent": ["leg extension machine", "leg curl machine (lying or seated)", "calf raise machine", "back-extension (hyperextension) bench", "dip bars"]
   },
   "unknown": [
