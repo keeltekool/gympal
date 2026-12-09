@@ -1,0 +1,40 @@
+{
+  "slug": "gympal",
+  "name": "GymPal",
+  "tagline": "One frame for a phone-first app: white top bar that stays, content on a light slate ground, white bottom bar; navy and red on calm white tiles, Lato, round controls, no borders or shadows, light only",
+  "sourceProject": "gym-app",
+  "tags": ["light", "tiles", "mobile-first", "rounded", "fitness"],
+  "constraints": "Light only, two hues: navy #1a3b59 (pressed #0e2132) for chosen states, the hero tile and the Segmented's chosen pill; red #de1d3d (pressed #b5132f) for the one primary button per view, the focus ring, the Tag and crossed-out days; brand-tint #fde8ec with brand-text #b5132f for the tag, the current tab and the next item. Ground #eef1f5, white tiles and bars, sunken #e6ebf1 inside white. No borders except inputs and the check's circle; no shadows, gradients or blur. Lato 400 and 700 only; ten type steps that grow from lg through CSS variables (no lg: type classes). Four radii: tile 16, sheet 22, field 12, photo 10, controls fully round. The frame: a 52 px sticky white TopBar (back, title or mark, one text action, an optional second row for a Segmented), content 12 px under it, a 60 px fixed white tab bar on root screens or a sticky white ActionBar on overlays; from lg the TopBar is the static display-size title row under a 64 px desktop nav. The button ladder: lg 56 px full alone in a bar or a sheet, md 44 px hugging beside text, md full as a tile's one action, md text in equal ActionRow cells, a 32 px ValueChip in a row (44 px target), IconButton 44 or 36 drawn with a 44 target; no sm. Every question is a ConfirmSheet (two lg buttons stacked, the one that goes ahead on top). An Overlay is the same frame as a modal dialog over a locked page. Icons lucide-react, stroke 1.75: 16 px with text, 20 px alone. Motion is colour only. Labels sentence case shown in capitals.",
+  "fonts": [
+    { "family": "Lato", "role": "ui", "weights": "400,700", "source": "google-fonts" }
+  ],
+  "tokens": "tokens.css",
+  "dependencies": {
+    "lucide-react": "0.577.0"
+  },
+  "roles": {
+    "accent": "--color-brand",
+    "accentHover": "--color-brand-pressed",
+    "ink": "--color-ink",
+    "muted": "--color-muted",
+    "faint": "--color-line",
+    "bg": "--color-ground",
+    "surface": "--color-surface",
+    "line": "--color-line",
+    "danger": "--color-danger",
+    "success": "--color-navy",
+    "warning": "--color-brand-text",
+    "radiusControl": "9999px",
+    "radiusChip": "9999px",
+    "radiusCard": "--radius-tile"
+  },
+  "templates": [
+    { "name": "home", "route": "/", "original": "inputs/home-1440.png", "original375": "inputs/home-375.png" },
+    { "name": "list", "route": "/list", "original": "inputs/list-1440.png", "original375": "inputs/list-375.png" },
+    { "name": "library", "route": "/library", "original": "inputs/library-1440.png", "original375": "inputs/library-375.png" },
+    { "name": "session", "route": "/session", "original": "inputs/session-1440.png", "original375": "inputs/session-375.png" },
+    { "name": "settings", "route": "/settings", "original": "inputs/settings-1440.png", "original375": "inputs/settings-375.png" },
+    { "name": "components", "route": "/components", "original": "inputs/components-1440.png", "original375": "inputs/components-375.png" }
+  ],
+  "inputs": []
+}
