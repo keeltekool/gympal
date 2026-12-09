@@ -9,18 +9,21 @@ const VARIANT = {
   primary: 'bg-brand text-on-brand hover:bg-brand-pressed active:bg-brand-pressed',
   // Beside a primary (Keep going, Cancel) or a lesser action (EDIT, ADD MEMBERSHIP); its fill follows the surface
   secondary: 'bg-(--inset) text-navy hover:bg-(--inset-pressed) active:bg-(--inset-pressed)',
-  // No fill: low-stakes text actions (Save to Vault, Shuffle, Back)
+  // No fill: low-stakes text actions (Save to Vault, Shuffle, the top bar's action)
   text: 'text-navy hover:bg-sunken active:bg-sunken',
-  // No fill, red: destructive text actions (REMOVE VISIT)
+  // No fill, red: destructive text actions (REMOVE VISIT, DELETE)
   danger: 'text-brand-text hover:bg-brand-tint active:bg-brand-tint',
 }
 // md beside text or inside a tile; lg alone in an ActionBar or a Sheet (DESIGN.md, the ladder)
 const SIZE = { md: 'h-11 px-5 text-small', lg: 'h-14 px-8 text-body' }
+// A text button at the edge of a tile or bar cancels its own side padding, so its label lines up with the edge
+const BLEED = { start: '-ml-5', end: '-mr-5' }
 
 export type ButtonProps = ComponentProps<'button'> & {
   variant?: keyof typeof VARIANT
   size?: keyof typeof SIZE
   full?: boolean
+  bleed?: keyof typeof BLEED
 }
 
 /** A button's look, for a link that must look like one (the not-found page's way back, Train's BUILD A ROUTINE). */
@@ -28,6 +31,6 @@ export const buttonClass = (variant: keyof typeof VARIANT = 'primary', size: key
   cn(BASE, VARIANT[variant], SIZE[size], full && 'w-full')
 
 /** Every labelled action. Labels are written in sentence case and shown in capitals (spec §4). */
-export function Button({ variant = 'primary', size = 'md', full = false, className, type = 'button', ...props }: ButtonProps) {
-  return <button type={type} className={cn(buttonClass(variant, size, full), className)} {...props} />
+export function Button({ variant = 'primary', size = 'md', full = false, bleed, className, type = 'button', ...props }: ButtonProps) {
+  return <button type={type} className={cn(buttonClass(variant, size, full), bleed && BLEED[bleed], className)} {...props} />
 }

@@ -1355,3 +1355,47 @@ The owner's words, in order (dictated, some rough). A later line overrides an ea
 3. **Automatic above Manual** in the Vault, as in the mock he agreed to.
 4. **The name** fills as `Full body · <length> min`, the way Save to Vault names a session's workout.
 5. **The Your club tile** sits after Membership.
+
+---
+
+# Spec update 4: the UI repair and the design system rulebook (9 Dec 2026)
+
+| | |
+|---|---|
+| Status | Built from the owner's words of 9 Dec 2026 and the mock he agreed to (`docs/design/ui-repair-v2.html`, v1 superseded). Plan and gate records: `docs/plans/2026-12-09-ui-repair.md`. |
+| Scope | Every screen's frame; the Vault and the routine builder; the design system made binding (`DESIGN.md`). No data, API or rule changes. |
+
+## U4.1 Why this exists
+
+The routines work of 7 to 9 Dec hand-built the Vault's rows and the builder's bars, controls and confirm step inside two screen files. The owner, 9 Dec: "the alignment of buttons, the proportionality of buttons. Everything is fucked"; "some of them are fixed, but some fucking are moving with my finger"; "no separation between manually created routine and automatically"; "this vault doesn't show which one of those currently created routines is the default one, although I fucking insisted on this". And on the system: "needing underlying design system and rulebook system what we developed under CV Taylor … this fuckfest here proves its sorely needed". Design values and rules live in `DESIGN.md`; this update records the behaviour.
+
+## U4.2 Tenets (added)
+
+20. **One frame.** Every screen and every full-screen view has the same three parts: a bar at the top that stays, content that scrolls, a bar at the bottom. Nothing in the content is fixed; nothing behind an open view can move.
+21. **One place per button.** A button's size and width follow from where it sits (DESIGN.md §4), never from the screen.
+22. **A screen places pieces, it never styles.** A hand-written control, dialog, title or bar in a screen file fails the build.
+23. **The mode is chosen, not inferred.** The builder asks Automatic or Manual; it never guesses from the first tap.
+
+## U4.3 What changes on each screen
+
+- **Every screen:** the title moves into a white top bar that stays while the content scrolls (Train shows the logo there); a control that must stay in reach (Exercises' tabs, Progress' Month | Summary, the detail's How to | Info) sits in the bar's second row. The phone's Exercises screen drops the line "68 exercises in the library" (desktop keeps it). Session keeps its navy hero as the header; END SESSION sits in a white bottom bar.
+- **Full-screen views** (the routine builder, the exercise detail) are the same frame over the page, and the page under them is locked. Back, Escape, the phone's gesture and a tap beside them do the same thing.
+- **Every question** (End session?, Remove this visit?, Discard this routine?, Discard your changes?) is a sheet with the two answers stacked, the one that goes ahead on top.
+- **Vault:** NEW ROUTINE is the top bar's action. The default routine carries a red DEFAULT tag on its row (and beside its name in the desktop panel); the words `Default · ` leave the meta line. An open row shows its exercises, then START SESSION full width, then EDIT · MAKE DEFAULT · DELETE in three equal cells; on the default MAKE DEFAULT is dimmed, not removed. Everything a row does is unchanged (A1.4.3, U3.4).
+- **Routine builder:** a new routine opens in **Automatic**, with `Automatic | Manual` in the bar's second row; the mode is the Vault list the routine lands in.
+  - Automatic: Name; a Length tile with `30 min | 45 min | 60 min` (a tap fills the list, U3.9) and ROLL AGAIN inside the tile once a length is chosen; the list. The list can be reordered and trimmed (grip, ✕) and stays automatic.
+  - Manual: Name; the list with ADD EXERCISES as its last row ("No exercises yet." above it when empty). No length control: the time is the total of what was added (A1.5 rules).
+  - Switching modes never discards: Manual → Automatic shows the Length tile above the list and only a length tap replaces it; Automatic → Manual keeps the list and saves it under Manual. Saved as automatic when the mode is Automatic and a length was tapped; otherwise manual.
+  - Rows: grip, a 40 px photo, the name on one line, under it `3 × 12 · barbell` or, for cardio, the minutes as a small value chip where the strength rows say 3 × 12; ✕. The bottom bar shows the total on two lines and SAVE beside it. The Add exercises view has the four tabs in the bar and DONE in the bottom bar; its back arrow does what DONE does.
+  - EDIT opens without the mode row and never changes a routine's list (U3.4).
+- **Settings, Your club, Progress, Train:** composition unchanged inside the frame; Train's logo moves from the hero into the bar.
+
+## U4.4 Decisions (the owner's calls, 9 Dec 2026)
+
+- Q1 Train's top bar with the logo: yes. Q2 the `/system` reference page: yes. Q3 the count line desktop only: yes. Q4 the mark reads DEFAULT: yes. Q5 the open row's primary reads START SESSION: yes. Q6 the GymPal system goes to Livery at the Finish: yes. Q7 the only new copy: the tile heading "Length" (Automatic and Manual are the Vault's own words).
+- The builder's two modes replaced the mock's v1 (two tiles on one screen). Owner: "These here are like 2 separate mode, the first Automatic this creates auto, and the other is manual from scratch"; and on the lengths: "when I select manual … I thought this builds from scratch without time, time is the combined length of added exercises there" (yes: no length control in Manual).
+
+## U4.5 Constraints
+
+- No new hue, type step, radius, icon set or button size. No tile in a tile. No shadows.
+- `scripts/check-design.mjs` (in `npm test`) and `scripts/check-design-visual.mjs` (at gates) are part of done for every UI change (DESIGN.md §6).

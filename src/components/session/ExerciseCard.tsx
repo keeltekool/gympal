@@ -1,7 +1,10 @@
 'use client'
 
 import Image from 'next/image'
-import { Check, Dices } from 'lucide-react'
+import { Dices } from 'lucide-react'
+import { Check } from '@/components/ui/Check'
+import { IconButton } from '@/components/ui/IconButton'
+import { TextLink } from '@/components/ui/TextLink'
 import { cn } from '@/lib/cn'
 import { getExerciseByName } from '@/lib/exercises'
 import { rowLabel } from '@/lib/routine'
@@ -35,36 +38,14 @@ export function ExerciseCard({ exercise, next, canSwap, onToggle, onSwap, onOpen
         </div>
       )}
       <div className={cn('min-w-0 flex-1', done && 'opacity-50')}>
-        <button type="button" onClick={onOpen} className="focus-ring rounded-photo text-left text-body-lg font-bold">
-          {name}
-        </button>
+        <TextLink onClick={onOpen}>{name}</TextLink>
         <p className="text-small text-muted">
           <span className="tabular-nums">{rowLabel(exercise)}</span>
           {info && <span className="capitalize"> · {info.equipment}</span>}
         </p>
       </div>
-      <button
-        type="button"
-        aria-label={`Swap ${name}`}
-        title="Swap"
-        disabled={!canSwap}
-        onClick={onSwap}
-        className="focus-ring grid size-11 shrink-0 place-items-center rounded-control text-navy transition-colors hover:bg-sunken active:bg-sunken disabled:opacity-30"
-      >
-        <Dices className="size-5" strokeWidth={1.75} />
-      </button>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={done}
-        aria-label={name}
-        onClick={onToggle}
-        className="focus-ring grid size-11 shrink-0 place-items-center rounded-control"
-      >
-        <span className={cn('grid size-7 place-items-center rounded-control border-2 transition-colors', done ? 'border-navy bg-navy text-on-navy' : 'border-line bg-surface')}>
-          {done && <Check className="size-4" strokeWidth={3} />}
-        </span>
-      </button>
+      <IconButton label={`Swap ${name}`} title="Swap" disabled={!canSwap} onClick={onSwap}><Dices strokeWidth={1.75} /></IconButton>
+      <Check label={name} checked={done} onChange={onToggle} />
     </div>
   )
 }

@@ -80,12 +80,8 @@ export function ProgressScreen({ today, first, initial, summary, openDay }: {
   }
 
   return (
-    <Screen>
-      <h1 className="sr-only">Progress</h1>
-      <div className="lg:hidden">
-        <Segmented label="Progress" name="progress" options={VIEWS} value={view} onChange={setView} />
-      </div>
-      <div className="mt-3 grid items-start gap-3 lg:mt-0 lg:grid-cols-2 lg:gap-6">
+    <Screen title="Progress" bar={<Segmented label="Progress" name="progress" options={VIEWS} value={view} onChange={setView} />} barOn="phone">
+      <div className="grid items-start gap-3 lg:grid-cols-2 lg:gap-6">
         <div className={cn(view !== 'month' && 'hidden lg:block')}>
           <MonthCalendar
             month={shown.month}

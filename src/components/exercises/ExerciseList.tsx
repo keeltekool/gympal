@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import Image from 'next/image'
-import { Check } from 'lucide-react'
+import { CheckMark } from '@/components/ui/Check'
+import { Row } from '@/components/ui/Row'
 import { Segmented } from '@/components/ui/Segmented'
-import { tileClass } from '@/components/ui/Tile'
 import { cn } from '@/lib/cn'
 import { exercises, type Exercise, type Group } from '@/lib/exercises'
 
@@ -22,53 +22,46 @@ const TABS = GROUPS.map((g) => ({
   label: <>{g.label}<span className="font-normal tabular-nums">{LISTS[g.value].length}</span></>,
 }))
 
+/** The library's tab: its own state, so the tabs can sit in a TopBar away from the list. */
+export const useGroup = () => useState<Group>('upper')
+
+/** The four tabs with their counts (spec A1.4.1). In a TopBar's second row on the phone; beside the title from lg. */
+export function ExerciseTabs({ group, onChange }: { group: Group; onChange: (g: Group) => void }) {
+  return <Segmented className="lg:w-md" label="Body group" name="body-group" options={TABS} value={group} onChange={onChange} />
+}
+
 /**
- * The library by tab (spec A1.4.1): photo, name, equipment. Exercises opens a row's detail; the routine builder passes
- * `marked` (the routine's names: a tick on each, a tap adds or removes) and `full` (20 reached: nothing more is added).
+ * The library's rows for one tab (spec A1.4.1): photo, name, equipment. Exercises opens a row's detail; the routine
+ * builder passes `marked` (the routine's names: a tick on each, a tap adds or removes) and `full` (20 reached:
+ * nothing more is added).
  */
-export function ExerciseList({ onPick, marked, full = false, header, className }: {
+export function ExerciseList({ group, onPick, marked, full = false, className }: {
+  group: Group
   onPick: (exercise: Exercise) => void
   marked?: string[]
   full?: boolean
-  /** Beside the tabs from lg (the Exercises title) */
-  header?: ReactNode
   /** The list's columns */
   className?: string
 }) {
-  const [group, setGroup] = useState<Group>('upper')
   return (
-    <>
-      <div className="grid gap-4 lg:flex lg:items-end lg:justify-between">
-        {header}
-        <Segmented className="lg:w-md" label="Body group" name="body-group" options={TABS} value={group} onChange={setGroup} />
-      </div>
-      <ul className={cn('mt-4 grid gap-2 lg:mt-6 lg:gap-3', className)}>
-        {LISTS[group].map((x) => {
-          const added = marked?.includes(x.name)
-          return (
-            <li key={x.name}>
-              <button
-                type="button"
-                onClick={() => onPick(x)}
-                aria-pressed={marked ? added : undefined}
-                disabled={marked && !added && full}
-                className={cn(tileClass, 'focus-ring flex h-full w-full items-center gap-3 text-left transition-colors hover:bg-sunken active:bg-sunken disabled:opacity-50')}
-              >
-                <Image src={x.localImages[0]} alt="" width={56} height={56} className="size-14 shrink-0 rounded-photo bg-sunken object-cover" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-body-lg font-bold">{x.name}</span>
-                  <span className="block text-small text-muted capitalize">{x.equipment}</span>
-                </span>
-                {added && (
-                  <span className="grid size-7 shrink-0 place-items-center rounded-control bg-navy text-on-navy" aria-hidden="true">
-                    <Check className="size-4" strokeWidth={3} />
-                  </span>
-                )}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </>
+    <ul className={cn('grid gap-2 lg:gap-3', className)}>
+      {LISTS[group].map((x) => {
+        const added = marked?.includes(x.name)
+        return (
+          <li key={x.name}>
+            <Row
+              onClick={() => onPick(x)}
+              aria-pressed={marked ? added : undefined}
+              disabled={marked && !added && full}
+              className="h-full"
+              leading={<Image src={x.localImages[0]} alt="" width={56} height={56} className="size-14 shrink-0 rounded-photo bg-sunken object-cover" />}
+              title={x.name}
+              meta={<span className="capitalize">{x.equipment}</span>}
+              trailing={added && <CheckMark />}
+            />
+          </li>
+        )
+      })}
+    </ul>
   )
 }

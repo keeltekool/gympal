@@ -4,8 +4,11 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronDown } from 'lucide-react'
 import { Screen } from '@/components/shell/Screen'
+import { ActionRow } from '@/components/ui/ActionRow'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
+import { Row } from '@/components/ui/Row'
+import { Tag } from '@/components/ui/Tag'
 import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
 import { defaultId, rowLabel, type Sets } from '@/lib/routine'
@@ -18,10 +21,11 @@ const ORIGINS: Origin[] = ['automatic', 'manual']
 const HEADING: Record<Origin, string> = { automatic: 'Automatic', manual: 'Manual' }
 
 /**
- * Vault (spec 4.9, A1.4.3, U3.4): two lists, Automatic (made by the app: Create automatically, Save to Vault) above
- * Manual (built by hand), each newest first, one default across both. A workout starts a session, opens in the builder
- * (EDIT), becomes the default Custom starts, or goes. On the phone a row opens under itself; from lg the lists sit left
- * and the picked workout (the first on screen until one is picked) right.
+ * Vault (spec 4.9, A1.4.3, U3.4; UI repair 9 Dec 2026): two lists, Automatic (made by the app: Create automatically,
+ * Save to Vault) above Manual (built by hand), each newest first, one default across both, marked with the red
+ * DEFAULT tag. A workout starts a session, opens in the builder (EDIT), becomes the default Custom starts, or goes.
+ * On the phone a row opens under itself; from lg the lists sit left and the picked workout (the first on screen until
+ * one is picked) right. NEW ROUTINE is the top bar's action; the one primary is the open row's START SESSION.
  */
 export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[]; defaultSets: Sets }) {
   const router = useRouter()
@@ -42,7 +46,7 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
   // The server's rule on what is on screen, so the mark moves at once on MAKE DEFAULT and on deleting the default
   const chosen = madeDefault?.on === workouts ? madeDefault.id : (workouts.find((w) => w.isDefault)?.id ?? null)
   const def = defaultId(shown.map((w) => w.id), chosen)
-  const meta = (w: VaultWorkout) => `${w.id === def ? 'Default · ' : ''}${w.minutes} min · ${plural(w.exercises.length, 'exercise')}`
+  const meta = (w: VaultWorkout) => `${w.minutes} min · ${plural(w.exercises.length, 'exercise')}`
 
   function pick(id: string) {
     setExpandedId((open) => (open === id ? null : id)) // a second tap closes the row
@@ -77,6 +81,7 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
     openedNew()
   }
 
+  /** The open workout: its exercises, START SESSION, then EDIT · MAKE DEFAULT · DELETE in equal cells. */
   const body = (w: VaultWorkout) => (
     <>
       <ol className="grid gap-2">
@@ -87,33 +92,26 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
           </li>
         ))}
       </ol>
-      <div className="mt-4 grid gap-2 lg:flex lg:items-center">
-        <Button disabled={busy !== null} onClick={() => start(w.id)}>
-          {busy === 'start' ? 'Starting…' : 'Use this workout'}
+      <div className="mt-4 grid gap-1">
+        <Button full disabled={busy !== null} onClick={() => start(w.id)}>
+          {busy === 'start' ? 'Starting…' : 'Start session'}
         </Button>
-        <div className="flex items-center gap-1 lg:flex-1">
-          <Button variant="secondary" disabled={busy !== null} onClick={() => setBuilder((b) => ({ workout: w, n: (b?.n ?? 0) + 1 }))}>Edit</Button>
-          {w.id !== def && (
-            <Button variant="secondary" disabled={busy !== null} onClick={() => change('default', w.id)}>Make default</Button>
-          )}
-          <Button variant="danger" disabled={busy !== null} onClick={() => change('delete', w.id)} className="ml-auto">Delete</Button>
-        </div>
+        <ActionRow>
+          <Button variant="text" full disabled={busy !== null} onClick={() => setBuilder((b) => ({ workout: w, n: (b?.n ?? 0) + 1 }))}>Edit</Button>
+          <Button variant="text" full disabled={busy !== null || w.id === def} onClick={() => change('default', w.id)}>Make default</Button>
+          <Button variant="danger" full disabled={busy !== null} onClick={() => change('delete', w.id)}>Delete</Button>
+        </ActionRow>
       </div>
       {error && <ErrorLine className="mt-3">{error}</ErrorLine>}
     </>
   )
 
   return (
-    <Screen>
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-display font-bold">Vault</h1>
-        {/* The main action of an empty Vault; beside a workout's USE THIS WORKOUT it steps back */}
-        <Button variant={picked ? 'secondary' : 'primary'} onClick={() => setBuilder((b) => ({ n: (b?.n ?? 0) + 1 }))}>New routine</Button>
-      </div>
+    <Screen title="Vault" action={<Button variant="text" onClick={() => setBuilder((b) => ({ n: (b?.n ?? 0) + 1 }))}>New routine</Button>}>
       {!picked ? (
-        <p className="mt-2 text-body text-muted">No routines yet. Build one, or save a session with Save to Vault.</p>
+        <p className="text-body text-muted">No routines yet. Build one, or save a session with Save to Vault.</p>
       ) : (
-        <div className="mt-4 grid items-start gap-4 lg:mt-6 lg:grid-cols-[2fr_3fr]">
+        <div className="grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
           <div className="grid gap-6">
             {lists.map(({ origin, rows }) => (
               <section key={origin}>
@@ -123,22 +121,20 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
                     const open = expandedId === w.id
                     return (
                       <li key={w.id} className="on-surface rounded-tile bg-surface">
-                        <button
-                          type="button"
+                        <Row
+                          flat
                           aria-expanded={open}
                           onClick={() => pick(w.id)}
-                          className={cn(
-                            'focus-ring flex w-full items-center gap-3 rounded-tile p-tile text-left transition-colors',
-                            !open && 'hover:bg-sunken', // an open row is one tile with its exercises
-                            w.id === picked.id && 'lg:bg-brand-tint lg:hover:bg-brand-tint', // the one shown on the right
-                          )}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-body-lg font-bold wrap-anywhere">{w.name}</span>
-                            <span className="block text-small text-muted tabular-nums">{meta(w)}</span>
-                          </span>
-                          <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform lg:hidden', open && 'rotate-180')} strokeWidth={1.75} />
-                        </button>
+                          selected={w.id === picked.id} // the one shown on the right from lg
+                          title={w.name}
+                          meta={meta(w)}
+                          trailing={
+                            <>
+                              {w.id === def && <Tag>Default</Tag>}
+                              <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform lg:hidden', open && 'rotate-180')} strokeWidth={1.75} />
+                            </>
+                          }
+                        />
                         {open && <div className="px-tile pb-tile lg:hidden">{body(w)}</div>}
                       </li>
                     )
@@ -148,7 +144,10 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
             ))}
           </div>
           <section aria-label="Workout" className="on-surface hidden rounded-tile bg-surface p-tile-wide lg:block">
-            <h2 className="text-title font-bold wrap-anywhere">{picked.name}</h2>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-title font-bold wrap-anywhere">{picked.name}</h2>
+              {picked.id === def && <Tag className="mt-1.5">Default</Tag>}
+            </div>
             <p className="mb-4 text-small text-muted tabular-nums">{meta(picked)}</p>
             {body(picked)}
           </section>

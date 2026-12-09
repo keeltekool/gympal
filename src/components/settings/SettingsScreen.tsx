@@ -74,9 +74,7 @@ export function SettingsScreen({ settings: initial, email }: { settings: Setting
   const { membershipStart: start, membershipMonths: months, membershipPriceCents: price } = settings
 
   return (
-    <Screen className="grid content-start gap-3 lg:grid-cols-2 lg:gap-4">
-      <h1 className="text-display font-bold lg:col-span-2">Settings</h1>
-
+    <Screen title="Settings" className="grid content-start gap-3 lg:grid-cols-2 lg:gap-4">
       {choice('defaultDuration', 'Default length', DURATION_OPTIONS)}
       {choice('defaultSets', 'Sets per exercise', SETS)}
 

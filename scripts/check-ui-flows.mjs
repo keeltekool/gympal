@@ -13,6 +13,8 @@ import { signIn, testUserId } from './test-user.mjs'
 import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth, today as todayIn } from '../src/lib/time.ts'
 import { CLUB, NOT_AT_CLUB } from '../src/lib/club.ts'
 import { PLACE_OF } from '../src/lib/automatic.ts'
+// The library's names (exercises.ts imports its JSON without an attribute, which plain Node refuses)
+const CATALOG = JSON.parse(readFileSync(join(import.meta.dirname, '../src/lib/exercise-catalog.json'), 'utf8'))
 
 const { chromium } = createRequire('C:/Users/Kasutaja/.claude/scripts/')('playwright')
 process.loadEnvFile(join(import.meta.dirname, '../.env.local'))
@@ -134,7 +136,7 @@ const exerciseRows = (page) => page.locator('main ul button')
 /** In the builder's library: a tab, then an exercise's row (adds it, or takes it out again). */
 async function tapLibrary(builder, tab, name) {
   const library = builder.getByRole('region', { name: 'Library' })
-  await segment(library.getByRole('radiogroup', { name: 'Body group' }), tab).click()
+  await segment(builder.getByRole('radiogroup', { name: 'Body group' }), tab).click() // the tabs sit in the bar on the phone
   await library.getByRole('button').filter({ hasText: name }).click()
 }
 /**
@@ -170,9 +172,23 @@ async function drag(page, from, to, { touch = false, hold = touch ? 350 : 0, dur
 /** A Vault row's line under its name (`Default · 39 min · 5 exercises`); the desktop panel repeats it, so read the row. */
 const vaultMeta = async (page, name) => {
   const row = page.getByRole('button', { name: new RegExp(`^${name}`) })
-  if (await seen(row, 10000)) return (await row.innerText()).split('\n').at(-1).trim()
-  return `not shown at ${page.url()}: ${await pageText(page)}`
+  if (!(await seen(row, 10000))) return `not shown at ${page.url()}: ${await pageText(page)}`
+  // UI repair: the mark is the red DEFAULT Tag on the row (drawn in capitals), the meta line reads `39 min · 5 exercises`
+  const lines = (await row.innerText()).split('\n').map((l) => l.trim()).filter(Boolean)
+  const tagged = lines.some((l) => /^default$/i.test(l))
+  return (tagged ? 'Default · ' : '') + (lines.find((l) => /^\d+ min · /.test(l)) ?? lines.at(-1))
 }
+/** The red DEFAULT tags on screen (the phone's rows; from lg the panel repeats it): their rows' names. */
+const taggedRows = (page) => page.locator('main li').filter({ has: page.getByText(/^default$/i) }).locator('button').evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0].trim()))
+/** A question in its ConfirmSheet (the builder's Overlay is a second open dialog, so a question is found by its title). */
+const question = (page, title) => page.getByRole('dialog', { name: title })
+/** Answers "Discard …?" with DISCARD and waits for every dialog to be gone. */
+async function discard(page, title = 'Discard this routine?') {
+  await question(page, title).getByRole('button', { name: 'Discard' }).click()
+  await sheetClosed(page)
+}
+/** The builder's rows: each name and the height it is drawn at (one line is 24 px). */
+const nameHeights = (routine) => routine.locator('li p').evaluateAll((els) => els.filter((e, i) => i % 2 === 0).map((e) => [e.innerText, Math.round(e.getBoundingClientRect().height)]))
 /** The Vault list a row sits in (Spec update 3): its section's heading, Automatic or Manual; 'none' when not shown. */
 const vaultList = async (page, name) => (await page.locator('main section:not([aria-label])').filter({ has: page.getByRole('button', { name: new RegExp(`^${name}`) }) })
   .locator('h2').first().innerText({ timeout: 5000 }).catch(() => 'none')).trim()
@@ -213,7 +229,7 @@ const tickButton = (page, i) => page.getByRole('checkbox').nth(i)
 /** A session card's line under its name: `3 × 12 · Barbell`, `15 min · Machine`. */
 const cardLine = async (page, i) => (await tickButton(page, i).locator('xpath=..').locator('p').innerText()).trim()
 const sheet = (page) => page.getByRole('dialog')
-const sheetClosed = (page) => until(async () => !(await sheet(page).isVisible()))
+const sheetClosed = (page) => until(async () => (await page.getByRole('dialog').count()) === 0)
 /** A day of the month grid, by its accessible name. */
 const dayCell = (page, day, visit = false) => page.getByRole('button', { name: `${formatDay(day, true)}${visit ? ', visit' : ''}`, exact: true })
 /** A Summary tile's text, label to caption: "Visits 2 in this membership". */
@@ -902,7 +918,7 @@ const flows = {
     const detail = sheet(page)
     await openInfo(detail, width)
     ok(await seen(detail.getByRole('heading', { name: names[0] })) && await seen(detail.getByText('3 × 12', { exact: true })), t('session: a name opens the exercise detail with this session\'s 3 × 12'))
-    await detail.getByRole('button', { name: 'Back' }).click()
+    await detail.getByRole('button', { name: 'Back', exact: true }).click()
     ok(await until(async () => !(await detail.isVisible())) && await seen(clockText(page)), t('detail: Back returns to the running session'))
 
     await tickButton(page, 0).click()
@@ -1002,7 +1018,7 @@ const flows = {
     await call(page, 'POST', '/api/vault', ROW_AND_LEGS)
     await page.goto(`${base}/vault`)
     if (width < 1024) await page.getByRole('button', { name: /^Row and legs/ }).click()
-    await page.getByRole('button', { name: 'Use this workout' }).click()
+    await page.getByRole('button', { name: 'Start session' }).click()
     await page.waitForURL(/\/workout/)
     await tickButton(page, 0).waitFor()
     ok(ROUTINE_CLOCK.test(await clockText(page).innerText()) && await seen(page.getByRole('heading', { name: 'Row and legs' })), t('routine session: titled Row and legs, the clock at 39:00'))
@@ -1369,7 +1385,16 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/exercises`)
-    ok(await seen(page.getByText('68 exercises in the library')), t('exercises: count line'))
+    ok(width >= 1024 ? await seen(page.getByText('68 exercises in the library')) : !(await page.getByText('68 exercises in the library').isVisible()), t('exercises: the count line shows from lg only (UI repair Q3)'))
+    if (width < 1024) {
+      // UI repair F4: the tabs sit in the top bar and stay while the 36 rows scroll
+      const tabsBefore = await page.getByRole('radiogroup', { name: 'Body group' }).boundingBox()
+      await page.evaluate(() => window.scrollTo(0, 900))
+      await page.waitForTimeout(200)
+      const tabsAfter = await page.getByRole('radiogroup', { name: 'Body group' }).boundingBox()
+      ok(tabsBefore && tabsAfter && Math.round(tabsBefore.y) === Math.round(tabsAfter.y) && tabsAfter.y < 120 && (await page.evaluate(() => scrollY)) > 0, t('exercises: the tabs stay in the bar while the list scrolls (UI repair F4)'), { tabsBefore, tabsAfter })
+      await page.evaluate(() => window.scrollTo(0, 0))
+    }
     // Red on production 6 Dec: every screen was painted in the system font (the Lato variable sat on <body>)
     const font = await paintedFont(page, 'h1')
     ok(font === 'Lato', t('the app is painted in Lato'), font)
@@ -1436,8 +1461,16 @@ const flows = {
     await detail.getByText('Effort guidance', { exact: true }).click()
     ok(await seen(detail.getByText(/^Aim for ~80% effort on each set\./)), t('detail: the effort guidance text opens'))
     await snap(page, `w${width}-exercise-detail.png`)
-    await detail.getByRole('button', { name: 'Back' }).click()
-    ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByText('68 exercises in the library')), t('detail: Back returns to Exercises'))
+    if (width < 1024) {
+      // UI repair F4: How to | Info stays in the detail's bar while its body scrolls
+      const showBefore = await detail.getByRole('radiogroup', { name: 'Show' }).boundingBox()
+      await detail.getByRole('region', { name: 'Exercise' }).evaluate((el) => el.scrollTo(0, 600))
+      await page.waitForTimeout(200)
+      const showAfter = await detail.getByRole('radiogroup', { name: 'Show' }).boundingBox()
+      ok(showBefore && showAfter && Math.round(showBefore.y) === Math.round(showAfter.y), t('detail: How to | Info stays in the bar while the detail scrolls (UI repair F4)'), { showBefore, showAfter })
+    }
+    await detail.getByRole('button', { name: 'Back', exact: true }).click()
+    ok(await until(async () => !(await detail.isVisible())) && await seen(page.getByRole('heading', { name: 'Exercises', level: 1 })), t('detail: Back returns to Exercises'))
     // Gate 3 review minor 1: red on the build before the fix (Back unmounted the open dialog, so focus fell to the page)
     const focused = await page.evaluate(() => document.activeElement?.textContent ?? '')
     ok(focused.startsWith('Plank'), t('detail: Back returns focus to the row that opened it'), focused.slice(0, 40))
@@ -1473,30 +1506,39 @@ const flows = {
 
     await page.goto(`${base}/vault`)
     const row = page.getByRole('button', { name: /^Full body · 30 min/ })
-    const rowText = (await row.innerText()).replace(/\s+/g, ' ').trim()
-    ok(rowText === 'Full body · 30 min Default · 30 min · 5 exercises', t('vault: a row reads name, length and exercise count; the only one is the default'), rowText)
+    const firstMeta = await vaultMeta(page, 'Full body · 30 min')
+    ok(firstMeta === 'Default · 30 min · 5 exercises', t('vault: a row reads name, length and exercise count; the only one is the default'), firstMeta)
+    // UI repair F8 (red on 8baf37f: "Default · " was a word in the meta line): the default carries the red DEFAULT tag, on exactly one row
+    ok(JSON.stringify(await taggedRows(page)) === JSON.stringify(['Full body · 30 min']), t('vault: the red DEFAULT tag sits on the default row and on no other (UI repair F8)'), await taggedRows(page))
     // The opened workout: under its row on the phone, in the panel on the right from 1024 px (where the first is shown)
     const desktop = width >= 1024
     const opened = desktop ? page.getByRole('region', { name: 'Workout' }) : page.getByRole('listitem').filter({ has: row })
     if (!desktop) {
-      ok((await row.getAttribute('aria-expanded')) === 'false' && (await page.getByRole('button', { name: 'Use this workout' }).count()) === 0, t('vault: a row starts closed'))
+      ok((await row.getAttribute('aria-expanded')) === 'false' && (await page.getByRole('button', { name: 'Start session' }).count()) === 0, t('vault: a row starts closed'))
       await row.click()
     }
     const lines = await opened.locator('ol > li').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
     ok(JSON.stringify(lines) === JSON.stringify(names.map((n) => `${n} 3 × 12`)), t('vault: the opened workout lists its exercises with sets × reps'), lines)
+    // UI repair F5, F10 (red on 8baf37f: a pill, a pill and a red text of three widths): START SESSION full width at 44 px,
+    // then EDIT · MAKE DEFAULT · DELETE in equal cells of one height
+    const actionBoxes = async () => Promise.all(['Edit', 'Make default', 'Delete'].map((n) => opened.getByRole('button', { name: n, exact: true }).boundingBox()))
+    const startBox = await opened.getByRole('button', { name: 'Start session' }).boundingBox()
+    const cells = await actionBoxes()
+    ok(startBox && Math.round(startBox.height) === 44 && cells.every((c) => c && Math.abs(c.width - cells[0].width) <= 1 && Math.round(c.height) === 44 && Math.round(c.y) === Math.round(cells[0].y)) && Math.round(startBox.width) > cells[0].width * 2.5,
+      t('vault: START SESSION is full width, the three actions are equal cells on one row (UI repair F10)'), { startBox, cells })
     await snap(page, `w${width}-vault.png`)
 
     await ctx.setOffline(true)
-    await opened.getByRole('button', { name: 'Use this workout' }).click()
-    ok(await seen(opened.getByText('Couldn\'t start. Check your connection.')), t('offline: USE THIS WORKOUT says it could not start'))
+    await opened.getByRole('button', { name: 'Start session' }).click()
+    ok(await seen(opened.getByText('Couldn\'t start. Check your connection.')), t('offline: START SESSION says it could not start'))
     await opened.getByRole('button', { name: 'Delete' }).click()
     ok(await seen(opened.getByText('Couldn\'t save. Check your connection.')) && await row.isVisible(), t('offline: Delete says it could not save and keeps the workout'))
     await backOnline(ctx, page)
-    await opened.getByRole('button', { name: 'Use this workout' }).click()
+    await opened.getByRole('button', { name: 'Start session' }).click()
     await page.waitForURL(/\/workout/)
     await page.getByRole('checkbox').first().waitFor()
     ok(JSON.stringify(await exerciseNames(page)) === JSON.stringify(names) && await seen(page.getByRole('heading', { name: 'Full body · 30 min' })),
-      t('vault: USE THIS WORKOUT starts a session with the saved exercises under its name'))
+      t('vault: START SESSION starts a session with the saved exercises under its name'))
     await endSession(page)
 
     await page.goto(`${base}/vault`)
@@ -1521,7 +1563,7 @@ const flows = {
     let shown = await open('Row and legs')
     const routineLines = await shown.locator('ol > li').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
     ok(routineLines[0] === 'Rowing, Stationary 15 min' && routineLines[1] === 'Barbell Squat 3 × 12', t('vault: an open routine reads 15 min on cardio, 3 × 12 on strength'), routineLines)
-    ok((await shown.getByRole('button', { name: 'Make default' }).count()) === 0 && await seen(shown.getByRole('button', { name: 'Edit' })), t('vault: the default has EDIT and no MAKE DEFAULT'))
+    ok(await shown.getByRole('button', { name: 'Make default' }).isDisabled() && await seen(shown.getByRole('button', { name: 'Edit' })), t('vault: the default has EDIT and a dimmed MAKE DEFAULT (the row keeps its shape)'))
     const upperSaved = await call(page, 'POST', '/api/vault', { custom: true, name: 'Upper day', exercises: [{ name: 'Pullups' }, { name: 'Incline Dumbbell Press' }] })
     ok(upperSaved.status === 200, t('vault: a second routine is saved'), upperSaved)
     await page.reload()
@@ -1565,8 +1607,8 @@ const flows = {
     shown = await open('Full body · 45 min')
     await shown.getByRole('button', { name: 'Edit' }).click()
     const eb = sheet(page)
-    ok(await seen(eb.getByRole('heading', { name: 'Edit routine' })) && (await eb.getByRole('heading', { name: 'Create automatically' }).count()) === 0 && (await eb.getByRole('button', { name: 'Roll again' }).count()) === 0,
-      t('two lists: EDIT on an automatic routine has no Create automatically and no ROLL AGAIN (flow 29)'))
+    ok(await seen(eb.getByRole('heading', { name: 'Edit routine' })) && (await eb.getByRole('radiogroup', { name: 'Mode' }).count()) === 0 && (await eb.getByRole('heading', { name: 'Length' }).count()) === 0 && (await eb.getByRole('button', { name: 'Roll again' }).count()) === 0,
+      t('two lists: EDIT on an automatic routine has no mode row, no Length and no ROLL AGAIN (flow 29)'))
     const editRoutine = eb.getByRole('region', { name: 'Routine' })
     await eb.getByRole('button', { name: 'Remove Pull Through', exact: true }).click()
     await eb.getByLabel('Minutes of Running, Treadmill').selectOption('10')
@@ -1593,7 +1635,7 @@ const flows = {
     await endSession(page)
 
     await page.goto(`${base}/vault?open=new`)
-    ok(await seen(sheet(page).getByRole('heading', { name: 'New routine' })) && await seen(sheet(page).getByRole('heading', { name: 'Create automatically' })), t('vault: /vault?open=new opens the builder with Create automatically'))
+    ok(await seen(sheet(page).getByRole('heading', { name: 'New routine' })) && await sheet(page).getByRole('radio', { name: 'Automatic' }).isChecked() && await seen(sheet(page).getByRole('heading', { name: 'Length' })), t('vault: /vault?open=new opens the builder in Automatic with the Length tile'))
     await clearVault()
 
     ok(page.errors.length === 0, t('vault: no page errors'), page.errors)
@@ -1607,13 +1649,16 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     const phone = width < 1024
-    const b = sheet(page)
+    const b = page.getByRole('dialog', { name: /^(New routine|Edit routine|Add exercises)$/ }) // not the question sheet
     const library = b.getByRole('region', { name: 'Library' })
     const routine = b.getByRole('region', { name: 'Routine' })
-    const tabs = library.getByRole('radiogroup', { name: 'Body group' })
-    const total = async () => (await b.getByText(/^\d+ min · \d+ exercises?$/).innerText()).trim()
+    const tabs = b.getByRole('radiogroup', { name: 'Body group' })
+    const modes = b.getByRole('radiogroup', { name: 'Mode' })
+    /** Manual: the list with ADD EXERCISES (a new routine opens in Automatic) */
+    const manual = async () => { if ((await modes.count()) && !(await modes.getByRole('radio', { name: 'Manual' }).isChecked())) await segment(modes, 'Manual').click() }
+    const total = async () => (await b.getByText(/^\d+ min · \d+ exercises?$/).innerText()).replace(/\s+/g, ' ').trim() // the bar draws it on two lines
     const tap = (tab, name) => tapLibrary(b, tab, name)
-    const toLibrary = async () => { if (phone) await b.getByRole('button', { name: 'Add exercises' }).click() }
+    const toLibrary = async () => { await manual(); if (phone) await b.getByRole('button', { name: 'Add exercises' }).click() }
     const toRoutine = async () => { if (phone) await b.getByRole('button', { name: 'Done' }).click() }
     const listed = () => routine.locator('li').evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0]))
     /** The open Vault workout's lines: the open row on the phone, the panel from lg (the hidden copy is skipped). */
@@ -1625,6 +1670,16 @@ const flows = {
     await page.getByRole('button', { name: 'New routine' }).click()
     ok(await seen(b.getByRole('heading', { name: 'New routine' })) && await seen(b.getByText('No exercises yet.')) && await total() === '0 min · 0 exercises' && await save.isDisabled(),
       t('builder: opens empty, 0 min · 0 exercises, SAVE disabled'))
+    // UI repair F3 (red on 8baf37f: nothing locked the page under the builder, iOS handed the gesture through)
+    ok((await page.evaluate(() => getComputedStyle(document.body).overflow)) === 'hidden', t('builder: the page under the builder is locked (UI repair F3)'))
+    // UI repair F6 (red on 8baf37f: a 56 px SAVE beside plain text): one 44 px button beside the total in the bar
+    const saveBox = await save.boundingBox()
+    ok(saveBox && Math.round(saveBox.height) === 44, t('builder: SAVE in the bar is 44 px (UI repair F6)'), saveBox)
+    // UI repair F11 (red on 8baf37f: no mode row): the builder opens in Automatic; Manual has no Length tile
+    ok(await modes.getByRole('radio', { name: 'Automatic' }).isChecked() && await seen(b.getByRole('heading', { name: 'Length' })), t('builder: a new routine opens in Automatic with the Length tile (UI repair F11)'))
+    await segment(modes, 'Manual').click()
+    ok((await b.getByRole('heading', { name: 'Length' }).count()) === 0 && (await b.getByRole('button', { name: 'Roll again' }).count()) === 0 && (phone ? await seen(b.getByRole('button', { name: 'Add exercises' })) : true),
+      t('builder: Manual shows no length control, only the list with ADD EXERCISES (UI repair F11)'))
     await toLibrary()
     await tap('Cardio', 'Rowing, Stationary')
     ok(await total() === '10 min · 1 exercise' && (await library.getByRole('button').filter({ hasText: 'Rowing, Stationary' }).getAttribute('aria-pressed')) === 'true', t('builder: rowing → 10 min · 1 exercise, marked as added'), await total())
@@ -1638,8 +1693,9 @@ const flows = {
     const rowingMinutes = b.getByLabel('Minutes of Rowing, Stationary')
     ok((await rowingMinutes.inputValue()) === '10' && await seen(routine.getByText('3 × 12', { exact: true }).first()), t('builder: rowing has the minutes picker at 10, strength reads 3 × 12'))
     // Finish review R1: iOS zooms the page into a form control under 16 px; the app's touch targets are 44 px
-    const pickerSize = await rowingMinutes.evaluate((el) => ({ font: parseFloat(getComputedStyle(el).fontSize), height: el.getBoundingClientRect().height }))
-    ok(pickerSize.font >= 16 && pickerSize.height >= 44, t('builder: the minutes picker has 16 px text and is 44 px tall (finish review R1)'), pickerSize)
+    const pickerSize = await rowingMinutes.evaluate((el) => ({ font: parseFloat(getComputedStyle(el).fontSize), drawn: el.clientHeight, target: el.getBoundingClientRect().height }))
+    // UI repair F12 (red on 8baf37f: a 44 px navy pill in the row): a value chip drawn at most 32 px on the meta line, 16 px text, still a 44 px target (finish review R1)
+    ok(pickerSize.font >= 16 && pickerSize.drawn <= 32 && pickerSize.target >= 44, t('builder: the minutes value is a chip drawn at most 32 px, a 44 px target, 16 px text (UI repair F12)'), pickerSize)
     await rowingMinutes.selectOption('15')
     ok(await total() === '39 min · 5 exercises', t('builder: rowing at 15 → 39 min · 5 exercises'), await total())
     await save.click()
@@ -1665,9 +1721,11 @@ const flows = {
     await toRoutine()
     ok(await total() === '44 min · 5 exercises', t('EDIT: rowing 20, one out, one in → 44 min · 5 exercises'), await total())
     // Flow 20: Back with changes asks first; Keep editing keeps them
-    await b.getByRole('button', { name: 'Back' }).click()
-    ok(await seen(b.getByText('Discard your changes?')) && await b.isVisible(), t('EDIT: Back with changes asks "Discard your changes?"'))
-    await b.getByRole('button', { name: 'Keep editing' }).click()
+    await b.getByRole('button', { name: 'Back', exact: true }).click()
+    // UI repair F6 (red on 8baf37f: the question replaced the footer): a question is a sheet, like End session
+    const changesQ = question(page, 'Discard your changes?')
+    ok(await seen(changesQ.getByRole('heading', { name: 'Discard your changes?' })) && await b.isVisible(), t('EDIT: Back with changes asks "Discard your changes?" in a sheet (UI repair F6)'))
+    await changesQ.getByRole('button', { name: 'Keep editing' }).click()
     ok(await total() === '44 min · 5 exercises' && (await listed()).includes('Hammer Curls'), t('Keep editing: nothing is lost'))
     await save.click()
     await sheetClosed(page)
@@ -1685,15 +1743,20 @@ const flows = {
     const upperRows = library.getByRole('button')
     for (let i = 0; i < 8; i++) await upperRows.nth(i).click()
     await toRoutine()
+    // UI repair F13 (red on 8baf37f at 375: "Barbell Bench Press - Medium Grip" wrapped): every name in the list is one line
+    const heights = await nameHeights(routine)
+    ok(heights.length === 11 && heights.every(([, h]) => h <= 26), t('builder: every exercise name fits one line (UI repair F13)'), heights)
     for (const name of CARDIO) await b.getByLabel(`Minutes of ${name}`).selectOption('45')
     ok(await total() === '183 min · 11 exercises' && await seen(b.getByText('Keep it under 3 hours.')) && await save.isDisabled(), t('builder: over 180 min says "Keep it under 3 hours." and SAVE is off'), await total())
     await toLibrary()
     for (let i = 8; i < 17; i++) await upperRows.nth(i).click()
     ok(await total() === '237 min · 20 exercises' && await upperRows.nth(17).isDisabled() && (await upperRows.nth(17).getAttribute('aria-pressed')) === 'false', t('builder: at 20 a 21st cannot be added'), await total())
-    await b.getByRole('button', { name: 'Back' }).click()
-    ok(await seen(b.getByText('Discard this routine?')), t('builder: Back on a new routine asks "Discard this routine?"'))
-    await b.getByRole('button', { name: 'Discard' }).click()
-    ok(await sheetClosed(page) && (await page.getByRole('button', { name: /^Row and legs/ }).count()) === 1 && (await vaultCount()) === 1, t('DISCARD: the builder closes, nothing stored'))
+    await toRoutine() // on the phone Back in the Add view returns to the routine (the same as DONE); the question comes from the routine view
+    await b.getByRole('button', { name: 'Back', exact: true }).click()
+    ok(await seen(question(page, 'Discard this routine?').getByRole('heading', { name: 'Discard this routine?' })), t('builder: Back on a new routine asks "Discard this routine?" in a sheet'))
+    await discard(page)
+    ok((await page.getByRole('button', { name: /^Row and legs/ }).count()) === 1 && (await vaultCount()) === 1, t('DISCARD: the builder closes, nothing stored'))
+    ok((await page.evaluate(() => getComputedStyle(document.body).overflow)) !== 'hidden', t('builder: the page scrolls again once the builder is closed'))
     await page.getByRole('button', { name: 'New routine' }).click()
     await page.keyboard.press('Escape')
     ok(await sheetClosed(page), t('builder: Escape without changes closes it'))
@@ -1750,7 +1813,7 @@ const flows = {
     } else {
       await grip('Barbell Squat').focus()
       for (const key of ['Space', 'ArrowDown', 'Escape']) await press(key)
-      ok(await until(() => inOrder(ROW_FIRST)) && await b.isVisible() && !(await b.getByText('Discard this routine?').isVisible()), t('drag: Escape mid-drag puts the row back; the builder stays and does not ask'), await listed())
+      ok(await until(() => inOrder(ROW_FIRST)) && await b.isVisible() && (await question(page, 'Discard this routine?').count()) === 0, t('drag: Escape mid-drag puts the row back; the builder stays and does not ask'), await listed())
       await drag(page, routine.getByText('Barbell Squat', { exact: true }), rowOf('Leg Extensions'))
       ok(await inOrder(ROW_FIRST), t('drag: a mouse drag on a name leaves the order'), await listed())
     }
@@ -1759,10 +1822,10 @@ const flows = {
     await sheetClosed(page)
     await openWorkout('Row first')
     ok(JSON.stringify(await shownLines()) === JSON.stringify(['Rowing, Stationary 10 min', 'Barbell Squat 3 × 12', 'Leg Extensions 3 × 12']), t('drag: SAVE stores the order; the Vault lists rowing first (flow 24)'), await shownLines())
-    await action('Use this workout').click()
+    await action('Start session').click()
     await page.waitForURL(/\/workout/)
     await tickButton(page, 0).waitFor()
-    ok((await exerciseNames(page)).join() === ROW_FIRST.join(), t('drag: USE THIS WORKOUT opens a session whose first row is rowing (flow 24)'), await exerciseNames(page))
+    ok((await exerciseNames(page)).join() === ROW_FIRST.join(), t('drag: START SESSION opens a session whose first row is rowing (flow 24)'), await exerciseNames(page))
     await endSession(page)
 
     // EDIT: the squat to the end. A reorder alone is a change (flow 26)
@@ -1777,9 +1840,9 @@ const flows = {
     }
     await drag(page, grip('Barbell Squat'), rowOf('Leg Extensions'), { touch, during: () => lookAndSnap('builder-drag-edit') })
     ok(await until(() => inOrder(SQUAT_LAST)) && look === LIFTED, t(`drag: ${touch ? 'a held touch' : 'the mouse'} on the squat's grip moves it to the end`), [await listed(), look])
-    await b.getByRole('button', { name: 'Back' }).click()
-    ok(await seen(b.getByText('Discard your changes?')), t('drag: Back after a reorder only asks "Discard your changes?" (flow 26)'))
-    await b.getByRole('button', { name: 'Keep editing' }).click()
+    await b.getByRole('button', { name: 'Back', exact: true }).click()
+    ok(await seen(question(page, 'Discard your changes?')), t('drag: Back after a reorder only asks "Discard your changes?" (flow 26)'))
+    await question(page, 'Discard your changes?').getByRole('button', { name: 'Keep editing' }).click()
     ok(await inOrder(SQUAT_LAST), t('drag: Keep editing keeps the new order (flow 26)'), await listed())
     await save.click()
     await sheetClosed(page)
@@ -1795,8 +1858,8 @@ const flows = {
     const roll = b.getByRole('button', { name: 'Roll again' })
     const nameField = b.getByLabel('Name')
     const automaticOk = (names) => names.length > 1 && CARDIO.includes(names[0]) && names.slice(1).every((n) => PLACE_OF[n] && PLACE_OF[n] !== 'cardio' && !NOT_AT_CLUB.includes(n))
-    ok(await seen(b.getByRole('heading', { name: 'Create automatically' })) && (await lengths.getByRole('radio', { checked: true }).count()) === 0 && (await roll.count()) === 0,
-      t('automatic: a new routine shows Create automatically with no length chosen and no ROLL AGAIN'))
+    ok(await seen(b.getByRole('heading', { name: 'Length' })) && (await lengths.getByRole('radio', { checked: true }).count()) === 0 && (await roll.count()) === 0,
+      t('automatic: a new routine opens in Automatic with the Length tile, no length chosen and no ROLL AGAIN'))
     await segment(lengths, '45 min').click()
     const first = await listed()
     ok(first.length === 7 && automaticOk(first) && (await b.getByLabel(`Minutes of ${first[0]}`).inputValue()) === '5' && await total() === '41 min · 7 exercises' && (await nameField.inputValue()) === 'Full body · 45 min',
@@ -1825,31 +1888,63 @@ const flows = {
     await drag(page, grip(filled[1]), rowOf(filled[0]), { touch })
     ok(await until(() => inOrder([filled[1], filled[0], ...filled.slice(2, -1)])) && await total() === '40 min · 6 exercises', t('automatic: the minutes picker, ✕ and drag work on the filled list'), [await listed(), await total()])
     // Flow 35: Back asks; Discard stores nothing
-    await b.getByRole('button', { name: 'Back' }).click()
-    ok(await seen(b.getByText('Discard this routine?')), t('automatic: Back after Create automatically asks "Discard this routine?" (flow 35)'))
-    await b.getByRole('button', { name: 'Discard' }).click()
-    ok(await sheetClosed(page) && (await vaultCount()) === 0, t('automatic: Discard closes it and stores nothing (flow 35)'))
+    await b.getByRole('button', { name: 'Back', exact: true }).click()
+    ok(await seen(question(page, 'Discard this routine?')), t('automatic: Back after Create automatically asks "Discard this routine?" (flow 35)'))
+    await discard(page)
+    ok((await vaultCount()) === 0, t('automatic: Discard closes it and stores nothing (flow 35)'))
     // Flow 28 to the end: SAVE puts it under Automatic
     await page.getByRole('button', { name: 'New routine' }).click()
     await segment(lengths, '45 min').click()
     await save.click()
     ok(await sheetClosed(page) && await until(async () => (await vaultList(page, 'Full body · 45 min')) === 'Automatic'), t('automatic: SAVE lists it under Automatic (flow 28)'), await vaultList(page, 'Full body · 45 min'))
-    // Flow 30: a routine started with ADD EXERCISES hides the block after the first add and is saved under Manual
+    // Flow 30 (UI repair: the mode is chosen, not inferred): a routine built in Manual is saved under Manual; switching
+    // modes never discards the list, only a length tap replaces it
     await page.getByRole('button', { name: 'New routine' }).click()
     await toLibrary()
     await tap('Lower', 'Barbell Squat')
     await toRoutine()
-    ok((await b.getByRole('heading', { name: 'Create automatically' }).count()) === 0 && (await roll.count()) === 0, t('manual: after the first ADD EXERCISES the block is gone (flow 30)'))
-    await toLibrary()
-    await tap('Lower', 'Barbell Squat') // out again: the list is empty, the block stays gone
-    await toRoutine()
-    ok((await b.getByRole('heading', { name: 'Create automatically' }).count()) === 0, t('manual: emptied again, the block stays gone for this visit'))
+    ok((await b.getByRole('heading', { name: 'Length' }).count()) === 0 && (await roll.count()) === 0 && (await listed()).join() === 'Barbell Squat', t('manual: the list, no Length tile, no ROLL AGAIN (flow 30)'))
+    await segment(modes, 'Automatic').click()
+    ok(await seen(b.getByRole('heading', { name: 'Length' })) && (await listed()).join() === 'Barbell Squat' && (await lengths.getByRole('radio', { checked: true }).count()) === 0, t('manual → Automatic: the Length tile shows above the list; the list stays until a length is tapped'))
+    await segment(modes, 'Manual').click()
+    ok((await b.getByRole('heading', { name: 'Length' }).count()) === 0 && (await listed()).join() === 'Barbell Squat', t('Automatic → Manual: the list stays, the Length tile goes'))
     await toLibrary()
     await tap('Lower', 'Goblet Squat')
     await toRoutine()
     await nameField.fill('By hand')
     await save.click()
     ok(await sheetClosed(page) && await until(async () => (await vaultList(page, 'By hand')) === 'Manual'), t('manual: SAVE lists it under Manual (flow 30)'), await vaultList(page, 'By hand'))
+    // Filled in Automatic, switched to Manual: the list stays and is saved under Manual (U4.3)
+    await page.getByRole('button', { name: 'New routine' }).click()
+    await segment(lengths, '30 min').click()
+    const filledCount = (await listed()).length
+    await segment(modes, 'Manual').click()
+    ok(filledCount >= 2 && (await listed()).length === filledCount && (await b.getByRole('heading', { name: 'Length' }).count()) === 0, t('Automatic → Manual after a length: the filled list stays, the Length tile goes'), filledCount)
+    await nameField.fill('Switched')
+    await save.click()
+    ok(await sheetClosed(page) && await until(async () => (await vaultList(page, 'Switched')) === 'Manual'), t('Automatic → Manual after a length: saved under Manual (U4.3)'), await vaultList(page, 'Switched'))
+    if (!phone) {
+      // From lg the library is always beside the routine: adding by hand in Automatic switches the mode to Manual (U4.2 tenet 23)
+      await page.getByRole('button', { name: 'New routine' }).click()
+      await tap('Lower', 'Goblet Squat')
+      ok(await modes.getByRole('radio', { name: 'Manual' }).isChecked() && (await b.getByRole('heading', { name: 'Length' }).count()) === 0, t('desktop: a hand-picked exercise in Automatic turns the mode to Manual'))
+      await b.getByRole('button', { name: 'Back', exact: true }).click()
+      await discard(page)
+    }
+    // UI repair F13, the whole library: the 20 longest names, one line each at this width
+    const longest = [...CATALOG].sort((a, b) => b.name.length - a.name.length).slice(0, 20)
+    await page.getByRole('button', { name: 'New routine' }).click()
+    await toLibrary()
+    for (const tabName of ['Upper', 'Lower', 'Core', 'Cardio']) { // each tab once: every longest name it lists
+      await segment(tabs, tabName).click()
+      const listedNames = await library.getByRole('button').evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0].trim()))
+      for (const x of longest) if (listedNames.includes(x.name)) await library.getByRole('button').filter({ hasText: x.name }).click()
+    }
+    await toRoutine()
+    const longHeights = await nameHeights(routine)
+    ok(longHeights.length === 20 && longHeights.every(([, h]) => h <= 26), t('builder: the 20 longest names in the library each fit one line (UI repair F13)'), longHeights.filter(([, h]) => h > 26))
+    await b.getByRole('button', { name: 'Back', exact: true }).click()
+    await discard(page)
 
     ok(page.errors.length === 0, t('routines: no page errors'), page.errors)
     await ctx.close()
@@ -1982,7 +2077,7 @@ const flows = {
     ok(await nav.getByRole('link', { name: 'Settings', exact: true }).getAttribute('aria-current') === 'page', t('club: Settings stays the active tab'))
     await page.evaluate(() => scrollTo(0, 0))
     await snap(page, `w${width}-club.png`, { fullPage: true })
-    await club.getByRole('link', { name: 'Back' }).click()
+    await page.getByRole('link', { name: 'Back' }).click() // in the top bar, outside main (UI repair)
     ok(await until(() => /\/settings$/.test(page.url())) && await seen(page.getByRole('heading', { level: 1, name: 'Settings' })), t('club: Back returns to Settings'), page.url())
 
     await page.getByRole('button', { name: 'Sign out' }).click()
@@ -2117,7 +2212,7 @@ const flows = {
     ok(leftOf(list, await box(panel)) && await seen(panel.getByRole('heading', { name: 'Newer' })) && await seen(panel.getByText('45 min · 2 exercises')),
       t('desktop: Vault has the list left and the newest workout open on the right'))
     await page.getByRole('button', { name: /^Older/ }).click()
-    ok(await seen(panel.getByRole('heading', { name: 'Older' })) && await seen(panel.getByText('Default · 30 min · 1 exercise', { exact: true })), t('desktop: picking a workout shows it on the right'))
+    ok(await seen(panel.getByRole('heading', { name: 'Older' })) && await seen(panel.getByText('30 min · 1 exercise', { exact: true })) && await seen(panel.getByText(/^default$/i)), t('desktop: picking a workout shows it on the right, with the DEFAULT tag'))
     await frame('Vault')
     // The builder (A1.4.4): a centred dialog with the routine left and the library right, both always there
     await page.getByRole('button', { name: 'New routine' }).click()
@@ -2174,7 +2269,7 @@ const flows = {
     await signIn(page, base)
     await page.goto(`${base}/system`)
     ok(await seen(page.getByRole('heading', { name: 'System', level: 1 })), t('system: the page opens with its title'))
-    for (const name of ['Button', 'IconButton', 'Segmented', 'Tag and ActionRow', 'Row', 'List row with a ValueChip', 'Check', 'Field', 'Tiles and Stat', 'Sheet, ConfirmSheet, Overlay'])
+    for (const name of ['Button', 'IconButton', 'Segmented', 'Tag and ActionRow', 'Row', 'RoutineRow with a ValueChip', 'Check', 'Field', 'Tiles and Stat', 'Sheet, ConfirmSheet, Overlay'])
       ok(await page.getByRole('region', { name, exact: true }).isVisible(), t(`system: the ${name} specimen is on the page`))
     const bar = page.locator('header').filter({ has: page.getByRole('heading', { name: 'System', level: 1 }) })
     await page.evaluate(() => window.scrollTo(0, 600))
@@ -2183,8 +2278,8 @@ const flows = {
     if (width < 1024) ok(barBox && barBox.y === 0 && (await page.evaluate(() => scrollY)) > 0, t('system: the top bar stays at the top after a scroll'), barBox)
     else ok(barBox && barBox.y < 0, t('system: from lg the title row scrolls with the page under the desktop navigation'), barBox)
     const chip = page.getByRole('combobox', { name: 'Minutes of Rowing, Stationary' })
-    const chipBox = await chip.boundingBox()
-    ok(chipBox && chipBox.height <= 32, t('system: the ValueChip is at most 32 px tall'), chipBox)
+    const chipSize = await chip.evaluate((el) => ({ drawn: el.clientHeight, target: el.getBoundingClientRect().height }))
+    ok(chipSize.drawn <= 32 && chipSize.target >= 44, t('system: the ValueChip draws at most 32 px with a 44 px target'), chipSize)
     const grip = page.getByRole('button', { name: 'Move Hack Squat', exact: true })
     const target = await grip.evaluate((el) => { const r = getComputedStyle(el, '::after'); return { inset: r.inset, drawn: el.getBoundingClientRect().height } })
     ok(target.drawn === 36 && /-4px/.test(target.inset), t('system: a row IconButton draws 36 px with a 44 px target'), target)
@@ -2209,11 +2304,15 @@ const flows = {
     const body = overlay.getByRole('region', { name: 'Routine' })
     await body.evaluate((el) => el.scrollTo(0, 9999))
     ok((await body.evaluate((el) => el.scrollTop)) > 0, t('system: the Overlay\'s own body scrolls'))
+    await page.mouse.move(Math.round(width / 2), 400)
+    await page.mouse.wheel(0, 800)
+    await page.waitForTimeout(250)
+    ok((await page.evaluate(() => scrollY)) === before, t('system: a wheel past the end of the Overlay\'s body moves nothing behind it (UI repair F3)'), await page.evaluate(() => scrollY))
     const footer = overlay.getByRole('button', { name: 'Save' })
     const fb = await footer.boundingBox()
     const vp = page.viewportSize()
     ok(fb && fb.y + fb.height <= vp.height && fb.height === 44, t('system: the Overlay\'s ActionBar is on screen with a 44 px SAVE'), fb)
-    await overlay.getByRole('button', { name: 'Back' }).click()
+    await overlay.getByRole('button', { name: 'Back', exact: true }).click()
     ok(await until(async () => (await page.getByRole('dialog').count()) === 0), t('system: Back closes the Overlay'))
     ok((await page.evaluate(() => getComputedStyle(document.body).overflow)) !== 'hidden', t('system: the page scrolls again once the Overlay is closed'))
     ok(page.errors.length === 0, t('system: no page errors'), page.errors)
@@ -2268,7 +2367,7 @@ const flows = {
     await page.getByRole('button', { name: `Swap ${names[1]}` }).click()
     await page.getByRole('button', { name: names[2], exact: true }).click()
     ok(await seen(sheet(page).getByRole('heading', { name: names[2] })), t('journey: an exercise name opens its detail'))
-    await sheet(page).getByRole('button', { name: 'Back' }).click()
+    await sheet(page).getByRole('button', { name: 'Back', exact: true }).click()
     await sheetClosed(page)
     await page.getByRole('button', { name: 'Save to Vault' }).click()
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('journey: the workout is saved to the Vault'))
@@ -2315,10 +2414,10 @@ const flows = {
     const row = page.getByRole('button', { name: /^Full body · 30 min/ })
     const opened = desktop ? page.getByRole('region', { name: 'Workout' }) : page.getByRole('listitem').filter({ has: row })
     if (!desktop) await row.click()
-    await opened.getByRole('button', { name: 'Use this workout' }).click()
+    await opened.getByRole('button', { name: 'Start session' }).click()
     await page.waitForURL(/\/workout/)
     await tickButton(page, 0).waitFor()
-    ok((await exerciseNames(page)).join() === kept.join() && await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('journey: USE THIS WORKOUT starts the saved workout'))
+    ok((await exerciseNames(page)).join() === kept.join() && await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('journey: START SESSION starts the saved workout'))
     await endSession(page)
     const inMonth = yesterday.startsWith(thisMonth) ? 2 : 1
     ok(await seen(visitsLine(inMonth)), t('journey: a start ended under 5 minutes leaves the record as it was'))
@@ -2343,6 +2442,7 @@ const flows = {
     await page.getByRole('button', { name: 'New routine' }).click()
     const b = sheet(page)
     await b.getByLabel('Name').fill('Row and legs')
+    await segment(b.getByRole('radiogroup', { name: 'Mode' }), 'Manual').click() // built by hand (UI repair: the mode is chosen)
     if (!desktop) await b.getByRole('button', { name: 'Add exercises' }).click()
     await tapLibrary(b, 'Cardio', 'Rowing, Stationary')
     for (const name of LEGS) await tapLibrary(b, 'Lower', name)

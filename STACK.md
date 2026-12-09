@@ -1,11 +1,11 @@
 # GymPal 24/7: STACK.md
 
-**Last updated:** 2026-12-09 (Spec update 3: the home club page, 10 exercises, automatic routines, the Vault in two lists)
+**Last updated:** 2026-12-09 (Spec update 4: the UI repair and the design system rulebook, DESIGN.md 2.0.0)
 
 ## Stack
 - **Framework:** Next.js 16.5.0 (App Router), React 19.2, TypeScript; `src/proxy.ts` (Clerk), functions in `fra1` (`vercel.json`)
 - **Layouts:** two root layouts sharing `components/shell/Document`: `app/(main)` (the app and Session) and `app/(auth)` (sign-in, sign-up). No `app/layout.tsx`
-- **Styling:** Tailwind CSS v4; tokens in `src/app/tokens.css` (type scales up from `lg` there), components in `src/components/ui/`; `npm test` refuses colour literals, palette classes, shadows, arbitrary type sizes outside tokens and `components/brand/`
+- **Styling:** the design system in `DESIGN.md` (read it before any UI change). Tailwind CSS v4; tokens in `src/app/tokens.css` (type scales up from `lg` there); pieces in `src/components/ui/` and the frame in `src/components/shell/` (Screen, TopBar, ActionBar, Overlay); the reference page `/system` (signed in). `npm test` refuses colour literals, palette classes, shadows, arbitrary type steps, and in any screen file a hand-written `<button>`, `<select>`, `<input>`, `<textarea>`, `<dialog>`, `<h1>` or a `fixed`/`sticky` class (`scripts/check-design.mjs`)
 - **Auth:** Clerk, Google only, development instance keys in production (app `app_3B1tF1MuLepM04cOUisKwrwdL6Y`, named "GymPal 24/7")
 - **Database:** Neon Postgres `gympal` (`lucky-lake-11063794`, eu-central-1) via Drizzle neon-http
 - **Hosting:** Vercel, auto-deploy from GitHub `keeltekool/gympal` `master`
@@ -35,9 +35,9 @@ Navy `#1a3b59` (pressed `#0e2132`), red `#de1d3d`, light slate ground, white til
 
 ## Commands
 - Build and run like production: `npx next build && npx next start -p 3000`
-- Tests: `npm test` (design drift check + `node --test` units); `npm run lint`
-- Click-through: `node scripts/check-ui-flows.mjs <base> [--only flow,flow] [--width 375] [--headed]`; flows `api, regression, train, session, resilience, progress, summary, exercises, vault, routines, settings, signin, desktop, journey`. Without `--width`: 375 and 1440 (628 steps, 331 s locally on 7 Dec 2026); `--width 768` and `--width 1920` for tablet and wide. `VERBOSE=1` prints passed steps. Signs in as the test user, never the owner
-- Lighthouse, signed in: `node ~/.claude/scripts/lighthouse-check.mjs <base> --login scripts/lh-login.mjs /train /progress /exercises /vault /settings /settings/club`
+- Tests: `npm test` (design drift check + `node --test` units); `npm run lint`. Visual baseline of `/system`: `node scripts/check-design-visual.mjs <base> [--update]` (375 and 1440 against `tests/visual/`; `--update` only after a system change the owner has seen)
+- Click-through: `node scripts/check-ui-flows.mjs <base> [--only flow,flow] [--width 375] [--headed]`; flows `api, regression, train, session, resilience, progress, summary, exercises, vault, routines, settings, signin, desktop, system, journey`. Without `--width`: 375 and 1440 (628 steps, 331 s locally on 7 Dec 2026); `--width 768` and `--width 1920` for tablet and wide. `VERBOSE=1` prints passed steps. Signs in as the test user, never the owner
+- Lighthouse, signed in: `node ~/.claude/scripts/lighthouse-check.mjs <base> --login scripts/lh-login.mjs /train /progress /exercises /vault /settings /settings/club /system`
 - Schema: plain SQL in `drizzle/migrations/`, applied once each by `node scripts/migrate.mjs` (table `schema_migrations`; 0001 to 0004 applied). Never `drizzle-kit push`. `0003_routines.sql` (7 Dec 2026): `user_settings.default_sets` (1 to 3, default 3) and `default_vault_id`; `vault_workouts.custom`; `workout_exercises.minutes` (5 to 45) with `sets`, `reps`, `movement_pattern`, `tier` nullable and a check that a row has minutes or sets and reps. `0004_vault_origin.sql` (9 Dec 2026): `vault_workouts.origin` `'manual' | 'automatic'` (default manual, saved-from-session rows backfilled to automatic): the Vault's two lists. Create automatically and Save to Vault store automatic; EDIT never changes it
 - Icons after a logo change: `node scripts/make-icons.mjs`
 - Deploy: `MSYS_NO_PATHCONV=1 node C:/Users/Kasutaja/.claude/scripts/ship.mjs [--flows a,b] <routes>`
@@ -60,9 +60,12 @@ Recreating it: Clerk redeems tokens only for a user with an email, and this inst
 | Clerk's own rule for the Google button outranks an `appearance.elements` style | The one `!important` in `components/brand/clerk-appearance.ts` |
 | Without `NEXT_PUBLIC_CLERK_SIGN_IN_URL` on Vercel, a logged-out visit goes to Clerk's Account Portal | Vercel production and preview hold `/sign-in` and `/sign-up` |
 | The suite's context goes offline long enough for Clerk's one-minute token to lapse; a page load in the second after reconnecting meets it, Clerk's handshake redirects three times (`GET /vault 307` ×3) and lands on `/sign-in` | Every new offline step reconnects with `backOnline(ctx, page)` (renews the token). The resilience "auth lapse" step keeps the plain reconnect on purpose. Also seen without going offline (ship `d425381`, 7 Dec): right after a reload the app's 401 retry left 81 ms after the first try, before a fresh token, so MAKE DEFAULT failed once; the suite prints Clerk's handshakes and sign-in redirects under every FAIL |
-| The Vault's desktop panel (hidden on the phone) repeats a row's meta line, so `getByText('Default · …')` matches two elements and Playwright's strict mode refuses | Read a row through `vaultMeta(page, name)`; click a panel action with `.filter({ visible: true })` |
+| The Vault's desktop panel (hidden on the phone) repeats a row's meta line and its DEFAULT tag, so a bare `getByText` matches two elements and Playwright's strict mode refuses | Read a row through `vaultMeta(page, name)` (it reads the tag back as `Default · `); click a panel action with `.filter({ visible: true })` |
+| While the builder asks "Discard this routine?" two dialogs are open (the Overlay and the ConfirmSheet): `getByRole('dialog')` is ambiguous | `question(page, title)` finds the sheet by its title; the routines flow's `b` is the dialog named New routine, Edit routine or Add exercises; `sheetClosed` counts dialogs |
+| The drift check's `fixed`/`sticky` rule matches the word anywhere in a screen file, a prop name included | Name such props otherwise (ActionBar takes `pinned`) |
 | dnd-kit lifts the dragged `<li>` into the top layer (popover) and prepends its `@layer dnd-kit` resets to `<head>`, so Tailwind utilities outrank them: a margin on a sortable `<li>` shifts the lifted row | Spacing goes on the parent (`<ul className="-ml-3">`); the lifted look is plain classes on `isDragging` |
-| `getByRole('button', { name: 'Move Rowing, Stationary' })` also matches "Remove Rowing, Stationary" (role names match as substrings) | `exact: true` on the grip; touch drags go through the suite's `drag(page, from, to, { touch })` |
+| `getByRole('button', { name: 'Move Rowing, Stationary' })` also matches "Remove Rowing, Stationary", and `{ name: 'Back' }` matches the library row "Hyperextensions (Back Extensions)" once the Lower tab is open (role names match as substrings) | `exact: true` on the grip and on Back; touch drags go through the suite's `drag(page, from, to, { touch })` |
+| Playwright's scroll-into-view lands a control at the viewport's bottom edge, under the phone's fixed tab bar, and the click hits the bar's icon | The frame sets `scroll-padding` on `html` for its bars (globals.css); never a scroll hack in a test |
 | The `journey` flow fails when run in the first 47 minutes of a Tallinn day: it moves the session's start 47 min back, the visit lands on yesterday, and the steps expect today. The `session` flow's first step ("Back to Progress … today crossed out") does the same with 6 minutes (seen 9 Dec, 00:05) | Run the suite after 00:48 Tallinn; the app is right (a visit counts on its start day) |
 | A flaky suite step on production | Vercel's request log: `vercel logs requests --deployment <dpl> --since <ISO> --until <ISO> --query 'httpStatus >= 400' --json -n 500` (fields under `data`) |
 

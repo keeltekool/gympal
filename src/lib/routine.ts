@@ -42,3 +42,9 @@ export const rowLabel = (row: { minutes?: number | null; sets?: number | null; r
 export function defaultId(newestFirstIds: string[], chosen: string | null): string | null {
   return chosen && newestFirstIds.includes(chosen) ? chosen : (newestFirstIds.at(-1) ?? null)
 }
+
+/** The minutes picker's choices (the builder's ValueChip and the system page). */
+export const CARDIO_MINUTE_OPTIONS = CARDIO_MINUTES.map((m) => ({ value: m, label: `${m} min` }))
+/** The builder's two modes, the Vault list a new routine lands in (spec U4.3). */
+export type Mode = 'automatic' | 'manual'
+export const MODE_OPTIONS: { value: Mode; label: string }[] = [{ value: 'automatic', label: 'Automatic' }, { value: 'manual', label: 'Manual' }]

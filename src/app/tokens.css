@@ -139,10 +139,5 @@
   padding-bottom: calc(var(--spacing-tab-bar) + env(safe-area-inset-bottom) + 1.5rem);
 }
 
-/* Page content clears a fixed ActionBar (Session's END SESSION): its row, then the home bar */
-@utility clear-action-bar {
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
-}
-
 /* Light only (spec §11). */
 @custom-variant dark (&:where(.never-dark, .never-dark *));

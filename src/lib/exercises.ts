@@ -145,9 +145,10 @@ export function getExercisesByPattern(pattern: MovementPattern): PatternExercise
   return patternExercises.filter(e => e.movementPattern === pattern)
 }
 
+const byName = new Map(exercises.map((e) => [e.name, e]))
 /** Any library exercise: its photos and detail. */
 export function getExerciseByName(name: string): Exercise | undefined {
-  return exercises.find(e => e.name === name)
+  return byName.get(name)
 }
 
 /** The pattern and tier a session row stores: the generator's for one of the 36, none for any other (spec A1.5). */

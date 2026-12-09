@@ -4,35 +4,34 @@ import { useEffect, useId, useImperativeHandle, useRef, type ReactNode, type Ref
 import { ActionBar } from '@/components/shell/ActionBar'
 import { TopBar } from '@/components/shell/TopBar'
 import { cn } from '@/lib/cn'
-import { useBackdropClose } from './useBackdropClose'
+import { ownEvent, useBackdropClose } from './useBackdropClose'
 
 export type OverlayHandle = { close: () => void }
 
 /**
  * A full-screen view over a page (the routine builder, the exercise detail): the frame of a screen (TopBar, content,
  * ActionBar) drawn as a modal dialog, so the page under it is locked (globals.css) and cannot move. From lg a centred
- * dialog. Back, Escape, the phone's gesture and a tap beside the dialog all call `onBack`, which decides (an unsaved
- * draft asks first); `onClosed` fires once the dialog has closed and focus is back on the opener. `ref.close()` closes it.
+ * dialog. Back, Escape, the phone's gesture and a tap beside the dialog all call `onBack`, which by default closes;
+ * a view with a draft passes its own (it asks first) and closes through `ref.close()`. `onClosed` fires once the
+ * dialog has closed and focus is back on the opener. The title may be long (an exercise's name): it wraps.
  * `children` are placed in a column; put scrolling content in an OverlayBody.
  */
-export function Overlay({ ref, title, back, action, bar, footer, wide = false, onBack, onClosed, children }: {
+export function Overlay({ ref, title, bar, barOn, footer, onBack, onClosed, children }: {
   ref?: Ref<OverlayHandle>
   title: string
-  /** Shown when there is somewhere to go back to (always, so far) */
-  back?: boolean
-  action?: ReactNode
   bar?: ReactNode
+  barOn?: 'phone' | 'all'
   footer?: ReactNode
-  /** lg: the builder's two columns */
-  wide?: boolean
-  onBack: () => void
+  onBack?: () => void
   onClosed: () => void
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const backdrop = useBackdropClose(dialog, onBack)
-  useImperativeHandle(ref, () => ({ close: () => dialog.current?.close() }), [])
+  const close = () => dialog.current?.close()
+  const back = onBack ?? close
+  const backdrop = useBackdropClose(dialog, back)
+  useImperativeHandle(ref, () => ({ close }), [])
 
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal()
@@ -41,20 +40,18 @@ export function Overlay({ ref, title, back, action, bar, footer, wide = false, o
   return (
     <dialog
       ref={dialog}
-      onClose={onClosed}
+      onClose={(e) => { if (ownEvent(e)) onClosed() }}
       onCancel={(e) => {
+        if (!ownEvent(e)) return
         e.preventDefault() // Escape (and Android's Back) is Back
-        onBack()
+        back()
       }}
       aria-labelledby={titleId}
       {...backdrop}
-      className={cn(
-        'm-0 h-dvh max-h-none w-full max-w-none border-0 bg-ground p-0 text-ink backdrop:bg-backdrop lg:m-auto lg:rounded-sheet',
-        wide ? 'lg:h-[min(90dvh,48rem)] lg:max-w-5xl' : 'lg:h-[min(90dvh,46rem)] lg:max-w-5xl',
-      )}
+      className="m-0 h-dvh max-h-none w-full max-w-none border-0 bg-ground p-0 text-ink backdrop:bg-backdrop lg:m-auto lg:h-[min(90dvh,48rem)] lg:max-w-5xl lg:rounded-sheet"
     >
       <div className="flex h-full flex-col">
-        <TopBar heading="h2" title={title} titleId={titleId} back={back === false ? undefined : { onClick: onBack }} action={action}>{bar}</TopBar>
+        <TopBar heading="h2" wrapTitle title={title} titleId={titleId} back={{ onClick: back }} barOn={barOn}>{bar}</TopBar>
         {children}
         {footer && <ActionBar>{footer}</ActionBar>}
       </div>

@@ -1,8 +1,5 @@
 import Image from 'next/image'
-import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
 import { Screen } from '@/components/shell/Screen'
-import { buttonClass } from '@/components/ui/Button'
 import { Tile } from '@/components/ui/Tile'
 import { cn } from '@/lib/cn'
 import { CLUB } from '@/lib/club'
@@ -20,13 +17,8 @@ const link = 'focus-ring rounded-photo font-bold whitespace-nowrap text-navy und
 export default function ClubPage() {
   return (
     // lg:order-1 sends the areas and the closing line after the two tiles, so the tiles sit side by side on desktop
-    <Screen className="grid content-start gap-8 lg:grid-cols-2 lg:gap-x-4 lg:gap-y-12">
+    <Screen title={CLUB.title} back="/settings" className="grid content-start gap-8 lg:grid-cols-2 lg:gap-x-4 lg:gap-y-12">
       <div className="lg:col-span-2">
-        <Link href="/settings" className={cn(buttonClass('text'), '-ml-3')}>
-          <ArrowLeft />
-          Back
-        </Link>
-        <h1 className="mt-1 text-display font-bold">{CLUB.title}</h1>
         <p className="text-body text-balance text-muted">{CLUB.subtitle}</p>
         <div className="mt-4 grid gap-4 lg:grid-cols-[3fr_2fr] lg:items-center lg:gap-6">
           <Image

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { useBackdropClose } from './useBackdropClose'
+import { ownEvent, useBackdropClose } from './useBackdropClose'
 
 /**
  * A bottom sheet on the phone, a centred dialog from md. Native <dialog>: showModal() traps focus, Escape closes,
@@ -30,8 +30,8 @@ export function Sheet({ open, onClose, title, dismissible = true, children }: {
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={() => open && onClose()}
-      onCancel={(e) => { if (!dismissible) e.preventDefault() }}
+      onClose={(e) => { if (ownEvent(e) && open) onClose() }}
+      onCancel={(e) => { if (ownEvent(e) && !dismissible) e.preventDefault() }}
       {...backdrop}
       className="on-surface mx-0 mt-auto mb-0 w-full max-w-none border-0 bg-surface p-0 text-ink backdrop:bg-backdrop rounded-t-sheet md:m-auto md:max-w-md md:rounded-sheet"
     >

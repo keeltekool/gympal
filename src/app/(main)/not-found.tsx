@@ -7,8 +7,7 @@ export const metadata = { title: 'Page not found · GymPal 24/7' }
 /** An address that is no page of the app. */
 export default function NotFound() {
   return (
-    <Notice>
-      <h1 className="text-title font-bold">Page not found</h1>
+    <Notice title="Page not found">
       <Link href="/train" className={buttonClass()}>Go to Train</Link>
     </Notice>
   )

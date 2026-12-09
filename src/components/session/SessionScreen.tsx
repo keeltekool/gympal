@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bookmark, Check, RefreshCw } from 'lucide-react'
+import { ActionBar } from '@/components/shell/ActionBar'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { HeroTile } from '@/components/ui/Tile'
@@ -179,14 +180,8 @@ export function SessionScreen({ initial }: { initial: Session }) {
 
   return (
     <>
-      <Screen className="pb-32 lg:pb-12">
-        <HeroTile>
-          <div className="flex items-start justify-between gap-4">
-            <h1 className="text-body-lg font-bold">{title}</h1>
-            <div className="hidden lg:block">
-              <Button onClick={openEnd}>End session</Button>
-            </div>
-          </div>
+      <Screen className="pb-3 lg:pb-12">
+        <HeroTile title={title} action={<div className="hidden lg:block"><Button onClick={openEnd}>End session</Button></div>}>
           <SessionClock startedAt={session.startedAt} duration={session.duration} />
           <div className="mt-3 flex items-center gap-3">
             <div className="h-1.5 flex-1 overflow-hidden rounded-control bg-navy-track" aria-hidden="true">
@@ -197,11 +192,11 @@ export function SessionScreen({ initial }: { initial: Session }) {
         </HeroTile>
 
         <div className="mt-2 flex items-center justify-between">
-          <Button variant="text" onClick={saveToVault} aria-disabled={saved} className="-ml-3">
+          <Button variant="text" bleed="start" onClick={saveToVault} aria-disabled={saved}>
             {saved ? <Check /> : <Bookmark />}
             {saved ? 'Saved' : 'Save to Vault'}
           </Button>
-          <Button variant="text" onClick={shuffle} disabled={shuffling} className="-mr-3">
+          <Button variant="text" bleed="end" onClick={shuffle} disabled={shuffling}>
             <RefreshCw />
             Shuffle
           </Button>
@@ -224,9 +219,9 @@ export function SessionScreen({ initial }: { initial: Session }) {
         </ul>
       </Screen>
 
-      <div className="safe-bottom fixed inset-x-0 bottom-0 bg-ground px-4 pt-3 lg:hidden">
+      <ActionBar className="lg:hidden">
         <Button size="lg" full onClick={openEnd}>End session</Button>
-      </div>
+      </ActionBar>
 
       <EndSheet
         open={endOpen}
