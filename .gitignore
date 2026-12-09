@@ -49,3 +49,7 @@ next-env.d.ts
 # generated review pages (html-plan pack output)
 docs/*.packed.html
 docs/*.artifact.html
+
+# scratch output of scripts/check-design-visual.mjs (the baselines are the plain system-<width>.png)
+tests/visual/*.new.png
+tests/visual/*.diff.png
