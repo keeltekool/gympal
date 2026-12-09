@@ -1,6 +1,6 @@
 # GymPal 24/7: STACK.md
 
-**Last updated:** 2026-12-09 (Spec update 4: the UI repair and the design system rulebook, DESIGN.md 2.0.0)
+**Last updated:** 2026-12-10 (the UI repair's Finish: review fixes, DESIGN.md 2.1.0, the system in Livery)
 
 ## Stack
 - **Framework:** Next.js 16.5.0 (App Router), React 19.2, TypeScript; `src/proxy.ts` (Clerk), functions in `fra1` (`vercel.json`)
@@ -23,7 +23,8 @@ Navy `#1a3b59` (pressed `#0e2132`), red `#de1d3d`, light slate ground, white til
 
 ## URLs
 - **Production:** https://gym-app-eight-phi.vercel.app
-- **Docs:** `docs/SPEC.md` (Addendum 1 from line 481, Spec update 2, Spec update 3 at the end), `docs/plans/2026-12-06-gympal-24-7.md`, `docs/plans/2026-12-07-routines-and-cardio.md` and `docs/plans/2026-12-07-routine-drag-reorder.md`, `docs/plans/2026-12-08-club-and-automatic-routines.md` (gate and Finish records), `docs/reviews/` (finish reviews and responses)
+- **Docs:** `docs/SPEC.md` (Addendum 1 from line 481, Spec update 2, Spec update 3 at the end), `docs/plans/2026-12-06-gympal-24-7.md`, `docs/plans/2026-12-07-routines-and-cardio.md` and `docs/plans/2026-12-07-routine-drag-reorder.md`, `docs/plans/2026-12-08-club-and-automatic-routines.md`, `docs/plans/2026-12-09-ui-repair.md` (gate and Finish records), `docs/reviews/` (finish reviews and responses)
+- **Design system in Livery:** https://livery-sooty.vercel.app/systems/gympal (v2 package in `livery/`: manifest, DESIGN.md in Google's format, tokens, a starter with six templates, originals captured by `node livery/capture-originals.mjs` signed in as the test user). After a design change: `node livery/capture-originals.mjs` then `node ~/.claude/skills/livery-push/push.mjs livery --push`. `livery/` is excluded from the app's tsconfig and ESLint; no logo is ever stored there
 
 ## Exercises
 - **68 in the library:** the 36 the generator draws from (each with a movement pattern and a tier) and 32 in the library only: 19 strength and 3 cardio (`Rowing, Stationary`, `Running, Treadmill`, `Bicycling, Stationary`) from Addendum 1, and 10 for the machines and stations of Keila Vesiveski (Spec update 3: Hack Squat, Smith Machine Squat, Pull Through, Smith Machine Incline Bench Press, Cable Crossover, Leverage High Row, Straight-Arm Pulldown, Cable Rope Rear-Delt Rows, Pallof Press, Standing Cable Wood Chop). Tabs `Upper 36 | Lower 21 | Core 8 | Cardio 3`.
@@ -67,6 +68,10 @@ Recreating it: Clerk redeems tokens only for a user with an email, and this inst
 | `getByRole('button', { name: 'Move Rowing, Stationary' })` also matches "Remove Rowing, Stationary", and `{ name: 'Back' }` matches the library row "Hyperextensions (Back Extensions)" once the Lower tab is open (role names match as substrings) | `exact: true` on the grip and on Back; touch drags go through the suite's `drag(page, from, to, { touch })` |
 | Playwright's scroll-into-view lands a control at the viewport's bottom edge, under the phone's fixed tab bar, and the click hits the bar's icon | The frame sets `scroll-padding` on `html` for its bars (globals.css); never a scroll hack in a test |
 | The `journey` flow fails when run in the first 47 minutes of a Tallinn day: it moves the session's start 47 min back, the visit lands on yesterday, and the steps expect today. The `session` flow's first step ("Back to Progress … today crossed out") does the same with 6 minutes (seen 9 Dec, 00:05) | Run the suite after 00:48 Tallinn; the app is right (a visit counts on its start day) |
+| A text Button's `bleed` wider than its container's padding puts the button's box past the edge: on Session a 20 px bleed in main's 16 px gutter made the page 379 px wide on a 375 px phone (the mobile emulation zooms out, `innerHeight` reads 821; iOS pans the page sideways) | Bleed is 16 px (DESIGN.md §5); the `session` flow checks `scrollWidth <= width`. Any other overflow shows the same way: `innerHeight` above the viewport's height at 375 |
+| Two copies of one Segmented on a page (a control in the TopBar and again in the content) shared a radio `name`, so the browser treated them as one group and the hidden copy took the check | `Segmented` names its own group with `useId`; `name` is optional |
+| `scrollbar-gutter: stable` on `html` does not stop the 15 px jump when a dialog locks the page on Windows: Chrome drops the viewport's gutter under any `overflow: hidden` (measured headed, 10 Dec 2026), and headless Chromium hides scrollbars yet reserves the gutter (dialogs centre in 1425 px while `clientWidth` says 1440) | Not used. Measure desktop centring against `document.documentElement.getBoundingClientRect().width`, never `clientWidth` or the window |
+| A suite step that scrolls the Session page or starts a short session after 00:00 Tallinn: the session flow's first step moves the start 6 min back, the journey 47 min (see below) | Rerun those flows alone after 00:06 and 00:48 |
 | A flaky suite step on production | Vercel's request log: `vercel logs requests --deployment <dpl> --since <ISO> --until <ISO> --query 'httpStatus >= 400' --json -n 500` (fields under `data`) |
 
 ## Smoke tests (production)
