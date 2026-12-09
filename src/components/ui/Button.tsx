@@ -14,8 +14,8 @@ const VARIANT = {
   // No fill, red: destructive text actions (REMOVE VISIT)
   danger: 'text-brand-text hover:bg-brand-tint active:bg-brand-tint',
 }
-// sm: the same 44 px target with less side room, for a row of three actions on a phone (the Vault's EDIT, MAKE DEFAULT, Delete)
-const SIZE = { sm: 'h-11 px-3 text-small', md: 'h-11 px-5 text-small', lg: 'h-14 px-8 text-body' }
+// md beside text or inside a tile; lg alone in an ActionBar or a Sheet (DESIGN.md, the ladder)
+const SIZE = { md: 'h-11 px-5 text-small', lg: 'h-14 px-8 text-body' }
 
 export type ButtonProps = ComponentProps<'button'> & {
   variant?: keyof typeof VARIANT

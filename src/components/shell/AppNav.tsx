@@ -19,7 +19,7 @@ const useCurrent = () => {
 }
 
 /** Desktop (lg): the logo and the five tabs (spec §4, Navigation). The Session route has no navigation at all. */
-export function TopBar() {
+export function DesktopNav() {
   const current = useCurrent()
   return (
     <header className="sticky top-0 z-20 hidden bg-surface lg:block">

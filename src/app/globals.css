@@ -19,6 +19,11 @@
     -webkit-user-select: none;
     user-select: none;
   }
+  /* An Overlay or a Sheet is open: the page under it is locked, so a gesture that leaves the dialog's own scroller
+     moves nothing behind it (the "swimming" on iOS) */
+  body:has(dialog[open]) {
+    overflow: hidden;
+  }
   ::selection {
     background: var(--color-brand-tint);
     color: var(--color-ink);

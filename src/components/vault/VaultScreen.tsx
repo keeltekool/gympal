@@ -92,11 +92,11 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
           {busy === 'start' ? 'Starting…' : 'Use this workout'}
         </Button>
         <div className="flex items-center gap-1 lg:flex-1">
-          <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => setBuilder((b) => ({ workout: w, n: (b?.n ?? 0) + 1 }))}>Edit</Button>
+          <Button variant="secondary" disabled={busy !== null} onClick={() => setBuilder((b) => ({ workout: w, n: (b?.n ?? 0) + 1 }))}>Edit</Button>
           {w.id !== def && (
-            <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => change('default', w.id)}>Make default</Button>
+            <Button variant="secondary" disabled={busy !== null} onClick={() => change('default', w.id)}>Make default</Button>
           )}
-          <Button variant="danger" size="sm" disabled={busy !== null} onClick={() => change('delete', w.id)} className="ml-auto">Delete</Button>
+          <Button variant="danger" disabled={busy !== null} onClick={() => change('delete', w.id)} className="ml-auto">Delete</Button>
         </div>
       </div>
       {error && <ErrorLine className="mt-3">{error}</ErrorLine>}

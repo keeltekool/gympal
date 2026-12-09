@@ -2165,6 +2165,61 @@ const flows = {
   },
 
   /** The Finish journey (plan, Gate 3 and Finish): the whole app in one pass from an empty account, as its user goes. */
+  /**
+   * The design system's reference page (DESIGN.md §6, UI repair Phase 1): every piece renders, the top bar stays while
+   * the page scrolls, an Overlay locks the page under it, a question is a sheet, the value chip is a chip.
+   */
+  async system(browser, width, t) {
+    const { ctx, page } = await newPage(browser, width)
+    await signIn(page, base)
+    await page.goto(`${base}/system`)
+    ok(await seen(page.getByRole('heading', { name: 'System', level: 1 })), t('system: the page opens with its title'))
+    for (const name of ['Button', 'IconButton', 'Segmented', 'Tag and ActionRow', 'Row', 'List row with a ValueChip', 'Check', 'Field', 'Tiles and Stat', 'Sheet, ConfirmSheet, Overlay'])
+      ok(await page.getByRole('region', { name, exact: true }).isVisible(), t(`system: the ${name} specimen is on the page`))
+    const bar = page.locator('header').filter({ has: page.getByRole('heading', { name: 'System', level: 1 }) })
+    await page.evaluate(() => window.scrollTo(0, 600))
+    await page.waitForTimeout(200)
+    const barBox = await bar.boundingBox()
+    if (width < 1024) ok(barBox && barBox.y === 0 && (await page.evaluate(() => scrollY)) > 0, t('system: the top bar stays at the top after a scroll'), barBox)
+    else ok(barBox && barBox.y < 0, t('system: from lg the title row scrolls with the page under the desktop navigation'), barBox)
+    const chip = page.getByRole('combobox', { name: 'Minutes of Rowing, Stationary' })
+    const chipBox = await chip.boundingBox()
+    ok(chipBox && chipBox.height <= 32, t('system: the ValueChip is at most 32 px tall'), chipBox)
+    const grip = page.getByRole('button', { name: 'Move Hack Squat', exact: true })
+    const target = await grip.evaluate((el) => { const r = getComputedStyle(el, '::after'); return { inset: r.inset, drawn: el.getBoundingClientRect().height } })
+    ok(target.drawn === 36 && /-4px/.test(target.inset), t('system: a row IconButton draws 36 px with a 44 px target'), target)
+    await snap(page, `w${width}-system.png`, { fullPage: true })
+    // A question is a sheet
+    await page.getByRole('button', { name: 'Open question' }).click()
+    const q = sheet(page)
+    ok(await seen(q.getByRole('heading', { name: 'Discard this routine?' })) && await q.getByRole('button', { name: 'Discard' }).isVisible() && await q.getByRole('button', { name: 'Keep editing' }).isVisible(), t('system: ConfirmSheet opens as a sheet with both answers'))
+    await q.getByRole('button', { name: 'Keep editing' }).click()
+    await sheetClosed(page)
+    // An Overlay locks the page under it
+    const before = await page.evaluate(() => scrollY)
+    await page.getByRole('button', { name: 'Open overlay' }).click()
+    const overlay = page.getByRole('dialog')
+    ok(await seen(overlay.getByRole('heading', { name: 'New routine' })), t('system: the Overlay opens with its title in the bar'))
+    const locked = await page.evaluate(async (y) => {
+      window.scrollTo(0, y + 400)
+      await new Promise((r) => setTimeout(r, 150))
+      return { scrollY, overflow: getComputedStyle(document.body).overflow }
+    }, before)
+    ok(locked.scrollY === before && locked.overflow === 'hidden', t('system: the page under the Overlay cannot scroll'), locked)
+    const body = overlay.getByRole('region', { name: 'Routine' })
+    await body.evaluate((el) => el.scrollTo(0, 9999))
+    ok((await body.evaluate((el) => el.scrollTop)) > 0, t('system: the Overlay\'s own body scrolls'))
+    const footer = overlay.getByRole('button', { name: 'Save' })
+    const fb = await footer.boundingBox()
+    const vp = page.viewportSize()
+    ok(fb && fb.y + fb.height <= vp.height && fb.height === 44, t('system: the Overlay\'s ActionBar is on screen with a 44 px SAVE'), fb)
+    await overlay.getByRole('button', { name: 'Back' }).click()
+    ok(await until(async () => (await page.getByRole('dialog').count()) === 0), t('system: Back closes the Overlay'))
+    ok((await page.evaluate(() => getComputedStyle(document.body).overflow)) !== 'hidden', t('system: the page scrolls again once the Overlay is closed'))
+    ok(page.errors.length === 0, t('system: no page errors'), page.errors)
+    await ctx.close()
+  },
+
   async journey(browser, width, t) {
     await cleanup()
     const { ctx, page } = await newPage(browser, width)

@@ -66,6 +66,7 @@
   --spacing-tile: 16px;
   --spacing-tile-wide: 20px;
   --spacing-tab-bar: 60px;
+  --spacing-top-bar: 52px;
   /* The widest a screen's content gets (spec §10: about 1200 px): max-w-app */
   --container-app: 75rem;
 }
@@ -136,6 +137,11 @@
 /* Page content clears the phone's fixed tab bar */
 @utility clear-tab-bar {
   padding-bottom: calc(var(--spacing-tab-bar) + env(safe-area-inset-bottom) + 1.5rem);
+}
+
+/* Page content clears a fixed ActionBar (Session's END SESSION): its row, then the home bar */
+@utility clear-action-bar {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
 
 /* Light only (spec §11). */

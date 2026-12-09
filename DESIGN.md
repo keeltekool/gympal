@@ -1,0 +1,93 @@
+---
+version: 2.0.0
+updated: 2026-12-09
+---
+
+# GymPal 24/7 design system
+
+Read this before any UI change: a new screen, a control on an existing one, a copy or CSS tweak. Values live in the code this file points at; this file says what goes where. Spec: `docs/SPEC.md` (§2 tenets, §7, Appendix B). The repair that made this binding: `docs/plans/2026-12-09-ui-repair.md`, mock `docs/design/ui-repair-v2.html`.
+
+## 1. What it is
+
+24/7 Fitness colours on calm tiles: navy and red, Lato, white tiles and white bars on a light slate ground, round controls, no borders (inputs excepted), no shadows, light only. A phone app first; every screen also has a real desktop composition.
+
+| What | Where |
+|---|---|
+| Tokens (colour, type steps, radii, bar heights) | `src/app/tokens.css`, Tailwind v4 `@theme`: every token is a utility (`bg-surface`, `text-small`, `rounded-tile`, `h-top-bar`) |
+| Pieces | `src/components/ui/` (controls, rows, sheets, overlay) and `src/components/shell/` (Screen, TopBar, ActionBar, navigation) |
+| Reference page | `/system`, signed in, not in the tab bar: every piece in every state (`src/components/system/SystemScreen.tsx`) |
+| Checks | `scripts/check-design.mjs` in `npm test`; `scripts/check-design-visual.mjs <base>` at gates |
+| Logo | `src/components/brand/` (drawn paths; the only place a colour literal may live) |
+
+## 2. Tenets
+
+1. **The code is the system.** Tokens and pieces in the repo are the truth; this file points at them.
+2. **Screens assemble, they don't style.** A screen places pieces and lays them out with flex, grid and gap. Colour, type size, corner and fill come from tokens through pieces or role utilities, never from literals.
+3. **A pattern enters the system before it enters a page.** A missing piece or state is added to `ui/` or `shell/` with its specimen on `/system`, then used. Never hand-built inside a screen file.
+4. **A rule a machine can check is a check.** `npm test` fails on drift (§6); a gate compares `/system` with its baseline.
+5. **One frame, one ladder, one question.** Every screen has the frame in §3, every button a place on the ladder in §4, every question is a sheet.
+6. **Nothing moves under your finger.** Bars are opaque and stay; an overlay locks the page under it; motion is colour only.
+7. **Light only, 24/7 colours only.** No dark mode, no new hue without the owner's yes.
+
+## 3. The frame
+
+Every screen and every full-screen overlay is three parts:
+
+- **TopBar** (`shell/TopBar`): on the phone a white sticky bar, 52 px plus the notch. A back arrow when the view was pushed (Your club) or opened over another (an overlay); the title at `text-title`; Train shows the logo instead; at most one action at the right, a `text` Button. An optional second row, same white, holds a Segmented control that must stay in view while the list scrolls (Exercises, Progress, the detail's How to | Info, the builder's mode and its Add view's tabs). From lg the bar is the static title row on the ground under the desktop navigation, at `text-display`.
+- **Content** on the ground, 12 px under the bar, scrolling. Nothing inside it is `fixed` or `sticky`. `Screen` draws the bar and the content from its props (`title`, `logo`, `back`, `action`, `bar`).
+- **Bottom bar**: the tab bar on the five root screens (`shell/AppNav`); an `ActionBar` on an overlay (SAVE, DONE) and on Session (END SESSION, `fixed`, the content gets `clear-action-bar`). White; the home bar's inset is inside it. It holds `BarText` and one md Button, or one lg Button alone.
+- **Overlay** (`ui/Overlay`): the same frame as a modal `<dialog>` over a page (the routine builder, the exercise detail). Scrolling content goes in an `OverlayBody` (two side by side from lg). The page under it is locked (`globals.css`). Back, Escape, the phone's gesture and a tap beside it call `onBack`.
+- **Sheet** (`ui/Sheet`): a box from the bottom (the membership form, a day) and, as `ConfirmSheet`, the one shape for a question: title, optional line, two lg Buttons stacked, the answer that goes ahead on top.
+
+Session has no TopBar: its navy hero is the header and it has no navigation (spec 4.3).
+
+## 4. The button ladder
+
+| Where | Size | Width |
+|---|---|---|
+| Alone in an ActionBar or a Sheet | `lg` (56 px) | `full`; stacked in a sheet |
+| Sharing a bar or a row with text; the TopBar's action | `md` (44 px) | hugs its label |
+| A tile's one action | `md` | `full` |
+| A row of lesser actions | `md`, `text` or `danger`, in an `ActionRow` | equal cells; a cell that does not apply is `disabled`, never removed |
+| A value inside a list row | `ValueChip` (32 px) | hugs |
+| An icon alone | `IconButton`: `md` 44 px, `row` 36 px drawn with a 44 px target | |
+
+One `primary` per view. Labels are written in sentence case and shown in capitals.
+
+## 5. Which piece for what
+
+- **Button** `primary` (the view's action), `secondary` (beside it, or a tile's lesser action: EDIT, ADD MEMBERSHIP), `text` (low stakes: Save to Vault, Shuffle, the TopBar's action), `danger` (text, red: REMOVE VISIT, DELETE). A link that must look like one takes `buttonClass`.
+- **IconButton** for an icon-only action; its label is required. **Check** for a session row's tick.
+- **Segmented** picks one of 2 to 4 values (length, sets, Month | Summary, the builder's Automatic | Manual, the library's tabs).
+- **Row** is a tile that opens, picks or navigates: photo, name (wraps when long: a library name is never cut), meta line, trailing chevron or tick or Tag. `flat` inside a tile (the Vault's open row). The builder's own rows (grip, 40 px photo, `truncate` name, ValueChip, ✕) are a list inside one tile, built from IconButton and ValueChip. **Tag** is the red mark on a row (DEFAULT).
+- **Field** is a labelled input with its error line; inputs are the one place with a border. **ValueChip** is a value picked inside a row.
+- **Tile**, **HeroTile** (navy), **Stat** (a number tile). Never a tile inside a tile: inside a white surface use `bg-sunken`.
+- **ErrorLine** under the control whose action failed, with the approved `OFFLINE` wording. **BarText** in an ActionBar.
+- **Notice** / **LoadFailed** for a page that stands alone under the logo.
+- Not pieces: the month grid (`progress/MonthCalendar`, its own control), the session card (`session/ExerciseCard`, built from IconButton and Check), the clock.
+
+Type steps (`tokens.css`): `clock`, `stat`, `display` (desktop titles, the hero's number), `title` (the TopBar, a sheet's title), `heading`, `body-lg` (names, button lg), `body`, `small` (meta, buttons), `caption`, `micro` (tab labels, Tag). Weights 400 and 700 only. Icons: lucide-react, stroke 1.75, 16 px with text, 20 px alone, 24 px as a calendar arrow.
+
+## 6. Checks
+
+`scripts/check-design.mjs` (in `npm test`) refuses, in every file under `src/` outside `ui/`, `shell/`, `brand/` and the two composites it names:
+- a colour literal, a colour function, a palette class, a shadow, an arbitrary type, radius or tracking step, a `dark:` class;
+- a hand-written `<button>`, `<select>`, `<input>`, `<textarea>`, `<dialog>` or `<h1>`;
+- a `fixed` or `sticky` class.
+
+Each hit prints `file:line`, the rule and the piece to use. There is no exemption file; fix the code or add the piece.
+
+`scripts/check-design-visual.mjs <base> [--update]` signs in as the test user, screenshots `/system` at 375 and 1440 and compares with `tests/visual/`. Run it at every gate; `--update` only after a system change the owner has seen.
+
+A system change (a new piece, state or token; a changed value) is its own commit, bumps `version` above (minor for new, major for removed or renamed, patch for no visual change) and updates the specimen.
+
+## 7. Don'ts
+
+- No shadows, gradients, glows or blur; dialogs use the backdrop only.
+- No tile in a tile; no borders except `line` on inputs and the check's circle.
+- No new hue, type step, radius, icon set or button size.
+- No bar, title or control written inside a screen file.
+- No new UI text without the owner's yes; every element does a job he needs.
+- No movement animations, no hover-only affordances.
+- No full-viewport hero; the next thing peeks above the fold on every device.
+- Nothing weekly, nothing that asks for data entry during a visit (spec tenets and Appendix E).
