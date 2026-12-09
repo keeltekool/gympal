@@ -349,7 +349,7 @@ Button labels and the Tag are written in sentence case and shown in capitals, 70
 
 ## Elevation & Depth
 
-Flat. No shadows, no gradients, no blur. Depth comes from three tones: the slate ground, white surfaces on it, and `sunken` inside white (a control's fill follows its surface through `--inset`, so a Segmented or a secondary Button is white on the ground and sunken on a tile without a prop). A tile is never inside a tile. Dialogs dim the page with `backdrop` and sit on the top layer (native `<dialog>`); an open dialog locks the page under it (`body:has(dialog[open]) { overflow: hidden }`), and on desktop the scrollbar's room is kept (`scrollbar-gutter: stable`), so the page never jumps sideways. A lifted row in a drag is a white tile with a 2 px navy outline, no shadow.
+Flat. No shadows, no gradients, no blur. Depth comes from three tones: the slate ground, white surfaces on it, and `sunken` inside white (a control's fill follows its surface through `--inset`, so a Segmented or a secondary Button is white on the ground and sunken on a tile without a prop). A tile is never inside a tile. Dialogs dim the page with `backdrop` and sit on the top layer (native `<dialog>`); an open dialog locks the page under it (`body:has(dialog[open]) { overflow: hidden }`). A lifted row in a drag is a white tile with a 2 px navy outline, no shadow.
 
 ## Shapes
 

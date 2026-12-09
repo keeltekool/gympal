@@ -1414,17 +1414,6 @@ const flows = {
     // Red on production 6 Dec: every screen was painted in the system font (the Lato variable sat on <body>)
     const font = await paintedFont(page, 'h1')
     ok(font === 'Lato', t('the app is painted in Lato'), font)
-    if (width >= 1024) {
-      // Finish review R9 (red on e18ed17 in a headed Windows browser: body's overflow:hidden took the scrollbar away and the page jumped 15 px; headless has no scrollbar)
-      const clientWidth = () => page.evaluate(() => document.documentElement.clientWidth)
-      const widthBefore = await clientWidth()
-      await exerciseRows(page).first().click()
-      await sheet(page).waitFor()
-      const widthAfter = await clientWidth()
-      ok(widthAfter === widthBefore, t('exercises: the page keeps its width when the detail opens (UI repair finish review R9)'), { widthBefore, widthAfter })
-      await page.keyboard.press('Escape')
-      await sheetClosed(page)
-    }
 
     const tabs = page.getByRole('radiogroup', { name: 'Body group' })
     // Four tabs fit one row at every width (Addendum 1 A1.4.1)
