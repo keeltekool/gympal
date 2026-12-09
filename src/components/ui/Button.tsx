@@ -16,8 +16,9 @@ const VARIANT = {
 }
 // md beside text or inside a tile; lg alone in an ActionBar or a Sheet (DESIGN.md, the ladder)
 const SIZE = { md: 'h-11 px-5 text-small', lg: 'h-14 px-8 text-body' }
-// A text button at the edge of a tile or bar cancels its own side padding, so its label lines up with the edge
-const BLEED = { start: '-ml-5', end: '-mr-5' }
+// At a tile's or bar's edge a text button cancels 16 px of its side room (a tile's padding, the page's phone gutter): the box
+// stays inside the surface, the label sits 4 px in from the content edge
+const BLEED = { start: '-ml-4', end: '-mr-4' }
 
 export type ButtonProps = ComponentProps<'button'> & {
   variant?: keyof typeof VARIANT

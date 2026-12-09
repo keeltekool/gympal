@@ -141,7 +141,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
     if (!name.trim()) return setNameMissing(true)
     setSaving(true)
     setFailed(false)
-    const origin: Mode = automatic && length ? 'automatic' : 'manual' // the mode decides the list (U3.4)
+    const origin: Mode = automatic ? 'automatic' : 'manual' // the mode decides the list (U3.4); in Automatic SAVE waits for a length
     const res = await api('/api/vault', workout ? 'PUT' : 'POST', workout ? { id: workout.id, name, exercises: items } : { custom: true, name, exercises: items, origin }).catch(() => null)
     if (res?.ok) {
       onSaved(await res.json())
@@ -151,8 +151,8 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
     setSaving(false)
   }
 
-  /** The routine and the library: one at a time on the phone, side by side from lg */
-  const pane = (shown: boolean) => cn(shown ? 'block' : 'hidden', 'h-full px-4 py-3 lg:block lg:px-0')
+  /** The routine and the library: one at a time on the phone, side by side from lg (the pane keeps its own display) */
+  const pane = (shown: boolean) => cn(!shown && 'max-lg:hidden', 'h-full px-4 py-3 lg:px-0')
   const addExercises = (
     <div className="mt-1 lg:hidden">
       <Button variant="text" bleed="start" onClick={() => setView('add')}><Plus />Add exercises</Button>
@@ -174,7 +174,8 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
             <BarText main={`${total} min`} sub={plural(items.length, 'exercise')} live />
             {view === 'add' && <Button className="lg:hidden" disabled={saving} onClick={() => setView('routine')}>Done</Button>}
             {/* On the phone the Add view has DONE in its place; from lg both views show and SAVE stays */}
-            <Button className={view === 'add' ? 'max-lg:hidden' : undefined} disabled={!items.length || over || saving} onClick={save}>
+            {/* In Automatic the list is the generated one: SAVE waits for a length (UI repair finish review R3) */}
+            <Button className={view === 'add' ? 'max-lg:hidden' : undefined} disabled={!items.length || over || saving || (automatic && !length)} onClick={save}>
               {saving ? 'Saving…' : 'Save'}
             </Button>
           </div>
@@ -246,8 +247,8 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
             )}
           </OverlayBody>
 
-          <OverlayBody role="region" aria-label="Library" className={pane(view === 'add')}>
-            <div className="mb-4 hidden lg:block"><ExerciseTabs group={group} onChange={setGroup} /></div>
+          {/* From lg the tabs sit above the library's scroller, so they stay while it scrolls (finish review R6) */}
+          <OverlayBody role="region" aria-label="Library" className={pane(view === 'add')} head={<div className="mb-4 hidden lg:block"><ExerciseTabs group={group} onChange={setGroup} /></div>}>
             <ExerciseList group={group} onPick={toggle} marked={names} full={items.length >= MAX_EXERCISES} className="lg:grid-cols-2" />
           </OverlayBody>
         </div>

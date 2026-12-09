@@ -6,7 +6,14 @@
     background: var(--color-ground);
     scrollbar-color: var(--color-sunken-pressed) transparent;
     /* The frame's own insets: a control scrolled into view (focus, a tap target) stays clear of the top bar and the tab bar */
-    scroll-padding-top: var(--spacing-top-bar);
+    scroll-padding-top: calc(var(--spacing-top-bar) + env(safe-area-inset-top));
+  }
+  /* Desktop: a classic scrollbar (Windows) keeps its room while a dialog locks the page, so the page never jumps sideways.
+     Phones have no scrollbar room to keep. */
+  @media (min-width: 64rem) {
+    html {
+      scrollbar-gutter: stable;
+    }
   }
   @media (max-width: 63.99rem) {
     html {

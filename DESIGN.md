@@ -1,6 +1,6 @@
 ---
-version: 2.0.0
-updated: 2026-12-09
+version: 2.1.0
+updated: 2026-12-10
 ---
 
 # GymPal 24/7 design system
@@ -34,12 +34,12 @@ Read this before any UI change: a new screen, a control on an existing one, a co
 Every screen and every full-screen overlay is three parts:
 
 - **TopBar** (`shell/TopBar`): on the phone a white sticky bar, 52 px plus the notch. A back arrow when the view was pushed (Your club) or opened over another (an overlay); the title at `text-title` (a page title one line; an overlay's title, an exercise's name, wraps); Train shows the logo instead; at most one action at the right, a `text` Button. An optional second row, same white, holds a Segmented control that must stay in view while the list scrolls (Exercises, Progress, the detail's How to | Info, the builder's mode and its Add view's tabs); `barOn="phone"` when the desktop composition shows that control in the content. From lg the bar is the static title row on the ground under the desktop navigation, at `text-display`, the second row's control at the right of the title.
-- **Content** on the ground, 12 px under the bar, scrolling. Nothing inside it is `fixed` or `sticky`. `Screen` draws the bar and the content from its props (`title`, `logo`, `back`, `action`, `bar`).
+- **Content** on the ground, 12 px under the bar, scrolling. Nothing inside it is `fixed` or `sticky`. `Screen` draws the bar and the content from its props (`title`, `logo`, `back`, `action`, `bar`, and `footer` for a screen that ends in an ActionBar: it then owns a screen-high column, so the bar sits at the bottom edge on a short page too).
 - **Bottom bar**: the tab bar on the five root screens (`shell/AppNav`); an `ActionBar` on an overlay (SAVE, DONE) and on Session (END SESSION). It stays in the flow after the content and sticks to the screen's bottom edge, so nothing has to clear it. White; the home bar's inset is inside it. It holds `BarText` and one md Button, or one lg Button alone.
-- **Overlay** (`ui/Overlay`): the same frame as a modal `<dialog>` over a page (the routine builder, the exercise detail). Scrolling content goes in an `OverlayBody` (two side by side from lg). The page under it is locked (`globals.css`). Back, Escape, the phone's gesture and a tap beside it call `onBack`.
+- **Overlay** (`ui/Overlay`): the same frame as a modal `<dialog>` over a page (the routine builder, the exercise detail). Scrolling content goes in an `OverlayBody` (two side by side from lg); a control that must stay above a scroller (the library's tabs) is its `head`. The page under it is locked (`globals.css`). Back, Escape, the phone's gesture and a tap beside it call `onBack`.
 - **Sheet** (`ui/Sheet`): a box from the bottom (the membership form, a day) and, as `ConfirmSheet`, the one shape for a question: title, optional line, two lg Buttons stacked, the answer that goes ahead on top.
 
-Session has no TopBar: its navy `HeroTile` is the header (its `title` is the page's h1, its `action` desktop's END) and it has no navigation (spec 4.3).
+Session has no TopBar: its navy `HeroTile` is the header (its `title` is the page's h1, its `action` desktop's END), END SESSION is Screen's `footer` on the phone, and it has no navigation (spec 4.3).
 
 ## 4. The button ladder
 
@@ -56,9 +56,9 @@ One `primary` per view. Labels are written in sentence case and shown in capital
 
 ## 5. Which piece for what
 
-- **Button** `primary` (the view's action), `secondary` (beside it, or a tile's lesser action: EDIT, ADD MEMBERSHIP), `text` (low stakes: Save to Vault, Shuffle, the TopBar's action), `danger` (text, red: REMOVE VISIT, DELETE). A link that must look like one takes `buttonClass`. At a tile's or bar's edge a text Button or an IconButton takes `bleed="start" | "end"` so its label or icon lines up with the edge; screens never write a negative margin for that.
+- **Button** `primary` (the view's action), `secondary` (beside it, or a tile's lesser action: EDIT, ADD MEMBERSHIP), `text` (low stakes: Save to Vault, Shuffle, the TopBar's action), `danger` (text, red: REMOVE VISIT, DELETE). A link that must look like one takes `buttonClass`. At a tile's or bar's edge a text Button or an IconButton takes `bleed="start" | "end"`: an IconButton's icon lines up with the content edge; a Button cancels 16 px of its side room, so its label sits 4 px in from the edge and its box never leaves a tile or the phone's 16 px gutter (a 20 px bleed put Session's Shuffle past the screen, 10 Dec 2026). Screens never write a negative margin for that.
 - **IconButton** for an icon-only action; its label is required. **Check** for a session row's tick; **CheckMark** alone for a drawn tick (a library row already in the routine).
-- **Segmented** picks one of 2 to 4 values (length, sets, Month | Summary, the builder's Automatic | Manual, the library's tabs).
+- **Segmented** picks one of 2 to 4 values (length, sets, Month | Summary, the builder's Automatic | Manual, the library's tabs); it names its own radio group, so two copies on one page never clash.
 - **Row** is a tile that opens, picks or navigates: photo, an optional small label above the name (Train's "Last session"), the name (wraps when long: a library name is never cut), meta line, trailing chevron or tick or Tag; `selected` for the one shown in a desktop panel; `flat` inside a tile (the Vault's open row). Settings' "Your club" tile keeps its own heading line and stays a Link on `tileClass`. The builder's rows are `RoutineRow` (grip from the sortable list, 40 px photo, one-line name, meta with the ValueChip, ✕), the same piece the system page shows. **Tag** is the red mark on a row (DEFAULT).
 - **Field** is a labelled input with its error line; inputs are the one place with a border. **ValueChip** is a value picked inside a row.
 - **Tile**, **HeroTile** (navy), **Stat** (a number tile). Never a tile inside a tile: inside a white surface use `bg-sunken`.
@@ -72,10 +72,10 @@ Type steps (`tokens.css`): `clock`, `stat`, `display` (desktop titles, the hero'
 
 `scripts/check-design.mjs` (in `npm test`) refuses, in every file under `src/` outside `ui/`, `shell/`, `brand/` and the two composites it names:
 - a colour literal, a colour function, a palette class, a shadow, an arbitrary type, radius or tracking step, a `dark:` class;
-- a hand-written `<button>`, `<select>`, `<input>`, `<textarea>`, `<dialog>` or `<h1>`;
-- a `fixed` or `sticky` class.
+- a hand-written `<button>`, `<select>`, `<input>`, `<textarea>`, `<dialog>` or `<h1>`, or a `role="button"`;
+- a `fixed` or `sticky` class (the word, so a hand-set position too).
 
-Each hit prints `file:line`, the rule and the piece to use. There is no exemption file; fix the code or add the piece.
+Each hit prints `file:line`, the rule and the piece to use. A comment is exempt from the screen rules only. There is no exemption file; fix the code or add the piece.
 
 `scripts/check-design-visual.mjs <base> [--update]` signs in as the test user, screenshots `/system` at 375 and 1440 and compares with `tests/visual/`. Run it at every gate; `--update` only after a system change the owner has seen.
 

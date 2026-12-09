@@ -907,6 +907,9 @@ const flows = {
 
     await startSession(page, 30)
     ok(await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('session: header names the workout'))
+    // UI repair Finish (red on e18ed17 at 375: Shuffle's bleed put the page at 379 px, so iOS could pan it sideways)
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+    ok(scrollWidth <= width, t('session: the page is never wider than the screen (nothing to pan sideways)'), { scrollWidth, width }) // desktop keeps a scrollbar gutter: narrower is fine
     const shown = await clockText(page).innerText()
     ok(/^(30:00|29:5\d)$/.test(shown) && await seen(page.getByText('left', { exact: true })), t('session: clock counts down from 30:00'), shown)
     const names = await exerciseNames(page)
@@ -1045,6 +1048,19 @@ const flows = {
     await page.waitForURL(/\/progress\?day=/)
     const cardioDay = sheet(page).getByRole('listitem').filter({ hasText: cardio })
     ok(await seen(cardioDay) && /15 min$/.test((await cardioDay.innerText()).trim()), t('routine session: the Day sheet lists the cardio row with 15 min'), await cardioDay.innerText().catch(() => ''))
+    if (width < 1024) {
+      // Finish review R2 (red on e18ed17 at 375: on a two-exercise routine the END SESSION bar sat 320 px above the screen's bottom edge)
+      await call(page, 'POST', '/api/vault', { custom: true, origin: 'manual', name: 'Two moves', exercises: [{ name: 'Barbell Squat' }, { name: 'Leg Press' }] }) // clearVault() below removes it
+      await page.goto(`${base}/vault`)
+      await page.getByRole('button', { name: /^Two moves/ }).click()
+      await page.getByRole('button', { name: 'Start session' }).click()
+      await page.waitForURL(/\/workout/)
+      await tickButton(page, 0).waitFor()
+      const bar = await page.getByRole('button', { name: 'End session' }).evaluate((el) => ({ bottom: Math.round(el.closest('.sticky').getBoundingClientRect().bottom), screen: innerHeight }))
+      const cards = (await exerciseNames(page)).length
+      ok(cards === 2 && bar.bottom === bar.screen, t('session: END SESSION sits at the screen\'s bottom edge on a short routine (UI repair finish review R2)'), { ...bar, cards })
+      await endSession(page)
+    }
     await clearVault()
 
     ok(page.errors.length === 0, t('session: no page errors'), page.errors)
@@ -1398,6 +1414,17 @@ const flows = {
     // Red on production 6 Dec: every screen was painted in the system font (the Lato variable sat on <body>)
     const font = await paintedFont(page, 'h1')
     ok(font === 'Lato', t('the app is painted in Lato'), font)
+    if (width >= 1024) {
+      // Finish review R9 (red on e18ed17 in a headed Windows browser: body's overflow:hidden took the scrollbar away and the page jumped 15 px; headless has no scrollbar)
+      const clientWidth = () => page.evaluate(() => document.documentElement.clientWidth)
+      const widthBefore = await clientWidth()
+      await exerciseRows(page).first().click()
+      await sheet(page).waitFor()
+      const widthAfter = await clientWidth()
+      ok(widthAfter === widthBefore, t('exercises: the page keeps its width when the detail opens (UI repair finish review R9)'), { widthBefore, widthAfter })
+      await page.keyboard.press('Escape')
+      await sheetClosed(page)
+    }
 
     const tabs = page.getByRole('radiogroup', { name: 'Body group' })
     // Four tabs fit one row at every width (Addendum 1 A1.4.1)
@@ -1685,6 +1712,8 @@ const flows = {
     ok(await total() === '10 min · 1 exercise' && (await library.getByRole('button').filter({ hasText: 'Rowing, Stationary' }).getAttribute('aria-pressed')) === 'true', t('builder: rowing → 10 min · 1 exercise, marked as added'), await total())
     await tap('Lower', 'Barbell Squat')
     ok(await total() === '16 min · 2 exercises', t('builder: Barbell Squat → 16 min · 2 exercises'), await total())
+    // Finish review R1 (red on e18ed17 at 375: the hidden desktop copy of the tabs took the check, the bar showed none chosen)
+    ok(await tabs.getByRole('radio', { name: /^Lower/ }).isChecked(), t('builder: the tapped tab shows as chosen (UI repair finish review R1)'))
     for (const name of LEGS.slice(1)) await tap('Lower', name)
     ok(await total() === '34 min · 5 exercises', t('builder: the fifth → 34 min · 5 exercises'), await total())
     await snap(page, `w${width}-builder-library.png`)
@@ -1745,7 +1774,7 @@ const flows = {
     await toRoutine()
     // UI repair F13 (red on 8baf37f at 375: "Barbell Bench Press - Medium Grip" wrapped): every name in the list is one line
     const heights = await nameHeights(routine)
-    ok(heights.length === 11 && heights.every(([, h]) => h <= 26), t('builder: every exercise name fits one line (UI repair F13)'), heights)
+    ok(heights.length === 11 && heights.every(([, h]) => h <= 26), t('builder: every exercise name is drawn on one line, cut with an ellipsis when longer (UI repair F13, DESIGN §5)'), heights)
     for (const name of CARDIO) await b.getByLabel(`Minutes of ${name}`).selectOption('45')
     ok(await total() === '183 min · 11 exercises' && await seen(b.getByText('Keep it under 3 hours.')) && await save.isDisabled(), t('builder: over 180 min says "Keep it under 3 hours." and SAVE is off'), await total())
     await toLibrary()
@@ -1756,6 +1785,9 @@ const flows = {
     ok(await seen(question(page, 'Discard this routine?').getByRole('heading', { name: 'Discard this routine?' })), t('builder: Back on a new routine asks "Discard this routine?" in a sheet'))
     await discard(page)
     ok((await page.getByRole('button', { name: /^Row and legs/ }).count()) === 1 && (await vaultCount()) === 1, t('DISCARD: the builder closes, nothing stored'))
+    // Finish review R4 (red on e18ed17: the overlay closed under the still-open sheet, so focus fell to <body>)
+    const focused = await page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim().slice(0, 30)}`)
+    ok(focused === 'BUTTON New routine', t('DISCARD: focus returns to NEW ROUTINE (UI repair finish review R4)'), focused)
     ok((await page.evaluate(() => getComputedStyle(document.body).overflow)) !== 'hidden', t('builder: the page scrolls again once the builder is closed'))
     await page.getByRole('button', { name: 'New routine' }).click()
     await page.keyboard.press('Escape')
@@ -1906,6 +1938,8 @@ const flows = {
     ok((await b.getByRole('heading', { name: 'Length' }).count()) === 0 && (await roll.count()) === 0 && (await listed()).join() === 'Barbell Squat', t('manual: the list, no Length tile, no ROLL AGAIN (flow 30)'))
     await segment(modes, 'Automatic').click()
     ok(await seen(b.getByRole('heading', { name: 'Length' })) && (await listed()).join() === 'Barbell Squat' && (await lengths.getByRole('radio', { checked: true }).count()) === 0, t('manual → Automatic: the Length tile shows above the list; the list stays until a length is tapped'))
+    // Finish review R3 (red on e18ed17: SAVE was on and stored the list under Manual while the mode row said Automatic)
+    ok(await save.isDisabled(), t('manual → Automatic without a length: SAVE waits for a length (UI repair finish review R3)'))
     await segment(modes, 'Manual').click()
     ok((await b.getByRole('heading', { name: 'Length' }).count()) === 0 && (await listed()).join() === 'Barbell Squat', t('Automatic → Manual: the list stays, the Length tile goes'))
     await toLibrary()
@@ -1926,6 +1960,12 @@ const flows = {
     if (!phone) {
       // From lg the library is always beside the routine: adding by hand in Automatic switches the mode to Manual (U4.2 tenet 23)
       await page.getByRole('button', { name: 'New routine' }).click()
+      // Finish review R6 (red on e18ed17: the tabs sat inside the library's scroller and left the view with it)
+      const tabsY = async () => Math.round((await tabs.boundingBox()).y)
+      const tabsBefore = await tabsY()
+      await library.locator('ul').evaluate((ul) => { ul.closest('[class*="overflow-y-auto"]').scrollTop = 600 })
+      const tabsAfter = await tabsY()
+      ok(tabsAfter === tabsBefore, t('desktop: the library tabs stay put while the library scrolls (UI repair finish review R6)'), { tabsBefore, tabsAfter })
       await tap('Lower', 'Goblet Squat')
       ok(await modes.getByRole('radio', { name: 'Manual' }).isChecked() && (await b.getByRole('heading', { name: 'Length' }).count()) === 0, t('desktop: a hand-picked exercise in Automatic turns the mode to Manual'))
       await b.getByRole('button', { name: 'Back', exact: true }).click()
@@ -1942,7 +1982,7 @@ const flows = {
     }
     await toRoutine()
     const longHeights = await nameHeights(routine)
-    ok(longHeights.length === 20 && longHeights.every(([, h]) => h <= 26), t('builder: the 20 longest names in the library each fit one line (UI repair F13)'), longHeights.filter(([, h]) => h > 26))
+    ok(longHeights.length === 20 && longHeights.every(([, h]) => h <= 26), t('builder: the 20 longest names in the library each stay on one line (UI repair F13; a long name is cut, DESIGN §5)'), longHeights.filter(([, h]) => h > 26))
     await b.getByRole('button', { name: 'Back', exact: true }).click()
     await discard(page)
 
@@ -2143,11 +2183,13 @@ const flows = {
       ok(Math.abs(main.width - Math.min(width, 1200)) < 2 && noScroll && links === (nav ? 5 : 0), t(`desktop: ${name} fills the content width under the top bar`), { main: main.width, noScroll, links })
       await snap(page, `w${width}-desktop-${name.toLowerCase()}.png`)
     }
+    /** The layout viewport's width: the window less the scrollbar's room the frame keeps on desktop (scrollbar-gutter). */
+    const layoutWidth = () => page.evaluate(() => document.documentElement.getBoundingClientRect().width) // clientWidth ignores the gutter in headless
     /** An open sheet is a centred dialog, not a bottom sheet. */
     const centred = async (name) => {
       const d = await box(sheet(page))
       const { height } = page.viewportSize()
-      ok(Math.abs(d.x + d.width / 2 - width / 2) < 2 && Math.abs(d.y + d.height / 2 - height / 2) < 2 && d.width <= 450, t(`desktop: ${name} is a centred dialog`), d)
+      ok(Math.abs(d.x + d.width / 2 - (await layoutWidth()) / 2) < 2 && Math.abs(d.y + d.height / 2 - height / 2) < 2 && d.width <= 450, t(`desktop: ${name} is a centred dialog`), d)
     }
 
     // Train: the start panel left; the month line and the last session right
@@ -2196,7 +2238,7 @@ const flows = {
     const d = await box(detail)
     const photo = await box(detail.getByRole('img').first())
     const facts = await box(detail.getByText('Primary muscles', { exact: true }))
-    ok(Math.abs(d.x + d.width / 2 - width / 2) < 2 && d.width <= 1024 && d.y > 20 && leftOf(photo, facts) && (await detail.getByRole('radiogroup').count()) === 0,
+    ok(Math.abs(d.x + d.width / 2 - (await layoutWidth()) / 2) < 2 && d.width <= 1024 && d.y > 20 && leftOf(photo, facts) && (await detail.getByRole('radiogroup').count()) === 0,
       t('desktop: the exercise detail is a centred dialog, photos and steps left, facts right'), { d, photo, facts })
     await snap(page, `w${width}-desktop-exercise-detail.png`)
     await page.mouse.click(10, 10)
@@ -2218,7 +2260,7 @@ const flows = {
     await page.getByRole('button', { name: 'New routine' }).click()
     const builder = sheet(page)
     const [routineBox, libraryBox, dialogBox] = await Promise.all([box(builder.getByRole('region', { name: 'Routine' })), box(builder.getByRole('region', { name: 'Library' })), box(builder)])
-    ok(leftOf(routineBox, libraryBox) && Math.abs(dialogBox.x + dialogBox.width / 2 - width / 2) < 2 && !(await builder.getByRole('button', { name: 'Add exercises' }).isVisible()) && !(await builder.getByRole('button', { name: 'Done' }).isVisible()),
+    ok(leftOf(routineBox, libraryBox) && Math.abs(dialogBox.x + dialogBox.width / 2 - (await layoutWidth()) / 2) < 2 && !(await builder.getByRole('button', { name: 'Add exercises' }).isVisible()) && !(await builder.getByRole('button', { name: 'Done' }).isVisible()),
       t('desktop: the builder is centred, the routine left of the library, no ADD EXERCISES or DONE'), { routineBox, libraryBox, dialogBox })
     await snap(page, `w${width}-desktop-builder.png`)
     await page.keyboard.press('Escape')
@@ -2259,7 +2301,6 @@ const flows = {
     await clearSessions()
   },
 
-  /** The Finish journey (plan, Gate 3 and Finish): the whole app in one pass from an empty account, as its user goes. */
   /**
    * The design system's reference page (DESIGN.md §6, UI repair Phase 1): every piece renders, the top bar stays while
    * the page scrolls, an Overlay locks the page under it, a question is a sheet, the value chip is a chip.
@@ -2319,6 +2360,7 @@ const flows = {
     await ctx.close()
   },
 
+  /** The Finish journey (plan, Gate 3 and Finish): the whole app in one pass from an empty account, as its user goes. */
   async journey(browser, width, t) {
     await cleanup()
     const { ctx, page } = await newPage(browser, width)

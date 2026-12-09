@@ -27,7 +27,7 @@ export const useGroup = () => useState<Group>('upper')
 
 /** The four tabs with their counts (spec A1.4.1). In a TopBar's second row on the phone; beside the title from lg. */
 export function ExerciseTabs({ group, onChange }: { group: Group; onChange: (g: Group) => void }) {
-  return <Segmented className="lg:w-md" label="Body group" name="body-group" options={TABS} value={group} onChange={onChange} />
+  return <Segmented className="lg:w-md" label="Body group" options={TABS} value={group} onChange={onChange} />
 }
 
 /**

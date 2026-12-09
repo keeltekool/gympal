@@ -31,6 +31,7 @@ const SCREEN_RULES = [
   ['raw dialog in a screen (use Overlay, Sheet, ConfirmSheet)', /<dialog\b/],
   ['title outside the top bar (give Screen or Overlay a title)', /<h1\b/],
   ['fixed or sticky in a screen (bars come from TopBar and ActionBar)', /\b(?:fixed|sticky)\b/],
+  ['a clickable element that is not a control (use Button, IconButton, Row, TextLink)', /role=["']button["']/],
 ]
 
 const files = []
@@ -49,8 +50,9 @@ for (const file of files) {
   const inSystem = SYSTEM.some((s) => file.startsWith(s)) || file in COMPOSITE
   const rules = inSystem ? RULES : [...RULES, ...SCREEN_RULES]
   readFileSync(join(root, file), 'utf8').split('\n').forEach((line, i) => {
-    if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) return // a comment may name a rule
-    for (const [rule, re] of rules) {
+    // A comment may name a screen rule's word (fixed, <h1>); the colour and shape rules read comments too
+    const active = /^\s*(?:\/\/|\*|\/\*)/.test(line) ? RULES : rules
+    for (const [rule, re] of active) {
       const m = line.match(re)
       if (!m) continue
       hits++

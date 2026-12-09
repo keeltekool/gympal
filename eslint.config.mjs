@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The Livery starter builds in the push command's sandbox, not in the app
+    "livery/**",
   ]),
 ]);
 

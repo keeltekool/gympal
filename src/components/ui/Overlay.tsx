@@ -28,7 +28,11 @@ export function Overlay({ ref, title, bar, barOn, footer, onBack, onClosed, chil
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const close = () => dialog.current?.close()
+  /** A nested dialog (a ConfirmSheet) closes first, so focus walks back through it to the opener instead of falling to <body>. */
+  const close = () => {
+    dialog.current?.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close())
+    dialog.current?.close()
+  }
   const back = onBack ?? close
   const backdrop = useBackdropClose(dialog, back)
   useImperativeHandle(ref, () => ({ close }), [])
@@ -59,11 +63,17 @@ export function Overlay({ ref, title, bar, barOn, footer, onBack, onClosed, chil
   )
 }
 
-/** The scrolling part of an Overlay. Two side by side from lg (the builder) each scroll on their own. */
-export function OverlayBody({ className, children, ...props }: { className?: string; children: ReactNode; 'aria-label'?: string; role?: string }) {
+/**
+ * The scrolling part of an Overlay. Two side by side from lg (the builder) each scroll on their own. `head` stays above
+ * the scroller (the library's tabs from lg), so it never scrolls away with the content.
+ */
+export function OverlayBody({ head, className, children, ...props }: { head?: ReactNode; className?: string; children: ReactNode; 'aria-label'?: string; role?: string }) {
+  const scroller = 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
+  if (!head) return <div className={cn(scroller, className)} {...props}>{children}</div>
   return (
-    <div className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', className)} {...props}>
-      {children}
+    <div className={cn('flex min-h-0 flex-1 flex-col', className)} {...props}>
+      {head}
+      <div className={scroller}>{children}</div>
     </div>
   )
 }

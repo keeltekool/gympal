@@ -1,22 +1,25 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 /**
  * Picks one of 2-4 values (length 30 | 45 | 60, Month | Summary). Native radios underneath: arrow keys, focus and the
  * screen reader's "1 of 3" come with them. The chosen one is a navy pill; the track follows the surface (--inset).
  * A label may be a node (Exercises puts each group's count beside its name). `null`: nothing chosen yet (the builder's
- * Create automatically).
+ * Create automatically). The radios' group name is the component's own: two copies of one control on a page (the
+ * builder's tabs in the bar and in the library) never share it, or the hidden copy takes the check (finish review R1).
  */
-export function Segmented<T extends string | number>({ label, name, options, value, onChange, className }: {
+export function Segmented<T extends string | number>({ label, name: given, options, value, onChange, className }: {
   label: string
-  name: string
+  name?: string
   options: readonly { value: T; label: ReactNode }[]
   value: T | null
   onChange: (value: T) => void
   className?: string
 }) {
+  const own = useId()
+  const name = given ?? own
   return (
     <div role="radiogroup" aria-label={label} className={cn('flex gap-1 rounded-control bg-(--inset) p-1', className)}>
       {options.map((o) => (

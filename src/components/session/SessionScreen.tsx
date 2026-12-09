@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bookmark, Check, RefreshCw } from 'lucide-react'
-import { ActionBar } from '@/components/shell/ActionBar'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { HeroTile } from '@/components/ui/Tile'
@@ -180,7 +179,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
 
   return (
     <>
-      <Screen className="pb-3 lg:pb-12">
+      <Screen className="pb-3 lg:pb-12" footer={<Button size="lg" full onClick={openEnd}>End session</Button>} footerOn="phone">
         <HeroTile title={title} action={<div className="hidden lg:block"><Button onClick={openEnd}>End session</Button></div>}>
           <SessionClock startedAt={session.startedAt} duration={session.duration} />
           <div className="mt-3 flex items-center gap-3">
@@ -218,10 +217,6 @@ export function SessionScreen({ initial }: { initial: Session }) {
           ))}
         </ul>
       </Screen>
-
-      <ActionBar className="lg:hidden">
-        <Button size="lg" full onClick={openEnd}>End session</Button>
-      </ActionBar>
 
       <EndSheet
         open={endOpen}
