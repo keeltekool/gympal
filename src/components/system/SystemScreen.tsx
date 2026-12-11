@@ -5,7 +5,9 @@ import Image from 'next/image'
 import { Bookmark, ChevronDown, ChevronRight, Dices, GripVertical, RefreshCw, X } from 'lucide-react'
 import { BarText } from '@/components/shell/ActionBar'
 import { Screen } from '@/components/shell/Screen'
+import { StatusLine } from '@/components/shell/StatusLine'
 import { ActionRow } from '@/components/ui/ActionRow'
+import { Area } from '@/components/ui/Area'
 import { Button } from '@/components/ui/Button'
 import { Check } from '@/components/ui/Check'
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet'
@@ -17,6 +19,7 @@ import { Row } from '@/components/ui/Row'
 import { Segmented } from '@/components/ui/Segmented'
 import { Sheet } from '@/components/ui/Sheet'
 import { Stat } from '@/components/ui/Stat'
+import { StationList } from '@/components/ui/StationList'
 import { Tag } from '@/components/ui/Tag'
 import { HeroTile, Tile } from '@/components/ui/Tile'
 import { RoutineRow } from '@/components/vault/RoutineBuilder'
@@ -25,6 +28,7 @@ import { getExerciseByName } from '@/lib/exercises'
 import { MODE_OPTIONS } from '@/lib/routine'
 
 const BENCH = getExerciseByName('Barbell Bench Press - Medium Grip')!.localImages[0]
+const AREA = ['Barbell Bench Press - Medium Grip', 'Hack Squat', 'Rowing, Stationary'].map((name) => ({ file: getExerciseByName(name)!.localImages[0], alt: name }))
 const PHOTO = 'size-14 shrink-0 rounded-photo bg-sunken object-cover'
 
 /** A specimen: the piece's name, then the piece in its states. */
@@ -52,11 +56,12 @@ export function SystemScreen() {
   const [checked, setChecked] = useState(true)
   const [sheet, setSheet] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [question, setQuestion] = useState<'open' | 'working' | 'failed' | null>(null)
   const [overlay, setOverlay] = useState(false)
 
   return (
     <Screen title="System" bar={<Segmented label="Mode" name="system-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />} className="grid gap-10 pb-10 lg:grid-cols-2 lg:gap-x-8">
-      <Specimen name="Button" note="md beside text or inside a tile; lg alone in a bar or a sheet. No other size. bleed cancels the side room at a tile's edge.">
+      <Specimen name="Button" note="md beside text or inside a tile; lg alone in a bar or a sheet. No other size. bleed cancels the side room at a tile's edge. A tile's danger action beside its lesser action sits at the right edge.">
         <div className="flex flex-wrap items-center gap-2">
           <Button>Primary</Button>
           <Button variant="secondary">Secondary</Button>
@@ -69,6 +74,10 @@ export function SystemScreen() {
           <Button variant="text" bleed="start"><Bookmark />Bleed start</Button>
           <Button variant="secondary">On a tile</Button>
           <Button variant="text" bleed="end"><RefreshCw />Bleed end</Button>
+        </Tile>
+        <Tile className="flex items-center justify-between gap-2">
+          <Button variant="secondary">Lesser action</Button>
+          <Button variant="danger" bleed="end">Danger</Button>
         </Tile>
       </Specimen>
 
@@ -155,6 +164,26 @@ export function SystemScreen() {
         </Tile>
       </Specimen>
 
+      <Specimen name="Area" note="A gym's area: heading, text, 1 to 6 photos. Phone: a row that snaps sideways. From lg: text left, photos right, 3 across for 3, 5 or 6.">
+        <Area heading="Free weights" text="Two power racks on lifting platforms, Olympic benches, dumbbells and kettlebells." photos={AREA} />
+      </Specimen>
+
+      <Specimen name="StationList" note="A tile of grouped stations, then Not here: in grey. An empty group draws nothing.">
+        <StationList
+          title="Equipment"
+          groups={[
+            { name: 'Free weights', items: ['Barbells and a squat rack', 'Dumbbells', 'Kettlebells'] },
+            { name: 'Bars and benches', items: [] },
+            { name: 'Machines', items: ['Cable station with a lat pulldown', 'Leg press'] },
+          ]}
+          missing={['Smith machine', 'Dip bars']}
+        />
+      </Specimen>
+
+      <Specimen name="StatusLine" note="The one line above the sign-in card, shown once.">
+        <StatusLine>Your account is deleted.</StatusLine>
+      </Specimen>
+
       <Specimen name="ErrorLine and BarText" note="A failed action's line under its control; the ActionBar's status text.">
         <ErrorLine>Couldn&apos;t save. Check your connection.</ErrorLine>
         <Tile className="flex items-center justify-between gap-4">
@@ -167,6 +196,7 @@ export function SystemScreen() {
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setSheet(true)}>Open sheet</Button>
           <Button variant="secondary" onClick={() => setConfirm(true)}>Open question</Button>
+          <Button variant="secondary" onClick={() => setQuestion('open')}>Open question with a line</Button>
           <Button variant="secondary" onClick={() => setOverlay(true)}>Open overlay</Button>
         </div>
         <Sheet open={sheet} onClose={() => setSheet(false)} title="Membership">
@@ -177,6 +207,21 @@ export function SystemScreen() {
           </div>
         </Sheet>
         <ConfirmSheet open={confirm} title="Discard this routine?" confirm="Discard" cancel="Keep editing" onConfirm={() => setConfirm(false)} onCancel={() => setConfirm(false)} />
+        {/* The answer works for a second, then fails: the line, the working label and the error line */}
+        <ConfirmSheet
+          open={question !== null}
+          title="Delete your account?"
+          line="Your visits, routines, membership and settings are deleted. This can't be undone."
+          confirm="Delete account"
+          cancel="Keep my account"
+          working={question === 'working' ? 'Deleting…' : undefined}
+          error={question === 'failed' ? "Couldn't delete. Check your connection." : undefined}
+          onConfirm={() => {
+            setQuestion('working')
+            setTimeout(() => setQuestion('failed'), 1000)
+          }}
+          onCancel={() => setQuestion(null)}
+        />
         {overlay && (
           <Overlay
             title="New routine"

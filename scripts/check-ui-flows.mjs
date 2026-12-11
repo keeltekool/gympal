@@ -2335,7 +2335,7 @@ const flows = {
     await signIn(page, base)
     await page.goto(`${base}/system`)
     ok(await seen(page.getByRole('heading', { name: 'System', level: 1 })), t('system: the page opens with its title'))
-    for (const name of ['Button', 'IconButton', 'Segmented', 'Tag and ActionRow', 'Row', 'RoutineRow with a ValueChip', 'Check', 'Field', 'Tiles and Stat', 'Sheet, ConfirmSheet, Overlay'])
+    for (const name of ['Button', 'IconButton', 'Segmented', 'Tag and ActionRow', 'Row', 'RoutineRow with a ValueChip', 'Check', 'Field', 'Tiles and Stat', 'Area', 'StationList', 'StatusLine', 'Sheet, ConfirmSheet, Overlay'])
       ok(await page.getByRole('region', { name, exact: true }).isVisible(), t(`system: the ${name} specimen is on the page`))
     const bar = page.locator('header').filter({ has: page.getByRole('heading', { name: 'System', level: 1 }) })
     await page.evaluate(() => window.scrollTo(0, 600))
@@ -2351,10 +2351,22 @@ const flows = {
     ok(target.drawn === 36 && /-4px/.test(target.inset), t('system: a row IconButton draws 36 px with a 44 px target'), target)
     await snap(page, `w${width}-system.png`, { fullPage: true })
     // A question is a sheet
-    await page.getByRole('button', { name: 'Open question' }).click()
+    await page.getByRole('button', { name: 'Open question', exact: true }).click()
     const q = sheet(page)
     ok(await seen(q.getByRole('heading', { name: 'Discard this routine?' })) && await q.getByRole('button', { name: 'Discard' }).isVisible() && await q.getByRole('button', { name: 'Keep editing' }).isVisible(), t('system: ConfirmSheet opens as a sheet with both answers'))
     await q.getByRole('button', { name: 'Keep editing' }).click()
+    await sheetClosed(page)
+    // Spec update 5 (Task 4.1): a question with its line; while the answer works both answers are off and Escape keeps
+    // it open; a failed answer's line under the buttons
+    await page.getByRole('button', { name: 'Open question with a line' }).click()
+    ok(await seen(q.getByText('Your visits, routines, membership and settings are deleted.', { exact: false })), t('system: ConfirmSheet shows its line under the title'))
+    await q.getByRole('button', { name: 'Delete account' }).click()
+    const working = q.getByRole('button', { name: 'Deleting…' })
+    ok(await seen(working) && await working.isDisabled() && await q.getByRole('button', { name: 'Keep my account' }).isDisabled(), t('system: while the answer works the top button reads its working label and both are off'))
+    await page.keyboard.press('Escape')
+    ok(await q.isVisible(), t('system: Escape does not close a question while its answer works'))
+    ok(await seen(q.getByText("Couldn't delete. Check your connection.")) && await q.getByRole('button', { name: 'Delete account' }).isEnabled(), t('system: a failed answer shows its line and both answers again'))
+    await q.getByRole('button', { name: 'Keep my account' }).click()
     await sheetClosed(page)
     // An Overlay locks the page under it
     const before = await page.evaluate(() => scrollY)
