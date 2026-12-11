@@ -201,7 +201,7 @@ The 12 bodyweight exercises need nothing. Keila Vesiveski's stations reproduce t
 - The running-session copy in `localStorage` is cleared on sign-out and after a delete. A copy that belongs to another account is never sent: the server refuses a session id that is not the signed-in account's (today's behaviour, kept and tested).
 
 ### 5.6 Per-account caps (so one account cannot fill the database)
-- Routines in the Vault: 100. Visits: one running at a time (today), one hand-added visit per day (today). Over the routine cap the API answers 409 and the builder says `You have 100 routines. Delete one to save another.`
+- Routines in the Vault: 50 (owner, review page, 11 Dec 2026). Visits: one running at a time (today), one hand-added visit per day (today). Over the routine cap the API answers 409 and the builder says `You have 50 routines. Delete one to save another.`
 
 ### 5.7 How a gym joins the list (central)
 - Until a person's gym joins, they use Other gym (Medium). When it joins, they select it; nobody is moved automatically.
@@ -292,7 +292,7 @@ New:
 - Keila Keskus's photos are stored like Vesiveski's and used in the app the same way: "you scrape and store pictures etc in directory and use in app for keskus as you did for vesiväraa." (Collected in `docs/gyms/keila-keskus/`.)
 - A person whose gym is not listed picks **Other gym**: "B – yes – other too and this takes this Medium stance (define it somewhere) … just duplicate existing Vesiväraa under other as a site – meaning take the machinery default from there – but this other has 'blank' view in the app – just behind is Vesiväraa setup." (§4.3, §5.3)
 
-**Mine (how-level, stated for the review page):** a movement slot the gym cannot fill is left out; the routine cap is 100; deleting confirms identity through Clerk or a same-account Google sign-in; the account is created on the first request.
+**Mine (how-level, stated for the review page):** a movement slot the gym cannot fill is left out; the routine cap is 50 (owner's pick on the review page; options were 50, 100, 500); deleting confirms identity through Clerk or a same-account Google sign-in; the account is created on the first request.
 
 **Open:**
 - The copy lines in §4.
