@@ -36,6 +36,12 @@ test("Other gym is Medium: 0008 copies Keila Vesiveski's stations into it", () =
   assert.match(other ?? '', /SELECT 'other', 'generic', 'Other gym', stations, \d+ FROM gyms WHERE slug = 'keila-vesiveski'/)
 })
 
+test("0008's CHECK allows exactly the code's 20 station ids", () => {
+  const check = seed.match(/stations <@ ARRAY\[([^\]]*)\]::text\[\]/)
+  assert.ok(check, '0008 checks the stations')
+  assert.deepEqual(check[1].split(',').map((s) => s.trim().replace(/^\$t\$|\$t\$$/g, '')), STATIONS.map((s) => s.id))
+})
+
 test('canDo: bodyweight needs nothing, a missing station or an unknown name is a no', () => {
   assert.equal(canDo([], 'Pushups'), true)
   assert.equal(canDo(['barbell'], 'Barbell Bench Press - Medium Grip'), false)

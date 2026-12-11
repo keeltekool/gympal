@@ -9,12 +9,12 @@ export type Gym = typeof gyms.$inferSelect
 /** A row of the gym list. */
 export type GymRow = Pick<Gym, 'id' | 'slug' | 'kind' | 'brand' | 'name' | 'rowLine'>
 
-/** Every gym, in list order: real gyms by sort, then the generic one (Other gym) last (spec 4.2). */
+/** Every gym, in list order (sort; Other gym's is the last). */
 export async function listGyms(): Promise<GymRow[]> {
   return db
     .select({ id: gyms.id, slug: gyms.slug, kind: gyms.kind, brand: gyms.brand, name: gyms.name, rowLine: gyms.rowLine })
     .from(gyms)
-    .orderBy(sql`${gyms.kind} = 'generic'`, asc(gyms.sort), asc(gyms.name))
+    .orderBy(asc(gyms.sort), asc(gyms.name))
 }
 
 /** One gym's whole record, or null. */

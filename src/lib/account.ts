@@ -5,20 +5,26 @@ import { eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import { asLogin, db } from '@/db'
-import { accounts } from '@/db/schema'
+import { accounts, gyms } from '@/db/schema'
 
+/** The selected gym as the account carries it: enough for Settings' tile, the list's mark and the old address. */
+export type AccountGym = { id: string; slug: string; name: string; rowLine: string | null }
 /** The account and its selected gym (none yet on a first sign-in, or after a gym was removed centrally). */
-export type Account = { id: string; gymId: string | null }
+export type Account = { id: string; gym: AccountGym | null }
 
 /**
- * The person's account, made on their first request: an idempotent insert, then the row, in one transaction. Two first
- * requests at once (or with the Clerk webhook) make one row: the unique clerk_user_id makes the second insert wait for
- * the first and do nothing, and its select then sees the committed row.
+ * The person's account with its gym, made on their first request: an idempotent insert, then the row, in one
+ * transaction. Two first requests at once (or with the Clerk webhook) make one row: the unique clerk_user_id makes the
+ * second insert wait for the first and do nothing, and its select then sees the committed row.
  */
 export async function ensureAccount(clerkUserId: string): Promise<Account> {
   const [, [row]] = await asLogin(clerkUserId, [
     db.insert(accounts).values({ clerkUserId }).onConflictDoNothing({ target: accounts.clerkUserId }),
-    db.select({ id: accounts.id, gymId: accounts.gymId }).from(accounts).where(eq(accounts.clerkUserId, clerkUserId)),
+    db
+      .select({ id: accounts.id, gym: { id: gyms.id, slug: gyms.slug, name: gyms.name, rowLine: gyms.rowLine } })
+      .from(accounts)
+      .leftJoin(gyms, eq(gyms.id, accounts.gymId))
+      .where(eq(accounts.clerkUserId, clerkUserId)),
   ])
   return row
 }
@@ -32,8 +38,8 @@ export const signedInAccount = cache(async (): Promise<Account> => {
 
 /** An app page's account: one without a selected gym goes to Where do you train? first (spec 4.4: a gym decides every
  *  workout, no skip). */
-export const pageAccount = cache(async (): Promise<Account & { gymId: string }> => {
+export const pageAccount = cache(async (): Promise<Account & { gym: AccountGym }> => {
   const account = await signedInAccount()
-  if (!account.gymId) redirect('/welcome')
-  return { ...account, gymId: account.gymId }
+  if (!account.gym) redirect('/welcome')
+  return { ...account, gym: account.gym }
 })

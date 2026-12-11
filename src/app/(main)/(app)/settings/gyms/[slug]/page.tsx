@@ -17,5 +17,5 @@ export async function generateMetadata({ params }: Props) {
 export default async function GymPage({ params }: Props) {
   const [account, gym] = await Promise.all([pageAccount(), params.then((p) => gymOf(p.slug))])
   if (!gym) notFound()
-  return <GymView gym={gym} selected={gym.id === account.gymId} />
+  return <GymView gym={gym} selected={gym.id === account.gym.id} />
 }

@@ -12,6 +12,6 @@ export const metadata = { title: 'Where do you train? · GymPal 24/7' }
  */
 export default async function WelcomePage() {
   const [account, gyms] = await Promise.all([signedInAccount(), listGyms()])
-  if (account.gymId) redirect('/train')
+  if (account.gym) redirect('/train')
   return <WelcomeScreen gyms={gyms} />
 }

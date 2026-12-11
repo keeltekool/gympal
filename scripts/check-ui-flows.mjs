@@ -266,6 +266,13 @@ const call = (page, method, path, data) =>
     return { status: res.status, body: await res.json().catch(() => undefined) }
   }, [method, path, data])
 
+/** A locator's box (an empty one off screen); `a` left of `b`, side by side (sharing some height); `a` under `b`, aligned left. */
+const box = async (loc) => (await loc.first().boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
+const leftOf = (a, b) => a.width > 0 && b.width > 0 && a.x + a.width <= b.x + 1 && a.y < b.y + b.height && b.y < a.y + a.height
+const below = (a, b) => a.y >= b.y + b.height - 1 && Math.abs(a.x - b.x) < 2
+/** The page itself never scrolls sideways. */
+const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+
 const SQUATS = ['Barbell Squat', 'Goblet Squat', 'Leg Press']
 const CARDIO = ['Rowing, Stationary', 'Running, Treadmill', 'Bicycling, Stationary']
 /** The 22 exercises of Addendum 1 (A1.14): in the library, never in a generated workout. */
@@ -2179,10 +2186,6 @@ const flows = {
     await clearVault()
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
-    const box = async (loc) => (await loc.first().boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
-    /** `a` sits left of `b`, side by side (they share some height). */
-    const leftOf = (a, b) => a.width > 0 && b.width > 0 && a.x + a.width <= b.x + 1 && a.y < b.y + b.height && b.y < a.y + a.height
-    const below = (a, b) => a.y >= b.y + b.height - 1 && Math.abs(a.x - b.x) < 2
     /** The content is as wide as it gets (1200 px, spec §10), nothing scrolls sideways, the top bar shows, the tab bar not. */
     const frame = async (name, nav = true) => {
       const main = await box(page.locator('main'))
@@ -2581,10 +2584,6 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     const main = page.locator('main')
-    const box = async (loc) => (await loc.first().boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
-    const leftOf = (a, b) => a.width > 0 && b.width > 0 && a.x + a.width <= b.x + 1 && a.y < b.y + b.height && b.y < a.y + a.height
-    const below = (a, b) => a.y >= b.y + b.height - 1 && Math.abs(a.x - b.x) < 2
-    const noSideways = (p = page) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
     const lines = (text) => text.split('\n').map((x) => x.trim()).filter(Boolean).join(' | ')
     const rowsOf = async (p) => (await p.locator('main li').allInnerTexts()).map(lines)
     const navLinks = (p) => p.getByRole('navigation', { name: 'Main' }).getByRole('link').count()
@@ -2602,7 +2601,7 @@ const flows = {
       t('gyms: 24/7 Fitness with Keila Vesiveski (SELECTED) and Keila Keskus, then Other gym last, on its own, without a second line'), { sections, rows })
     const current = await main.locator('[aria-current="true"]').allInnerTexts()
     ok(current.length === 1 && current[0].startsWith('Keila Vesiveski'), t('gyms: only the selected gym\'s row is marked current'), current)
-    ok(await noSideways(), t('gyms: the list never scrolls sideways'))
+    ok(await noSideways(page), t('gyms: the list never scrolls sideways'))
     if (desktop) {
       const [v, k, o] = await Promise.all(['Keila Vesiveski', 'Keila Keskus', 'Other gym'].map((n) => box(main.getByRole('link', { name: new RegExp(`^${n}`) }))))
       ok(leftOf(v, k) && below(o, v) && Math.abs(v.width - k.width) < 2, t('gyms (desktop): two columns of rows, Other gym under them'), { v, k, o })
@@ -2642,7 +2641,7 @@ const flows = {
       ok(undrawn.length === 0, t(`gyms: ${g.name}: every photo has loaded`), undrawn)
       const selectButton = await main.getByRole('button', { name: 'Select this gym' }).count()
       ok(selectButton === (g === V ? 0 : 1), t(`gyms: ${g.name}: SELECT THIS GYM ${g === V ? 'is not shown on the selected gym' : 'is shown'}`), selectButton)
-      ok(await noSideways(), t(`gyms: ${g.name}: the page never scrolls sideways`))
+      ok(await noSideways(page), t(`gyms: ${g.name}: the page never scrolls sideways`))
       await page.evaluate(() => scrollTo(0, 0))
       await snap(page, `w${width}-gym-${g.slug}.png`, { fullPage: true })
     }

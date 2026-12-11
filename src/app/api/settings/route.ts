@@ -45,8 +45,7 @@ export async function PUT(req: Request) {
     case 'gymId': {
       const id = b.gymId
       if (!isId(id)) return badRequest('gymId must be a gym id')
-      if (!(await selectGym(accountId, id))) return notFound()
-      return json(await getSettings(accountId))
+      return (await selectGym(accountId, id)) ? json({ gymId: id }) : notFound()
     }
   }
   const start = b.membershipStart
