@@ -14,7 +14,7 @@ export const isId = (v: unknown): v is string => typeof v === 'string' && UUID.t
  *  routes to answer for themselves; this keeps every route honest. */
 export async function requireAccount(): Promise<string | NextResponse> {
   const { userId } = await auth()
-  return userId ? ensureAccount(userId) : json({ error: 'Unauthorized' }, { status: 401 })
+  return userId ? (await ensureAccount(userId)).id : json({ error: 'Unauthorized' }, { status: 401 })
 }
 
 /** The request's JSON body, or null when it is not JSON. */

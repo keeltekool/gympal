@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DURATIONS } from './durations.ts'
 import { createAutomatic, PLACE_OF, PLACE_ORDER, poolOf, type Place } from './automatic.ts'
-import { NOT_AT_CLUB } from './club.ts'
+// Keila Vesiveski lacks these (gyms/stations.test.ts proves its seeded stations say so); Phase 5 reads the gym's stations
+const NOT_AT_CLUB = ['Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises', 'Hyperextensions (Back Extensions)', 'Dips - Triceps Version']
 import { isCardioMinutes, MAX_EXERCISES, MAX_TOTAL, SETS_OPTIONS, toRows, totalMinutes } from './routine.ts'
 
 const catalog: { name: string; primaryMuscles: string[] }[] = JSON.parse(readFileSync(join(import.meta.dirname, 'exercise-catalog.json'), 'utf8'))

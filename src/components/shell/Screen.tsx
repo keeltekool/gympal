@@ -5,7 +5,7 @@ import { TopBar } from './TopBar'
 
 /**
  * A screen's frame (DESIGN.md): the TopBar with its title (or Train's logo), then the content centred up to 1200 px
- * with the app's side gutters, scrolling on the ground. `back` makes it a pushed page (Your club). `bar` is the
+ * with the app's side gutters, scrolling on the ground. `back` makes it a pushed page (the gym list, a gym's view). `bar` is the
  * TopBar's second row (`barOn="phone"` when desktop shows that control in the content). Session passes no title: its
  * hero is the header, so no bar, and the content clears the notch itself. `footer` is an ActionBar after the content
  * (Session's END SESSION): the screen becomes a column as tall as the screen, so the bar sits at the bottom edge on a

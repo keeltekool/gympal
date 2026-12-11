@@ -1,7 +1,37 @@
 // Mirrors the database. Schema changes are SQL files in drizzle/migrations applied by scripts/migrate.mjs;
 // never drizzle-kit push (it would drop what this file does not list).
 import { sql } from 'drizzle-orm'
-import { pgTable, text, integer, timestamp, boolean, json, uuid, date, index, uniqueIndex, check, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { pgTable, text, integer, timestamp, boolean, json, jsonb, uuid, date, index, uniqueIndex, check, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import type { Station } from '@/lib/gyms/stations'
+
+type Photo = { file: string; alt: string }
+
+/** Every gym in the app (Spec update 5, §5.1, migration 0008): central, written only by migrations; the app reads. */
+export const gyms = pgTable(
+  'gyms',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    slug: text('slug').notNull().unique(),
+    /** generic: Other gym, a blank view with the Medium stations behind it */
+    kind: text('kind', { enum: ['real', 'generic'] }).notNull(),
+    brand: text('brand'),
+    name: text('name').notNull(),
+    rowLine: text('row_line'),
+    placeLine: text('place_line'),
+    about: text('about'),
+    gettingIn: text('getting_in').array().notNull().default(sql`'{}'`),
+    phone: text('phone'),
+    phoneHours: text('phone_hours'),
+    email: text('email'),
+    hero: jsonb('hero').$type<Photo>(),
+    areas: jsonb('areas').$type<{ heading: string; text: string; photos: Photo[] }[]>().notNull().default(sql`'[]'`),
+    stations: text('stations').array().$type<Station[]>().notNull(),
+    sort: integer('sort').notNull().default(0),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (t) => [check('gyms_kind_check', sql`${t.kind} IN ('real', 'generic')`)],
+)
 
 /** One row per person (Spec update 5, §5.1; was user_settings): the login's pointer and the settings. Every row of
  *  personal data links here and goes with it (on delete cascade). */
@@ -16,6 +46,8 @@ export const accounts = pgTable(
     membershipPriceCents: integer('membership_price_cents'),
     defaultSets: integer('default_sets').notNull().default(3),
     defaultVaultId: uuid('default_vault_id').references((): AnyPgColumn => vaultWorkouts.id, { onDelete: 'set null' }),
+    /** The selected gym (0008); empty → Where do you train? */
+    gymId: uuid('gym_id').references(() => gyms.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
@@ -23,10 +55,10 @@ export const accounts = pgTable(
     check('accounts_membership_months_check', sql`${t.membershipMonths} BETWEEN 1 AND 24`),
     check('accounts_membership_price_check', sql`${t.membershipPriceCents} BETWEEN 0 AND 999999`),
     check('accounts_default_sets_check', sql`${t.defaultSets} BETWEEN 1 AND 3`),
+    index('accounts_gym_idx').on(t.gymId),
   ],
 )
 
-// workout_sessions and vault_workouts keep a nullable clerk_user_id until migration 0007 drops it; the app never uses it
 const owner = () => uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' })
 
 export const workoutSessions = pgTable(

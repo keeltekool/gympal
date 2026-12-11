@@ -12,7 +12,7 @@ export const metadata = { title: 'Progress · GymPal 24/7' }
  * Summary. With `?day=`, that day's detail is read alongside, so its sheet opens filled.
  */
 export default async function ProgressPage({ searchParams }: { searchParams: Promise<{ day?: string | string[] }> }) {
-  const accountId = await pageAccount()
+  const { id: accountId } = await pageAccount()
   const today = todayIn()
   const { day } = await searchParams
   const open = typeof day === 'string' && isPastDay(day) ? day : null

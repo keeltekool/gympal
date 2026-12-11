@@ -25,8 +25,13 @@ const SETS = SETS_OPTIONS.map((value) => ({ value, label: String(value) }))
 /** The settings saved on tap. */
 type Choice = 'defaultDuration' | 'defaultSets'
 
-/** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the club page's tile (U3.4), the account. */
-export function SettingsScreen({ settings: initial, email }: { settings: Settings; email: string | null }) {
+/** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the gym tile (Spec update 5,
+ *  4.1: the selected gym, opening the gym list), the account. */
+export function SettingsScreen({ settings: initial, gym, email }: {
+  settings: Settings
+  gym: { name: string; rowLine: string | null }
+  email: string | null
+}) {
   const { signOut } = useClerk()
   const router = useRouter()
   const [settings, setSettings] = useState(initial)
@@ -98,11 +103,11 @@ export function SettingsScreen({ settings: initial, email }: { settings: Setting
         </div>
       </Tile>
 
-      <Link href="/settings/club" className={cn(tileClass, 'focus-ring flex items-center gap-3 transition-colors hover:bg-sunken active:bg-sunken')}>
+      <Link href="/settings/gyms" className={cn(tileClass, 'focus-ring flex items-center gap-3 transition-colors hover:bg-sunken active:bg-sunken')}>
         <div className="min-w-0 flex-1">
-          <h2 className={heading}>Your club</h2>
-          <p className="mt-2 text-body-lg font-bold">Keila Vesiveski</p>
-          <p className="text-body text-muted">24/7 Fitness · Tallinna mnt 18</p>
+          <h2 className={heading}>Gym</h2>
+          <p className="mt-2 text-body-lg font-bold">{gym.name}</p>
+          {gym.rowLine && <p className="text-body text-muted">{gym.rowLine}</p>}
         </div>
         <ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />
       </Link>

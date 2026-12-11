@@ -7,22 +7,33 @@ import { cache } from 'react'
 import { asLogin, db } from '@/db'
 import { accounts } from '@/db/schema'
 
+/** The account and its selected gym (none yet on a first sign-in, or after a gym was removed centrally). */
+export type Account = { id: string; gymId: string | null }
+
 /**
- * The person's account id, made on their first request: an idempotent insert, then the row, in one transaction. Two first
+ * The person's account, made on their first request: an idempotent insert, then the row, in one transaction. Two first
  * requests at once (or with the Clerk webhook) make one row: the unique clerk_user_id makes the second insert wait for
  * the first and do nothing, and its select then sees the committed row.
  */
-export async function ensureAccount(clerkUserId: string): Promise<string> {
+export async function ensureAccount(clerkUserId: string): Promise<Account> {
   const [, [row]] = await asLogin(clerkUserId, [
     db.insert(accounts).values({ clerkUserId }).onConflictDoNothing({ target: accounts.clerkUserId }),
-    db.select({ id: accounts.id }).from(accounts).where(eq(accounts.clerkUserId, clerkUserId)),
+    db.select({ id: accounts.id, gymId: accounts.gymId }).from(accounts).where(eq(accounts.clerkUserId, clerkUserId)),
   ])
-  return row.id
+  return row
 }
 
-/** A server page's account id; signed out goes to sign-in. Once per request, however many components ask. */
-export const pageAccount = cache(async (): Promise<string> => {
+/** A server page's account, gym or not (Where do you train?); signed out goes to sign-in. Once per request. */
+export const signedInAccount = cache(async (): Promise<Account> => {
   const { userId } = await auth()
   if (!userId) redirect('/sign-in')
   return ensureAccount(userId)
+})
+
+/** An app page's account: one without a selected gym goes to Where do you train? first (spec 4.4: a gym decides every
+ *  workout, no skip). */
+export const pageAccount = cache(async (): Promise<Account & { gymId: string }> => {
+  const account = await signedInAccount()
+  if (!account.gymId) redirect('/welcome')
+  return { ...account, gymId: account.gymId }
 })

@@ -13,6 +13,8 @@ export type Settings = {
   membershipStart: string | null
   membershipMonths: number | null
   membershipPriceCents: number | null
+  /** The selected gym (Spec update 5); changed only through selectGym (src/lib/gyms/gyms.ts) */
+  gymId: string | null
 }
 export type SettingsChange =
   | { defaultDuration: Duration }
@@ -31,6 +33,7 @@ function fromRow(row?: typeof accounts.$inferSelect): Settings {
     membershipStart: row?.membershipStart ?? null,
     membershipMonths: row?.membershipMonths ?? null,
     membershipPriceCents: row?.membershipPriceCents ?? null,
+    gymId: row?.gymId ?? null,
   }
 }
 

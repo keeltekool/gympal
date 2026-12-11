@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
 import { createThrowaway, deleteThrowaway, signIn, signInAs, testUserId } from './test-user.mjs'
 import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth, today as todayIn } from '../src/lib/time.ts'
-import { CLUB, NOT_AT_CLUB } from '../src/lib/club.ts'
+import { equipment } from '../src/lib/gyms/stations.ts'
 import { PLACE_OF } from '../src/lib/automatic.ts'
 // The library's names (exercises.ts imports its JSON without an attribute, which plain Node refuses)
 const CATALOG = JSON.parse(readFileSync(join(import.meta.dirname, '../src/lib/exercise-catalog.json'), 'utf8'))
@@ -56,9 +56,14 @@ const accountOf = async (clerkUserId) =>
   (await sql`INSERT INTO accounts (clerk_user_id) VALUES (${clerkUserId}) ON CONFLICT (clerk_user_id) DO UPDATE SET clerk_user_id = EXCLUDED.clerk_user_id RETURNING id`)[0].id
 const A = await accountOf(uid)
 const O = await accountOf(OTHER)
-/** The test account's settings back to the defaults (the row stays: deleting it would delete its visits and routines). */
-const resetSettings = (id = A) => sql`UPDATE accounts SET default_duration = 45, default_sets = 3, default_vault_id = NULL, membership_start = NULL,
-  membership_months = NULL, membership_price_cents = NULL, updated_at = now() WHERE id = ${id}`
+/** The test account's settings back to the defaults, at Keila Vesiveski (or the gym given), the row kept: deleting it
+ *  would delete its visits and routines. */
+const resetSettings = (id = A, gym = 'keila-vesiveski') => sql`UPDATE accounts SET default_duration = 45, default_sets = 3, default_vault_id = NULL, membership_start = NULL,
+  membership_months = NULL, membership_price_cents = NULL, gym_id = (SELECT id FROM gyms WHERE slug = ${gym}), updated_at = now() WHERE id = ${id}`
+/** An account's selected gym, by slug (null: none). */
+const gymOf = async (id) => (await sql`SELECT g.slug FROM accounts a LEFT JOIN gyms g ON g.id = a.gym_id WHERE a.id = ${id}`)[0].slug
+/** Keila Vesiveski lacks these (src/lib/gyms/stations.test.ts proves its seeded stations say so). */
+const NOT_AT_CLUB = ['Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises', 'Hyperextensions (Back Extensions)', 'Dips - Triceps Version']
 
 const clearSessions = () => sql`DELETE FROM workout_sessions WHERE account_id IN (${A}, ${O})`
 const clearVault = () => sql`DELETE FROM vault_workouts WHERE account_id IN (${A}, ${O})`
@@ -2109,41 +2114,19 @@ const flows = {
     ok(bad.every((r) => r.status === 400), t('api: bad settings → 400 (a length and a membership at once too)'), bad.map((r) => r.status))
     await snap(page, `w${width}-settings.png`)
 
-    // Your club (Spec update 3, U3.4, flow 33): a tile after Membership opens the club page; Settings stays the active tab
+    // The gym tile (Spec update 5, 4.1; was Your club): after Membership, the selected gym's name and street, opening the
+    // gym list; Settings stays the active tab
     const headings = await page.locator('main h2').allInnerTexts()
-    ok(headings.join() === 'Default length,Sets per exercise,Membership,Your club,Account', t('club: the Your club tile sits after Membership, before Account'), headings)
-    const clubTile = page.getByRole('link', { name: /^Your club/ })
-    const clubTileText = (await clubTile.innerText().catch(() => '')).split('\n').map((s) => s.trim()).filter(Boolean).join(' | ')
-    ok(clubTileText === 'Your club | Keila Vesiveski | 24/7 Fitness · Tallinna mnt 18', t('club: the tile reads Your club, Keila Vesiveski, 24/7 Fitness · Tallinna mnt 18'), clubTileText)
-    await clubTile.click()
-    await page.waitForURL(/\/settings\/club$/)
-    const club = page.locator('main')
-    ok(await seen(page.getByRole('heading', { level: 1, name: CLUB.title })) && await seen(club.getByText(CLUB.subtitle, { exact: true })), t('club: the page opens with Keila Vesiveski and its address line'))
-    const clubHeadings = await club.locator('h2').allInnerTexts()
-    ok(clubHeadings.join() === ['Getting in', ...CLUB.areas.map((a) => a.heading), 'Not at this club'].join(), t('club: Getting in, the five areas in order, Not at this club'), clubHeadings)
-    const clubText = (await club.innerText()).replace(/\s+/g, ' ')
-    const copy = [CLUB.intro, ...CLUB.gettingIn, `${CLUB.phone} ${CLUB.phoneHours} · ${CLUB.email}`, ...CLUB.areas.map((a) => a.text), CLUB.notHere, CLUB.closing]
-    ok(copy.every((line) => clubText.includes(line)), t('club: every line of the copy, the closing line too'), copy.filter((line) => !clubText.includes(line)))
-    ok(await club.locator('a[href="tel:+37253096707"]').innerText() === CLUB.phone && await club.locator('a[href="mailto:info@24-7fitness.ee"]').innerText() === CLUB.email,
-      t('club: the number is a tel: link, the address a mailto: link'))
-    // Every photo with its alt text, drawn (the rows scroll sideways on the phone: each is scrolled to first, they load lazily)
-    const photos = club.locator('img')
-    const alts = await photos.evaluateAll((els) => els.map((e) => e.alt))
-    const wantAlts = [CLUB.hero, ...CLUB.areas.flatMap((a) => a.photos)].map((p) => p.alt)
-    ok(alts.join('|') === wantAlts.join('|'), t('club: 14 photos, each with its alt text'), alts)
-    const undrawn = []
-    for (let i = 0; i < alts.length; i++) {
-      await photos.nth(i).scrollIntoViewIfNeeded()
-      if (!(await until(() => photos.nth(i).evaluate((e) => e.complete && e.naturalWidth > 0)))) undrawn.push(alts[i])
-    }
-    ok(undrawn.length === 0, t('club: every photo has loaded'), undrawn)
-    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t('club: the page itself never scrolls sideways'))
+    ok(headings.join() === 'Default length,Sets per exercise,Membership,Gym,Account', t('gym tile: it sits after Membership, before Account'), headings)
+    const gymTile = page.getByRole('link', { name: /^Gym / })
+    const gymTileText = (await gymTile.innerText().catch(() => '')).split('\n').map((s) => s.trim()).filter(Boolean).join(' | ')
+    ok(gymTileText === 'Gym | Keila Vesiveski | Tallinna mnt 18', t('gym tile: it reads Gym, Keila Vesiveski, Tallinna mnt 18'), gymTileText)
+    await gymTile.click()
+    ok(await until(() => /\/settings\/gyms$/.test(page.url())) && await seen(page.getByRole('heading', { level: 1, name: 'Gyms' })), t('gym tile: a tap opens the gym list'), page.url())
     const nav = page.getByRole('navigation', { name: 'Main' }).filter({ visible: true })
-    ok(await nav.getByRole('link', { name: 'Settings', exact: true }).getAttribute('aria-current') === 'page', t('club: Settings stays the active tab'))
-    await page.evaluate(() => scrollTo(0, 0))
-    await snap(page, `w${width}-club.png`, { fullPage: true })
-    await page.getByRole('link', { name: 'Back' }).click() // in the top bar, outside main (UI repair)
-    ok(await until(() => /\/settings$/.test(page.url())) && await seen(page.getByRole('heading', { level: 1, name: 'Settings' })), t('club: Back returns to Settings'), page.url())
+    ok(await nav.getByRole('link', { name: 'Settings', exact: true }).getAttribute('aria-current') === 'page', t('gym list: Settings stays the active tab'))
+    await page.getByRole('link', { name: 'Back', exact: true }).click() // in the top bar, outside main (UI repair)
+    ok(await until(() => /\/settings$/.test(page.url())) && await seen(page.getByRole('heading', { level: 1, name: 'Settings' })), t('gym list: Back returns to Settings'), page.url())
 
     await page.getByRole('button', { name: 'Sign out' }).click()
     ok(await until(() => /\/sign-in/.test(page.url())), t('SIGN OUT → the sign-in page'), page.url())
@@ -2309,17 +2292,19 @@ const flows = {
     await centred('the membership sheet')
     await sheet(page).getByRole('button', { name: 'Cancel' }).click()
 
-    // Your club (U3.4): the header photo beside the intro, Getting in beside Not at this club, each area's text left of its photos in a row
-    await page.goto(`${base}/settings/club`)
+    // Keila Vesiveski's view (Spec update 5, 4.3; was Your club): the hero beside the about text, Getting in beside
+    // Equipment, each area's text left of its photos in a row
+    const [V] = await sql`SELECT * FROM gyms WHERE slug = 'keila-vesiveski'`
+    await page.goto(`${base}/settings/gyms/keila-vesiveski`)
     const img = (alt) => box(page.getByRole('img', { name: alt, exact: true }))
-    const [hero, intro, gettingIn, notHere] = await Promise.all([img(CLUB.hero.alt), box(page.getByText(CLUB.intro)),
-      box(page.getByRole('heading', { name: 'Getting in' })), box(page.getByRole('heading', { name: 'Not at this club' }))])
-    const freeWeights = CLUB.areas.find((a) => a.heading === 'Free weights')
+    const [hero, about, gettingIn, kit] = await Promise.all([img(V.hero.alt), box(page.getByText(V.about)),
+      box(page.getByRole('heading', { name: 'Getting in' })), box(page.getByRole('heading', { name: 'Equipment' }))])
+    const freeWeights = V.areas.find((a) => a.heading === 'Free weights')
     const [freeText, f0, f1, f2] = await Promise.all([box(page.getByText(freeWeights.text)), ...freeWeights.photos.map((p) => img(p.alt))])
-    ok(leftOf(hero, intro) && leftOf(gettingIn, notHere) && leftOf(freeText, f0) && leftOf(f0, f1) && leftOf(f1, f2),
-      t('desktop: the club page has the photo beside the intro, the two tiles side by side, area text left of its photos in a row'), { hero, intro, gettingIn, notHere, freeText, f0, f1, f2 })
-    await frame('Club')
-    await snap(page, `w${width}-desktop-club-full.png`, { fullPage: true })
+    ok(leftOf(hero, about) && leftOf(gettingIn, kit) && leftOf(freeText, f0) && leftOf(f0, f1) && leftOf(f1, f2),
+      t('desktop: a gym view has the photo beside the about text, the two tiles side by side, area text left of its photos in a row'), { hero, about, gettingIn, kit, freeText, f0, f1, f2 })
+    await frame('Gym')
+    await snap(page, `w${width}-desktop-gym-full.png`, { fullPage: true })
 
     ok(page.errors.length === 0, t('desktop: no page errors'), page.errors)
     await ctx.close()
@@ -2584,6 +2569,178 @@ const flows = {
     await cleanup()
   },
   /**
+   * Spec update 5, Phase 4 (plan Task 4.5): the gym list, the gym views from their records (sections, copy, equipment,
+   * every photo), selecting a gym (offline too), the API, the first run for an account without a gym (Where do you
+   * train?, no navigation), the old Your club address; the desktop compositions from 1024 (1440 and 1920).
+   */
+  async gyms(browser, width, t) {
+    await resetSettings()
+    const G = Object.fromEntries((await sql`SELECT * FROM gyms`).map((g) => [g.slug, g]))
+    const [V, K, OG] = [G['keila-vesiveski'], G['keila-keskus'], G.other]
+    const desktop = width >= 1024
+    const { ctx, page } = await newPage(browser, width)
+    await signIn(page, base)
+    const main = page.locator('main')
+    const box = async (loc) => (await loc.first().boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
+    const leftOf = (a, b) => a.width > 0 && b.width > 0 && a.x + a.width <= b.x + 1 && a.y < b.y + b.height && b.y < a.y + a.height
+    const below = (a, b) => a.y >= b.y + b.height - 1 && Math.abs(a.x - b.x) < 2
+    const noSideways = (p = page) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+    const lines = (text) => text.split('\n').map((x) => x.trim()).filter(Boolean).join(' | ')
+    const rowsOf = async (p) => (await p.locator('main li').allInnerTexts()).map(lines)
+    const navLinks = (p) => p.getByRole('navigation', { name: 'Main' }).getByRole('link').count()
+    const ROWS = [['Keila Vesiveski', 'Tallinna mnt 18'], ['Keila Keskus', 'Harju tn 2'], ['Other gym']]
+    const listOf = (selected) => ROWS.map((r) => [...r, ...(r[0] === selected ? ['SELECTED'] : [])].join(' | ')).join(' / ')
+    const LIST = listOf(null)
+    const marked = (rows, name) => rows.join(' / ') === listOf(name)
+
+    // The list (spec 4.2)
+    await page.goto(`${base}/settings/gyms`)
+    ok(await seen(page.getByRole('heading', { level: 1, name: 'Gyms' })), t('gyms: the list opens, titled Gyms'))
+    const sections = await main.locator('section').evaluateAll((els) => els.map((e) => [e.querySelector('h2')?.innerText, e.querySelectorAll('li').length]))
+    let rows = await rowsOf(page)
+    ok(JSON.stringify(sections) === '[["24/7 Fitness",2]]' && marked(rows, 'Keila Vesiveski'),
+      t('gyms: 24/7 Fitness with Keila Vesiveski (SELECTED) and Keila Keskus, then Other gym last, on its own, without a second line'), { sections, rows })
+    const current = await main.locator('[aria-current="true"]').allInnerTexts()
+    ok(current.length === 1 && current[0].startsWith('Keila Vesiveski'), t('gyms: only the selected gym\'s row is marked current'), current)
+    ok(await noSideways(), t('gyms: the list never scrolls sideways'))
+    if (desktop) {
+      const [v, k, o] = await Promise.all(['Keila Vesiveski', 'Keila Keskus', 'Other gym'].map((n) => box(main.getByRole('link', { name: new RegExp(`^${n}`) }))))
+      ok(leftOf(v, k) && below(o, v) && Math.abs(v.width - k.width) < 2, t('gyms (desktop): two columns of rows, Other gym under them'), { v, k, o })
+    }
+    await snap(page, `w${width}-gyms-list.png`)
+
+    // The two real gyms' views, from their records (spec 4.3)
+    const MISSING = {
+      'keila-vesiveski': 'Not here: Dip bars · Back extension bench · Leg extension machine · Leg curl machine · Calf raise machine',
+      'keila-keskus': 'Not here: Dip bars · Back extension bench · Smith machine · Hack squat machine · Calf raise machine · Pec fly machine',
+    }
+    for (const g of [V, K]) {
+      await page.goto(`${base}/settings/gyms/${g.slug}`)
+      ok(await seen(page.getByRole('heading', { level: 1, name: g.name })), t(`gyms: ${g.name}'s view opens with its name`))
+      const heads = await main.locator('h2').allInnerTexts()
+      ok(heads.join() === ['Getting in', ...g.areas.map((a) => a.heading), 'Equipment'].join(), t(`gyms: ${g.name}: Getting in, its ${g.areas.length} areas in order, Equipment`), heads)
+      const text = (await main.innerText()).replace(/\s+/g, ' ')
+      const e = equipment(g.stations)
+      const copy = [`${g.brand} · ${g.place_line}`, g.about, ...g.getting_in, `${g.phone}${g.phone_hours ? ` ${g.phone_hours}` : ''} · ${g.email}`,
+        ...g.areas.map((a) => a.text), ...e.groups.filter((x) => x.items.length).map((x) => x.items.join(' · ')), MISSING[g.slug], 'GymPal picks your workouts from this equipment.']
+      ok(copy.every((line) => text.includes(line)), t(`gyms: ${g.name}: every line of its record, its equipment and Not here`), copy.filter((line) => !text.includes(line)))
+      const groups = await main.locator('dt').allInnerTexts()
+      ok(groups.join() === e.groups.filter((x) => x.items.length).map((x) => x.name).join(), t(`gyms: ${g.name}: the equipment groups it has, in order`), groups)
+      ok(await main.locator(`a[href="tel:${g.phone.replaceAll(' ', '')}"]`).innerText() === g.phone && await main.locator(`a[href="mailto:${g.email}"]`).innerText() === g.email,
+        t(`gyms: ${g.name}: the number is a tel: link, the address a mailto: link`))
+      const want = [g.hero, ...g.areas.flatMap((a) => a.photos)]
+      const photos = main.locator('img')
+      const alts = await photos.evaluateAll((els) => els.map((x) => x.alt))
+      ok(alts.join('|') === want.map((p) => p.alt).join('|'), t(`gyms: ${g.name}: ${want.length} photos, each with its alt text`), alts)
+      const statuses = await Promise.all(want.map((p) => page.request.get(`${base}${p.file}`).then((r) => r.status(), () => 0)))
+      ok(statuses.every((x) => x === 200), t(`gyms: ${g.name}: every photo file answers 200`), want.filter((_, i) => statuses[i] !== 200).map((p) => p.file))
+      const undrawn = []
+      for (let i = 0; i < alts.length; i++) {
+        await photos.nth(i).scrollIntoViewIfNeeded()
+        if (!(await until(() => photos.nth(i).evaluate((x) => x.complete && x.naturalWidth > 0)))) undrawn.push(alts[i])
+      }
+      ok(undrawn.length === 0, t(`gyms: ${g.name}: every photo has loaded`), undrawn)
+      const selectButton = await main.getByRole('button', { name: 'Select this gym' }).count()
+      ok(selectButton === (g === V ? 0 : 1), t(`gyms: ${g.name}: SELECT THIS GYM ${g === V ? 'is not shown on the selected gym' : 'is shown'}`), selectButton)
+      ok(await noSideways(), t(`gyms: ${g.name}: the page never scrolls sideways`))
+      await page.evaluate(() => scrollTo(0, 0))
+      await snap(page, `w${width}-gym-${g.slug}.png`, { fullPage: true })
+    }
+    if (desktop) { // Keskus: the hero beside the about text and the button under it, the tiles side by side, 6 photos 3 across
+      const img = (alt) => box(main.getByRole('img', { name: alt, exact: true }))
+      const machines = K.areas.find((a) => a.heading === 'Machines')
+      const [hero, about, button, gettingIn, kit, mText, ...m] = await Promise.all([img(K.hero.alt), box(main.getByText(K.about)), box(main.getByRole('button', { name: 'Select this gym' })),
+        box(main.getByRole('heading', { name: 'Getting in' })), box(main.getByRole('heading', { name: 'Equipment' })), box(main.getByText(machines.text)), ...machines.photos.map((p) => img(p.alt))])
+      ok(leftOf(hero, about) && below(button, about) && leftOf(gettingIn, kit) && leftOf(mText, m[0]) && leftOf(m[0], m[1]) && leftOf(m[1], m[2]) && below(m[3], m[0]),
+        t('gyms (desktop): Keila Keskus: hero beside the about text with the button under it, the tiles side by side, six photos 3 across'), { hero, about, button, gettingIn, kit, mText, m0: m[0], m3: m[3] })
+    }
+
+    // Other gym (spec 4.3): blank, its name and the button; the Medium stations stay behind it
+    await page.goto(`${base}/settings/gyms/other`)
+    ok(await seen(page.getByRole('heading', { level: 1, name: 'Other gym' })) && (await main.innerText()).trim() === 'SELECT THIS GYM'
+      && await main.locator('img, h2').count() === 0, t('gyms: Other gym\'s view is blank: its name and SELECT THIS GYM'), await main.innerText())
+    if (desktop) {
+      const b = await box(main.getByRole('button', { name: 'Select this gym' }))
+      ok(Math.abs(b.width - 448) < 2, t('gyms (desktop): Other gym\'s button keeps a real gym view\'s width (448 px)'), b)
+    }
+    ok(JSON.stringify(OG.stations) === JSON.stringify(V.stations), t('gyms: Other gym holds Keila Vesiveski\'s stations (Medium)'), OG.stations)
+    await snap(page, `w${width}-gym-other.png`)
+
+    // The API (spec §8): every gym and the selected one; an unknown gym is 404, not an id is 400, nothing changes
+    const listed = await call(page, 'GET', '/api/gyms')
+    ok(listed.status === 200 && listed.body.gyms.map((g) => g.slug).join() === 'keila-vesiveski,keila-keskus,other' && listed.body.selected === V.id,
+      t('api: GET /api/gyms lists the three gyms in order and the selected one'), listed)
+    const bad = [await call(page, 'PUT', '/api/settings', { gymId: '00000000-0000-4000-8000-000000000000' }), await call(page, 'PUT', '/api/settings', { gymId: 'keila-keskus' })]
+    ok(bad[0].status === 404 && bad[1].status === 400 && (await gymOf(A)) === 'keila-vesiveski', t('api: PUT gymId of no gym → 404, not an id → 400, the gym unchanged'), bad.map((r) => r.status))
+
+    // Selecting (spec §6.2): offline says so and nothing moves; then the list with the mark moved, kept on reload
+    await page.goto(`${base}/settings/gyms/keila-keskus`)
+    await ctx.setOffline(true)
+    await main.getByRole('button', { name: 'Select this gym' }).click()
+    ok(await seen(main.getByText("Couldn't save. Check your connection.")) && /keila-keskus$/.test(page.url()) && (await gymOf(A)) === 'keila-vesiveski',
+      t('gyms: SELECT THIS GYM offline shows the line and changes nothing'), page.url())
+    await backOnline(ctx, page)
+    await main.getByRole('button', { name: 'Select this gym' }).click()
+    ok(await until(() => /\/settings\/gyms$/.test(page.url())) && await until(async () => marked(await rowsOf(page), 'Keila Keskus')) && (await gymOf(A)) === 'keila-keskus',
+      t('gyms: SELECT THIS GYM returns to the list with SELECTED on Keila Keskus'), await rowsOf(page))
+    await page.reload()
+    ok(await until(async () => marked(await rowsOf(page), 'Keila Keskus')), t('gyms: a reload keeps Keila Keskus selected'), await rowsOf(page))
+    await page.getByRole('link', { name: 'Back', exact: true }).click()
+    await page.waitForURL(/\/settings$/)
+    const tile = lines(await page.getByRole('link', { name: /^Gym / }).innerText())
+    ok(tile === 'Gym | Keila Keskus | Harju tn 2', t('gyms: Settings\' gym tile reads Keila Keskus'), tile)
+    await page.getByRole('link', { name: /^Gym / }).click()
+    await main.getByRole('link', { name: /^Keila Vesiveski/ }).click()
+    await main.getByRole('button', { name: 'Select this gym' }).click()
+    ok(await until(() => /\/settings\/gyms$/.test(page.url())) && await until(async () => marked(await rowsOf(page), 'Keila Vesiveski')) && (await gymOf(A)) === 'keila-vesiveski',
+      t('gyms: back to Keila Vesiveski, the mark with it'), await rowsOf(page))
+
+    // The old address (spec §7) and an unknown gym
+    await page.goto(`${base}/settings/club`)
+    ok(await until(() => /\/settings\/gyms\/keila-vesiveski$/.test(page.url())), t('gyms: /settings/club opens the selected gym\'s view'), page.url())
+    const unknown = await page.goto(`${base}/settings/gyms/no-such-gym`)
+    ok(unknown.status() === 404 && await seen(page.getByRole('heading', { name: 'Page not found' })), t('gyms: an unknown gym is the not-found page (404)'), unknown.status())
+    ok(page.errors.length === 0, t('gyms: no page errors'), page.errors)
+    await ctx.close()
+
+    // The first run (spec 4.4): an account without a gym (test account B) reaches nothing but Where do you train?
+    const B = await accountOf(await testUserId('b'))
+    await sql`UPDATE accounts SET gym_id = NULL WHERE id = ${B}`
+    const b = await newPage(browser, width)
+    await signIn(b.page, base, 'b')
+    const landed = []
+    for (const path of ['/train', '/vault', '/progress', '/settings', '/settings/gyms', '/workout']) {
+      await b.page.goto(`${base}${path}`)
+      landed.push(new URL(b.page.url()).pathname)
+    }
+    ok(landed.every((p) => p === '/welcome'), t('gyms: without a gym, Train, Vault, Progress, Settings, the gym list and Session all open Where do you train?'), landed)
+    const welcome = b.page.locator('main')
+    ok(await seen(b.page.getByRole('heading', { level: 1, name: 'Where do you train?' })) && await b.page.getByRole('link', { name: 'Back', exact: true }).count() === 0 && await navLinks(b.page) === 0,
+      t('gyms: Where do you train? has no back arrow and no navigation'))
+    rows = await rowsOf(b.page)
+    ok(rows.join(' / ') === LIST, t('gyms: Where do you train? lists the gyms, nothing marked'), rows)
+    ok(await noSideways(b.page), t('gyms: Where do you train? never scrolls sideways'))
+    if (desktop) {
+      const [v, k, o] = await Promise.all(['Keila Vesiveski', 'Keila Keskus', 'Other gym'].map((n) => box(welcome.getByRole('button', { name: new RegExp(`^${n}`) }))))
+      ok(leftOf(v, k) && below(o, v), t('gyms (desktop): Where do you train? is two columns of rows, Other gym under them'), { v, k, o })
+    }
+    await snap(b.page, `w${width}-welcome.png`)
+    await b.ctx.setOffline(true)
+    await welcome.getByRole('button', { name: /^Other gym/ }).click()
+    ok(await seen(welcome.getByText("Couldn't save. Check your connection.")) && /\/welcome$/.test(b.page.url()) && (await gymOf(B)) === null,
+      t('gyms: a pick offline shows the line, nothing moves'), b.page.url())
+    await backOnline(b.ctx, b.page)
+    await welcome.getByRole('button', { name: /^Other gym/ }).click()
+    ok(await until(() => /\/train$/.test(b.page.url())) && await seen(b.page.getByRole('button', { name: 'Start session' })) && (await gymOf(B)) === 'other',
+      t('gyms: picking Other gym selects it and opens Train'), b.page.url())
+    await b.page.goto(`${base}/welcome`)
+    ok(await until(() => /\/train$/.test(b.page.url())), t('gyms: with a gym, Where do you train? goes to Train'), b.page.url())
+    ok(b.page.errors.length === 0, t('gyms: no page errors (first run)'), b.page.errors)
+    await b.ctx.close()
+    await resetSettings(B, 'keila-keskus') // spec §15: the second test account sits at Keila Keskus
+  },
+
+  /**
    * Spec update 5 (plan Task 3.5): two real accounts never see each other's rows on any screen or route, the database
    * refuses it too, parallel first requests make one account, and every table holding personal data has row-level
    * security and a cascade link to accounts. Once per run.
@@ -2593,7 +2750,7 @@ const flows = {
     const clearB = async () => {
       await sql`DELETE FROM workout_sessions WHERE account_id = ${B}`
       await sql`DELETE FROM vault_workouts WHERE account_id = ${B}`
-      await resetSettings(B)
+      await resetSettings(B, 'keila-keskus') // spec §15: the second test account sits at Keila Keskus
     }
     await clearB()
     if (width !== widths[0]) { // the cap's line on the screens at every width; the rest once per run

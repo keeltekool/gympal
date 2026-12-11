@@ -21,6 +21,8 @@ const [c] = await q(`SELECT
   (SELECT count(*)::int FROM vault_workouts WHERE ${own.col} = $1) AS routines`, [own.val])
 const [st] = await q(`SELECT default_duration, default_sets, default_vault_id IS NOT NULL AS has_default, membership_start::text, membership_months, membership_price_cents FROM ${settingsTable} WHERE clerk_user_id = $1`, [owner.id])
 const linked = acct ? (await q(`SELECT (SELECT count(*)::int FROM workout_sessions WHERE account_id = $1) AS sessions, (SELECT count(*)::int FROM vault_workouts WHERE account_id = $1) AS routines`, [acct]))[0] : null
+// The selected gym, from 0008 on (Spec update 5: the owner's move puts him on Keila Vesiveski)
+const gym = acct && (await has('accounts', 'gym_id')) ? (await q(`SELECT g.slug FROM accounts a LEFT JOIN gyms g ON g.id = a.gym_id WHERE a.id = $1`, [acct]))[0].slug : undefined
 const [tot] = await q(`SELECT (SELECT count(*)::int FROM workout_sessions) s, (SELECT count(*)::int FROM workout_exercises) e, (SELECT count(*)::int FROM vault_workouts) v, (SELECT count(*)::int FROM ${settingsTable}) a`)
-console.log(JSON.stringify({ at: new Date().toISOString(), table: settingsTable, by: own.col, owner: c, settings: st, linkedToAccount: linked, totals: tot }))
+console.log(JSON.stringify({ at: new Date().toISOString(), table: settingsTable, by: own.col, owner: c, settings: st, gym, linkedToAccount: linked, totals: tot }))
 await p.end()
