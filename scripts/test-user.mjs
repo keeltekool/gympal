@@ -47,11 +47,24 @@ export async function signInAs(page, base, userId) {
   })
   await page.goto(`${base}/sign-in`)
   await page.waitForFunction(() => window.Clerk?.loaded && window.Clerk.client)
-  await page.evaluate(async (ticket) => {
-    const res = await window.Clerk.client.signIn.create({ strategy: 'ticket', ticket })
-    if (res.status !== 'complete') throw new Error(`ticket sign-in: ${res.status}`)
-    await window.Clerk.setActive({ session: res.createdSessionId })
-  }, token)
+  // setActive makes Clerk navigate once more after it resolves (a handshake on /sign-in, sometimes on to /train): return
+  // only once the page has been still for 600 ms, or the caller's own goto is interrupted (measured 11 Dec 2026: a
+  // navigation 100 ms after setActive in 3 of 3 sign-ins; the session flow crashed on it on production)
+  let last = Date.now()
+  const moved = (frame) => { if (frame === page.mainFrame()) last = Date.now() }
+  page.on('framenavigated', moved)
+  try {
+    await page.evaluate(async (ticket) => {
+      const res = await window.Clerk.client.signIn.create({ strategy: 'ticket', ticket })
+      if (res.status !== 'complete') throw new Error(`ticket sign-in: ${res.status}`)
+      await window.Clerk.setActive({ session: res.createdSessionId })
+    }, token)
+    last = Date.now()
+    while (Date.now() - last < 600) await page.waitForTimeout(100)
+    await page.waitForLoadState('load')
+  } finally {
+    page.off('framenavigated', moved)
+  }
 }
 
 /** Signs the page in as test account A, or B. */
