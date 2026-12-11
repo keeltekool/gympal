@@ -1,8 +1,9 @@
 // The Vault (spec 4.9, A1.4.3, A1.5): workouts saved from a session and routines built by hand. Every statement
-// filters on the account and runs as it (src/db: row-level security). What a row stores came from a phone, so it is read through the catalog: only an
-// exercise's name, a cardio row's minutes and a saved row's sets × reps are taken, each checked against its range.
+// filters on the account and runs as it (row-level security, src/db). What a row stores came from a phone, so it is
+// read through the catalog: only an exercise's name, a cardio row's minutes and a saved row's sets × reps are taken,
+// each checked against its range.
 import { and, desc, eq, sql } from 'drizzle-orm'
-import { asAccount, db, oneAs } from '@/db'
+import { asAccount, db, lockAccount, oneAs } from '@/db'
 import { accounts, vaultWorkouts as v } from '@/db/schema'
 import { getExerciseByName, isCardio } from './exercises'
 import {
@@ -34,8 +35,9 @@ function readRows(stored: unknown, sets: Sets | null): Row[] {
 }
 
 const mine = (accountId: string, id: string) => and(eq(v.id, id), eq(v.accountId, accountId))
-const lock = (accountId: string) => db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${accountId}))`)
 /** Under the cap, read behind the lock so two saves at once cannot pass it. */
+/** The saved workout, or 'full' when the cap refused it, or null. */
+const atCap = (found: VaultWorkout | undefined, rows: unknown[]) => found ?? (rows.length >= MAX_ROUTINES ? 'full' as const : null)
 const roomFor = (accountId: string) => sql`(SELECT count(*) FROM ${v} WHERE ${v.accountId} = ${accountId}) < ${MAX_ROUTINES}`
 // Newest first; the id breaks a tie, so "the oldest" is always the same row
 const workoutsOf = (accountId: string) => db.select().from(v).where(eq(v.accountId, accountId)).orderBy(desc(v.createdAt), desc(v.id))
@@ -115,7 +117,7 @@ export async function writeRoutine(accountId: string, input: Record<string, unkn
   const values = { name, duration: total, exercises: sql`${stored}::json`, custom: true }
   const twin = and(eq(v.accountId, accountId), eq(v.name, name), eq(v.custom, true), eq(v.origin, origin), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
   const [, , rows, [after]] = await asAccount(accountId, [
-    lock(accountId),
+    lockAccount(accountId),
     id
       ? db.update(v).set(values).where(mine(accountId, id))
       : db.execute(sql`INSERT INTO ${v} (account_id, name, duration, exercises, custom, origin)
@@ -126,8 +128,8 @@ export async function writeRoutine(accountId: string, input: Record<string, unkn
   // The edited workout, or the newest built one with this name, list and origin (the one just added, or its twin)
   const want = JSON.stringify(toRows(items, setsOf(after)))
   const same = (w: VaultWorkout) => w.custom && w.origin === origin && w.name === name && JSON.stringify(w.exercises) === want
-  const found = toList(rows, after).find(id ? (w) => w.id === id : same)
-  return !found && !id && rows.length >= MAX_ROUTINES ? 'full' : found
+  const list = toList(rows, after)
+  return id ? list.find((w) => w.id === id) : atCap(list.find(same), rows)
 }
 
 /**
@@ -149,14 +151,14 @@ export async function saveToVault(accountId: string, input: Record<string, unkno
   const stored = JSON.stringify(rows)
   const snapshot = and(eq(v.accountId, accountId), eq(v.name, name), eq(v.duration, duration), eq(v.custom, false), sql`${v.exercises}::jsonb = ${stored}::jsonb`)
   const [, , rowsAfter, [st]] = await asAccount(accountId, [
-    lock(accountId),
+    lockAccount(accountId),
     // Made by the app, so it sits under Automatic (U3.5)
     db.execute(sql`INSERT INTO ${v} (account_id, name, duration, exercises, origin)
       SELECT ${accountId}, ${name}, ${duration}, ${stored}::json, 'automatic' WHERE NOT EXISTS (SELECT 1 FROM ${v} WHERE ${snapshot}) AND ${roomFor(accountId)}`),
     workoutsOf(accountId),
     settingsOf(accountId),
   ])
-  return toList(rowsAfter, st).find(same) ?? (rowsAfter.length >= MAX_ROUTINES ? 'full' : null)
+  return atCap(toList(rowsAfter, st).find(same), rowsAfter)
 }
 
 /** Deletes one of the account's saved workouts; another user's id changes nothing (spec §9, finding C7). */

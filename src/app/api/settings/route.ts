@@ -8,9 +8,8 @@ import { isMine } from '@/lib/vault'
 
 /** Default length, sets per exercise, the default workout and the membership. */
 export async function GET() {
-  const account = await requireAccount()
-  if (account instanceof Response) return account
-  const accountId = account.id
+  const accountId = await requireAccount()
+  if (typeof accountId !== 'string') return accountId
   return json(await getSettings(accountId))
 }
 
@@ -21,9 +20,8 @@ const KINDS = ['defaultDuration', 'defaultSets', 'defaultVaultId', 'membershipSt
  * (404 when that workout is not the account's) or `{ membershipStart, membershipMonths, membershipPriceCents }`.
  */
 export async function PUT(req: Request) {
-  const account = await requireAccount()
-  if (account instanceof Response) return account
-  const accountId = account.id
+  const accountId = await requireAccount()
+  if (typeof accountId !== 'string') return accountId
   const b = (await body(req)) ?? {}
   const kinds = KINDS.filter((k) => k in b)
   if (kinds.length !== 1) return badRequest('send one of defaultDuration, defaultSets, defaultVaultId or the membership')

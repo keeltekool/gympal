@@ -23,5 +23,8 @@ export const asAccount = <T extends Statements>(accountId: string, statements: T
 /** One statement as this account. */
 export const oneAs = async <T extends BatchItem<'pg'>>(accountId: string, statement: T) => (await asAccount(accountId, [statement]))[0]
 
+/** Serialises one account's writes until its transaction ends (two saves or adds at once make one row): a statement for a batch. */
+export const lockAccount = (accountId: string) => db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${accountId}))`)
+
 /** Only for resolving a signed-in Clerk user to their account (src/lib/account.ts): the accounts row by its login. */
 export const asLogin = <T extends Statements>(clerkUserId: string, statements: T) => run('app.clerk_user_id', clerkUserId, statements)

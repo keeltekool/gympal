@@ -57,8 +57,8 @@ const accountOf = async (clerkUserId) =>
 const A = await accountOf(uid)
 const O = await accountOf(OTHER)
 /** The test account's settings back to the defaults (the row stays: deleting it would delete its visits and routines). */
-const resetSettings = () => sql`UPDATE accounts SET default_duration = 45, default_sets = 3, default_vault_id = NULL, membership_start = NULL,
-  membership_months = NULL, membership_price_cents = NULL, updated_at = now() WHERE id = ${A}`
+const resetSettings = (id = A) => sql`UPDATE accounts SET default_duration = 45, default_sets = 3, default_vault_id = NULL, membership_start = NULL,
+  membership_months = NULL, membership_price_cents = NULL, updated_at = now() WHERE id = ${id}`
 
 const clearSessions = () => sql`DELETE FROM workout_sessions WHERE account_id IN (${A}, ${O})`
 const clearVault = () => sql`DELETE FROM vault_workouts WHERE account_id IN (${A}, ${O})`
@@ -2556,24 +2556,22 @@ const flows = {
     const clearB = async () => {
       await sql`DELETE FROM workout_sessions WHERE account_id = ${B}`
       await sql`DELETE FROM vault_workouts WHERE account_id = ${B}`
-      await sql`UPDATE accounts SET default_vault_id = NULL, membership_start = NULL, membership_months = NULL, membership_price_cents = NULL WHERE id = ${B}`
+      await resetSettings(B)
     }
     await clearB()
     const day = todayIn()
     const yesterday = addDays(day, -1)
     const a = await newPage(browser, width)
     await signIn(a.page, base)
-    const asA = (method, path, data) => a.page.request.fetch(`${base}${path}`, { method, data })
-    const routine = await (await asA('POST', '/api/vault', { custom: true, name: 'Only A', exercises: [{ name: 'Plank' }] })).json()
-    await asA('PUT', '/api/settings', { defaultVaultId: routine.id })
-    await asA('PUT', '/api/settings', { membershipStart: `${day.slice(0, 7)}-01`, membershipMonths: 6, membershipPriceCents: 12000 })
-    await asA('POST', `/api/visits/${yesterday}`)
-    const session = await (await asA('POST', '/api/session', { minutes: 30 })).json()
+    const routine = (await call(a.page, 'POST', '/api/vault', { custom: true, name: 'Only A', exercises: [{ name: 'Plank' }] })).body
+    await call(a.page, 'PUT', '/api/settings', { defaultVaultId: routine.id })
+    await call(a.page, 'PUT', '/api/settings', { membershipStart: `${day.slice(0, 7)}-01`, membershipMonths: 6, membershipPriceCents: 12000 })
+    await call(a.page, 'POST', `/api/visits/${yesterday}`)
+    const session = (await call(a.page, 'POST', '/api/session', { minutes: 30 })).body
     ok(Boolean(routine.id && session.id && session.exercises?.length), t('accounts: A has a routine, a default, a membership, a visit and a running session'), [routine.id, session.id])
 
     const b = await newPage(browser, width)
     await signIn(b.page, base, 'b')
-    const asB = (method, path, data) => b.page.request.fetch(`${base}${path}`, { method, data })
     await b.page.goto(`${base}/train`)
     ok(new URL(b.page.url()).pathname === '/train' && await seen(b.page.getByText(/: 0 visits$/)) && !(await b.page.getByText('Last session').count()),
       t('accounts: B on Train: no running session, 0 visits, no last session'), await pageText(b.page))
@@ -2583,26 +2581,26 @@ const flows = {
     ok(await seen(b.page.getByText('No membership yet.', { exact: true })), t('accounts: B on Settings: no membership'))
     await b.page.goto(`${base}/progress`)
     ok(!(await b.page.getByText('Only A').count()), t("accounts: B on Progress: nothing of A's"))
-    const visitsB = await (await asB('GET', `/api/visits?month=${yesterday.slice(0, 7)}`)).json()
-    const summaryB = await (await asB('GET', '/api/summary')).json()
-    const settingsB = await (await asB('GET', '/api/settings')).json()
-    const vaultB = await (await asB('GET', '/api/vault')).json()
+    const visitsB = (await call(b.page, 'GET', `/api/visits?month=${yesterday.slice(0, 7)}`)).body
+    const summaryB = (await call(b.page, 'GET', '/api/summary')).body
+    const settingsB = (await call(b.page, 'GET', '/api/settings')).body
+    const vaultB = (await call(b.page, 'GET', '/api/vault')).body
     ok(visitsB.visits === 0 && summaryB.visits === 0 && summaryB.membership === null && settingsB.membershipStart === null && settingsB.defaultVaultId === null && vaultB.length === 0,
       t("accounts: B's month, Summary, settings and Vault hold nothing of A's"), { visitsB, summaryB: { visits: summaryB.visits, membership: summaryB.membership }, settingsB, vault: vaultB.length })
 
     // B with A's ids: not found; A's rows untouched (DELETE on the Vault and a visit stay idempotent 200s: their proof is A's rows)
     const ex = session.exercises[0].id
     const tries = {
-      'PUT /api/vault': (await asB('PUT', '/api/vault', { id: routine.id, name: 'Hijacked', exercises: [{ name: 'Plank' }] })).status(),
-      'PUT /api/settings defaultVaultId': (await asB('PUT', '/api/settings', { defaultVaultId: routine.id })).status(),
-      'POST /api/session vaultId': (await asB('POST', '/api/session', { vaultId: routine.id })).status(),
-      'PATCH exercise': (await asB('PATCH', `/api/session/${session.id}/exercise/${ex}`, { completed: true })).status(),
-      'POST shuffle': (await asB('POST', `/api/session/${session.id}/shuffle`)).status(),
-      'POST end': (await asB('POST', `/api/session/${session.id}/end`)).status(),
+      'PUT /api/vault': (await call(b.page, 'PUT', '/api/vault', { id: routine.id, name: 'Hijacked', exercises: [{ name: 'Plank' }] })).status,
+      'PUT /api/settings defaultVaultId': (await call(b.page, 'PUT', '/api/settings', { defaultVaultId: routine.id })).status,
+      'POST /api/session vaultId': (await call(b.page, 'POST', '/api/session', { vaultId: routine.id })).status,
+      'PATCH exercise': (await call(b.page, 'PATCH', `/api/session/${session.id}/exercise/${ex}`, { completed: true })).status,
+      'POST shuffle': (await call(b.page, 'POST', `/api/session/${session.id}/shuffle`)).status,
+      'POST end': (await call(b.page, 'POST', `/api/session/${session.id}/end`)).status,
     }
     ok(Object.values(tries).every((s) => s === 404), t("accounts: every route taking an id answers 404 to B for A's ids"), tries)
-    await asB('DELETE', '/api/vault', { id: routine.id })
-    await asB('DELETE', `/api/visits/${yesterday}`)
+    await call(b.page, 'DELETE', '/api/vault', { id: routine.id })
+    await call(b.page, 'DELETE', `/api/visits/${yesterday}`)
     const [aLeft] = await sql`SELECT (SELECT name FROM vault_workouts WHERE id = ${routine.id}) AS routine,
       (SELECT count(*)::int FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL) AS running,
       (SELECT count(*)::int FROM workout_sessions WHERE account_id = ${A} AND source = 'manual') AS visits,
@@ -2610,8 +2608,8 @@ const flows = {
     ok(aLeft.routine === 'Only A' && aLeft.running === 1 && aLeft.visits === 1 && aLeft.ticked === false && aLeft.months === 6, t("accounts: A's routine, session, tick, visit and membership survive B's calls"), aLeft)
 
     // The database itself: under the app's role, B sees only B's rows, and nothing without the account set
-    await asB('POST', '/api/vault', { custom: true, name: 'Only B', exercises: [{ name: 'Plank' }] })
-    await asB('POST', `/api/visits/${yesterday}`)
+    await call(b.page, 'POST', '/api/vault', { custom: true, name: 'Only B', exercises: [{ name: 'Plank' }] })
+    await call(b.page, 'POST', `/api/visits/${yesterday}`)
     const app = neon(process.env.DATABASE_URL)
     const [, sessB, vaultRows, accountRows, exRows] = await app.transaction([
       app`SELECT set_config('app.account_id', ${B}, true)`,
@@ -2656,9 +2654,9 @@ const flows = {
     await sql`DELETE FROM vault_workouts WHERE account_id = ${B}`
     await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, custom, origin)
       SELECT ${B}, 'Cap ' || g, 6, '[{"name":"Plank"}]', true, 'manual' FROM generate_series(1, 49) g`
-    const fiftieth = (await asB('POST', '/api/vault', { custom: true, name: 'Fiftieth', exercises: [{ name: 'Plank' }] })).status()
-    const built51 = (await asB('POST', '/api/vault', { custom: true, name: 'One too many', exercises: [{ name: 'Plank' }] })).status()
-    const saved51 = (await asB('POST', '/api/vault', { name: 'Saved too many', duration: 30, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] })).status()
+    const fiftieth = (await call(b.page, 'POST', '/api/vault', { custom: true, name: 'Fiftieth', exercises: [{ name: 'Plank' }] })).status
+    const built51 = (await call(b.page, 'POST', '/api/vault', { custom: true, name: 'One too many', exercises: [{ name: 'Plank' }] })).status
+    const saved51 = (await call(b.page, 'POST', '/api/vault', { name: 'Saved too many', duration: 30, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] })).status
     const [{ n: atCap }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${B}`
     ok(fiftieth === 200 && built51 === 409 && saved51 === 409 && atCap === 50, t('accounts: the 50th routine saves; a 51st, built or saved from a session, answers 409'), { fiftieth, built51, saved51, atCap })
     await b.page.goto(`${base}/vault`)

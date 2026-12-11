@@ -3,8 +3,7 @@ import { getSummary } from '@/lib/visits'
 
 /** The Summary numbers (spec 4.7, §5). */
 export async function GET() {
-  const account = await requireAccount()
-  if (account instanceof Response) return account
-  const accountId = account.id
+  const accountId = await requireAccount()
+  if (typeof accountId !== 'string') return accountId
   return json(await getSummary(accountId))
 }

@@ -1,5 +1,5 @@
-// The running visit (spec §3, §5): start, end, tick, swap, shuffle. Every statement filters on the account and runs as
-// it (src/db: row-level security);
+// The running visit (spec §3, §5): start, end, tick, swap, shuffle. Every statement filters on the account and runs
+// as it (row-level security, src/db);
 // ids from the phone are never trusted alone. Times come from the database (now()), never from a JS Date.
 // Each call is one or two round trips to Neon: dependent statements go in one asAccount batch (one transaction, in order).
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'

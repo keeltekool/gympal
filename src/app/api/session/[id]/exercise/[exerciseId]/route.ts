@@ -3,9 +3,8 @@ import { changeExercise } from '@/lib/sessions'
 
 /** Tick `{ completed }` or swap `{ swapTo: "<exercise name>" }` one exercise of the running session. */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string; exerciseId: string }> }) {
-  const account = await requireAccount()
-  if (account instanceof Response) return account
-  const accountId = account.id
+  const accountId = await requireAccount()
+  if (typeof accountId !== 'string') return accountId
   const { id, exerciseId } = await params
   if (!isId(id) || !isId(exerciseId)) return notFound()
   const b = await body(req)

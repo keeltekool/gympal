@@ -6,9 +6,8 @@ type Params = { params: Promise<{ date: string }> }
 
 /** The signed-in user and a real day up to today in Tallinn, or the response to return. */
 async function userAndDay({ params }: Params): Promise<[string, string] | Response> {
-  const account = await requireAccount()
-  if (account instanceof Response) return account
-  const accountId = account.id
+  const accountId = await requireAccount()
+  if (typeof accountId !== 'string') return accountId
   const { date } = await params
   if (!isPastDay(date)) return badRequest('date must be a day up to today, YYYY-MM-DD')
   return [accountId, date]

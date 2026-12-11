@@ -1,7 +1,7 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 
 const isPublicRoute = createRouteMatcher(['/sign-in(.*)', '/sign-up(.*)'])
-// API routes answer 401 themselves (requireUser). protect() would answer an API call 404, which the phone cannot tell
+// API routes answer 401 themselves (requireAccount). protect() would answer an API call 404, which the phone cannot tell
 // from "that session is gone" and would drop queued ticks after Clerk's one-minute token lapsed (Gate 1 review C1).
 const isApi = createRouteMatcher(['/api(.*)'])
 

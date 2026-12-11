@@ -10,7 +10,7 @@ export const metadata = { title: 'Train · GymPal 24/7' }
 
 /** Read on the server: no loading state, and a running session (any device) opens Session instead. */
 export default async function TrainPage() {
-  const { id: accountId } = await pageAccount()
+  const accountId = await pageAccount()
   if (await getRunning(accountId)) redirect('/workout')
   const [summary, settings, def] = await Promise.all([trainSummary(accountId), getSettings(accountId), getDefaultWorkout(accountId)])
   const custom = def && { id: def.id, name: def.name, minutes: def.minutes } // Custom's line and START (A1.4.5)

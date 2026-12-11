@@ -1,6 +1,6 @@
 // Visit rules (spec §5), computed in SQL so every boundary is the database's clock and Tallinn's calendar.
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
-import { asAccount, db, oneAs } from '@/db'
+import { asAccount, db, lockAccount, oneAs } from '@/db'
 import { accounts, workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import { MIN_SECONDS } from './session-clock'
 import { summarize, type Membership, type Summary, type VisitDay } from './summary'
@@ -33,8 +33,8 @@ const onDay = (day: string) => startsBetween(day, addDays(day, 1))
 
 /**
  * A session left running 3 hours closes at its planned length (spec §5, "Left running"), at least 5 min: it ran past
- * 5 min, so it stays the visit it already was (a routine can plan 2 min; finish review R5). Returns the statement, so
- * it runs on await or as the first step of a db.batch. Every read of the running session sweeps first (getRunning, End).
+ * 5 min, so it stays the visit it already was (a routine can plan 2 min; finish review R5). Returns the statement, for
+ * the first step of an asAccount batch (alone it would run with no account set and change nothing). Every read of the running session sweeps first (getRunning, End).
  */
 export function closeStale(accountId: string) {
   const seconds = sql`GREATEST(${s.duration} * 60, ${MIN_SECONDS})`
@@ -112,7 +112,7 @@ export async function dayDetail(accountId: string, day: string): Promise<DayDeta
 export async function addVisit(accountId: string, day: string): Promise<boolean> {
   const noon = sql`(${day}::timestamp + interval '12 hours') AT TIME ZONE ${ZONE}`
   const [, added] = await asAccount(accountId, [
-    db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${accountId}))`),
+    lockAccount(accountId),
     db.execute(sql`INSERT INTO ${s} (account_id, duration, exercise_count, source, started_at, completed_at, actual_duration)
       SELECT ${accountId}, 45, 0, 'manual', t, t + interval '45 minutes', 2700 FROM (SELECT ${noon} AS t) v
       WHERE NOT EXISTS (SELECT 1 FROM ${s} WHERE ${countedOn(accountId, day)}) RETURNING id`),
