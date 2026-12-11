@@ -1,10 +1,23 @@
-// The automated runs' own user in the Clerk development instance, so tests never touch the owner's visits.
+// The automated runs' own users in the Clerk development instance, so tests never touch the owner's visits.
 // Sign-in: a one-time Backend API sign-in token redeemed in the page with the `ticket` strategy (what
 // @clerk/testing does, without the package). Needs CLERK_SECRET_KEY.
-// Clerk only redeems a token for a user with an email, and this instance has email switched off (Google
-// only), so the user was set up once by hand: STACK.md, "Test user".
+// Clerk redeems a token only for a user with an identification (measured 11 Dec 2026: a user with only an
+// external_id gets `sign_in_no_identification_for_user`, through a sign-in token and an Agent Task alike), and this
+// instance has email switched off (Google only), so adding an address needs email on for a moment:
+// the fixed test user was set up once by hand (STACK.md, "Test user"); createThrowaway does it per run.
+import { execSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+
 const API = 'https://api.clerk.com/v1'
 const EXTERNAL_ID = 'gympal-check'
+const THROWAWAY = 'gympal-throwaway-'
+const APP = 'app_3B1tF1MuLepM04cOUisKwrwdL6Y'
+// The instance's recorded email settings (Google only) and the moment's change that lets a user get an address
+const EMAIL_OFF = { immutable: false, required_for_sign_up: false, sign_in_strategies: [], used_for_sign_in: false, used_for_sign_up: false, verification_strategies: [], verify_at_sign_up: false }
+const EMAIL_ON = { used_for_sign_up: true, verification_strategies: ['email_code'] }
 
 async function clerkApi(path, init = {}) {
   const res = await fetch(API + path, {
@@ -12,7 +25,7 @@ async function clerkApi(path, init = {}) {
     headers: { authorization: `Bearer ${process.env.CLERK_SECRET_KEY}`, 'content-type': 'application/json' },
   })
   const body = await res.json()
-  if (!res.ok) throw new Error(`Clerk ${init.method ?? 'GET'} ${path}: ${res.status} ${JSON.stringify(body).slice(0, 300)}`)
+  if (!res.ok) throw Object.assign(new Error(`Clerk ${init.method ?? 'GET'} ${path}: ${res.status} ${JSON.stringify(body).slice(0, 300)}`), { status: res.status, code: body.errors?.[0]?.code })
   return body
 }
 
@@ -25,11 +38,11 @@ export async function testUserId() {
   return (cachedId = user.id)
 }
 
-/** Signs the page in as the test user. */
-export async function signIn(page, base) {
+/** Signs the page in as the given Clerk user (one with an email address). */
+export async function signInAs(page, base, userId) {
   const { token } = await clerkApi('/sign_in_tokens', {
     method: 'POST',
-    body: JSON.stringify({ user_id: await testUserId(), expires_in_seconds: 300 }),
+    body: JSON.stringify({ user_id: userId, expires_in_seconds: 300 }),
   })
   await page.goto(`${base}/sign-in`)
   await page.waitForFunction(() => window.Clerk?.loaded && window.Clerk.client)
@@ -38,4 +51,74 @@ export async function signIn(page, base) {
     if (res.status !== 'complete') throw new Error(`ticket sign-in: ${res.status}`)
     await window.Clerk.setActive({ session: res.createdSessionId })
   }, token)
+}
+
+/** Signs the page in as the test user. */
+export async function signIn(page, base) {
+  await signInAs(page, base, await testUserId())
+}
+
+// The Clerk CLI (logged in on this machine) reads and changes the instance's settings; the Backend API cannot
+const clerkConfig = () => JSON.parse(execSync(`clerk config pull --app ${APP} --instance dev`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }))
+function patchConfig(patch) {
+  const dir = mkdtempSync(join(tmpdir(), 'gympal-clerk-'))
+  try {
+    writeFileSync(join(dir, 'patch.json'), JSON.stringify(patch))
+    execSync(`clerk config patch --app ${APP} --instance dev --yes --file "${join(dir, 'patch.json')}"`, { stdio: ['ignore', 'pipe', 'pipe'] })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * A new Clerk user for one run of a destructive flow (the delete flow), with a +clerk_test address so a sign-in
+ * token works. Email is on only while the address is added, then set back; the instance's whole config must read
+ * the same afterwards, or this throws. Refuses to start when email is not in its recorded Google-only state (a run
+ * that crashed in between, or someone changed the instance): that needs a person, not an automatic undo.
+ */
+export async function createThrowaway() {
+  const before = clerkConfig()
+  if (!isDeepStrictEqual(before.auth_email, EMAIL_OFF)) {
+    throw new Error(`Clerk auth_email is not the recorded Google-only state: ${JSON.stringify(before.auth_email)}. If a run crashed, restore it with clerk config patch --app ${APP} --file <{"auth_email": ${JSON.stringify(EMAIL_OFF)}}>`)
+  }
+  const stamp = `${Date.now()}`
+  let id
+  patchConfig({ auth_email: EMAIL_ON })
+  try {
+    id = (await clerkApi('/users', { method: 'POST', body: JSON.stringify({ external_id: THROWAWAY + stamp }) })).id
+    await clerkApi('/email_addresses', {
+      method: 'POST',
+      body: JSON.stringify({ user_id: id, email_address: `${THROWAWAY}${stamp}+clerk_test@example.com`, verified: true, primary: true }),
+    })
+  } catch (e) {
+    if (id) await deleteThrowaway(id)
+    throw e
+  } finally {
+    patchConfig({ auth_email: EMAIL_OFF })
+    const after = clerkConfig()
+    if (!isDeepStrictEqual(after, before)) {
+      const changed = Object.keys({ ...before, ...after }).filter((k) => !isDeepStrictEqual(before[k], after[k]))
+      throw new Error(`The Clerk instance config changed during createThrowaway: ${changed.join(', ')}`)
+    }
+  }
+  return id
+}
+
+/** Deletes a user createThrowaway made; refuses any other. Already gone counts as done. */
+export async function deleteThrowaway(id) {
+  let user
+  try {
+    user = await clerkApi(`/users/${id}`)
+  } catch (e) {
+    if (e.status === 404) return 'gone'
+    throw e
+  }
+  if (!user.external_id?.startsWith(THROWAWAY)) throw new Error(`Refusing to delete ${id}: not a throwaway user (external_id ${user.external_id})`)
+  try {
+    await clerkApi(`/users/${id}`, { method: 'DELETE' })
+    return 'deleted'
+  } catch (e) {
+    if (e.status === 404) return 'gone'
+    throw e
+  }
 }
