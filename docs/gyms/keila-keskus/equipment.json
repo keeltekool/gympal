@@ -1,0 +1,74 @@
+{
+  "club": {
+    "id": "keila-keskus",
+    "name": "24/7 Fitness Keila, Harju tn 2, Keila Keskus (2.korrus)",
+    "address": "Harju tn 2, Keila Keskus, 76608 Keila",
+    "floor": 2,
+    "areaM2": 1300,
+    "opened": "2026-03-06",
+    "hours": "24/7",
+    "frontDoor": "07:00-22:00; 22:01-06:59 entry with the membership card or the mobile app",
+    "parking": "Register the car number at the parking kiosk in the club: 4 h free. The mall has 200+ spaces",
+    "access": "Accessible with reduced mobility",
+    "groupRooms": 1,
+    "location": null,
+    "phone": "+372 5309 6707",
+    "email": "info@24-7fitness.ee"
+  },
+  "collected": "2026-12-11",
+  "sources": [
+    { "url": "https://24-7fitness.ee/meie-klubid/list/treeningsaalid/harjumaa/harju-tn-2-keila-keskus-2korrus/", "what": "club page (ET): equipment list, size, hours, parking, access" },
+    { "url": "https://24-7fitness.ee/en/our-clubs/list/treeningsaalid/harjumaa/harju-tn-2-keila-keskus/", "what": "club page (EN, older, no equipment list)" },
+    { "url": "https://24-7fitness.ee/kontakt/list/treeningsaalid-eng/harjumaa/harju-tn-2-keila-keskus/", "what": "contact (company-wide phone and email)" },
+    { "url": "https://www.24-7fitness.ee/en/sports-club/news/uudis/2026/03/05/keila-keskuse-avamine-0603-kell-1200", "what": "opening news, 6 Mar 2026" },
+    { "url": "https://harjukek.ee/news/keila-keskus-on-avatud/", "what": "mall opening, parking 200+ spaces" },
+    { "url": "https://24-7fitness.ee/userfiles/image/list/klubid/keila_2/", "what": "the 40 gallery photos MPF_0683..0764 (originals 4500 x 3000)" }
+  ],
+  "published": [
+    { "count": 8, "item": "Technogym treadmill", "kind": "cardio" },
+    { "count": 2, "item": "Technogym stair climber (treppmasin)", "kind": "cardio" },
+    { "count": 6, "item": "Gymleco bike", "kind": "cardio" },
+    { "count": 6, "item": "Gymleco cross-trainer", "kind": "cardio" },
+    { "count": 2, "item": "Concept2 rowing ergometer", "kind": "cardio" },
+    { "count": 1, "item": "SkiErg", "kind": "cardio" },
+    { "count": null, "item": "Spinning bike", "kind": "cardio" },
+    { "count": 25, "item": "Gymleco weight-stack machine (plokkmasin)", "kind": "strength" },
+    { "count": 28, "item": "Gymleco plate-loaded machine (vabaraskustega masin)", "kind": "strength" },
+    { "count": 1, "item": "Eleiko lifting platform", "kind": "free weights" },
+    { "count": null, "item": "GluteBuilder", "kind": "strength" },
+    { "count": null, "item": "Glute Lunge", "kind": "strength" },
+    { "count": null, "item": "Functional stretching and training area", "kind": "functional" }
+  ],
+  "identified": [
+    { "item": "Concept2 RowErg", "count": 2, "status": "confirmed", "photos": ["247-keskus-0695.jpg"], "evidence": "name on the rails" },
+    { "item": "Technogym treadmill", "status": "confirmed", "photos": ["247-keskus-0696.jpg", "247-keskus-0693.jpg"], "evidence": "TECHNOGYM logo" },
+    { "item": "Gymleco dual-stack cable crossover", "status": "confirmed", "photos": ["247-keskus-0701.jpg"], "evidence": "Gymleco on the crossbar" },
+    { "item": "Multi cable stations with low-row benches", "status": "seen", "photos": ["247-keskus-0700.jpg", "247-keskus-0702.jpg"], "evidence": "several stacks under one frame, lat bar, low-row benches" },
+    { "item": "GluteBuilder", "status": "confirmed", "photos": ["247-keskus-0759.jpg", "247-keskus-0760.jpg"], "evidence": "name on the machine" },
+    { "item": "Power racks on lifting platforms", "count": 2, "status": "seen", "photos": ["247-keskus-0731.jpg", "247-keskus-0733.jpg", "247-keskus-0761.jpg"], "evidence": "steel racks with top crossbars, bumper plates 10 to 25 kg" },
+    { "item": "Olympic flat and incline benches, adjustable benches", "status": "seen", "photos": ["247-keskus-0725.jpg", "247-keskus-0722.jpg"], "evidence": "bench press benches with bar hooks, red pads" },
+    { "item": "Dumbbells, dumbbell towers, preacher bench, EZ bar", "status": "seen", "photos": ["247-keskus-0704.jpg", "247-keskus-0709.jpg", "247-keskus-0736.jpg"], "evidence": "round dumbbells on racks" },
+    { "item": "Kettlebells, bumper plates, foam rollers", "status": "seen", "photos": ["247-keskus-0690.jpg", "247-keskus-0691.jpg"], "evidence": "about 15 kettlebells on a rack" },
+    { "item": "Turf lane, wall bars, plyo boxes", "status": "seen", "photos": ["247-keskus-0688.jpg", "247-keskus-0689.jpg", "247-keskus-0719.jpg"], "evidence": "lane 1 to 10, Gymleco on the turf" },
+    { "item": "Knee-raise and dip station", "status": "likely", "photos": ["247-keskus-0688.jpg"], "evidence": "upright station with arm pads beside the turf lane" },
+    { "item": "Seated leg extension and leg curl machines", "status": "likely", "photos": ["247-keskus-0715.jpg", "247-keskus-0721.jpg"], "evidence": "weight-stack machines with red roller pads; the type is not readable" },
+    { "item": "Weight-stack seated machines (chest press, pec fly and others)", "status": "likely", "photos": ["247-keskus-0726.jpg", "247-keskus-0708.jpg"], "evidence": "red seats and stacks; placards not readable" },
+    { "item": "Plate-loaded machines, models unknown", "status": "seen", "photos": ["247-keskus-0698.jpg", "247-keskus-0703.jpg", "247-keskus-0711.jpg", "247-keskus-0728.jpg", "247-keskus-0729.jpg"], "evidence": "Gymleco plates and frames; seated presses, rows, a standing lever machine" },
+    { "item": "Group training room", "status": "seen", "photos": ["247-keskus-0741.jpg", "247-keskus-0742.jpg", "247-keskus-0744.jpg", "247-keskus-0748.jpg", "247-keskus-0749.jpg", "247-keskus-0755.jpg"], "evidence": "wooden floor, mirrors, steps, mats" }
+  ],
+  "stations": {
+    "counted": ["barbell", "dumbbells", "kettlebells", "bench", "pullup-bar", "cable", "leg-press", "leg-extension", "leg-curl", "chest-press", "row-machine", "treadmill", "bike", "rower"],
+    "evidence": {
+      "leg-curl": "247-keskus-0715.jpg: lying leg curl with roller pads",
+      "leg-extension": "247-keskus-0721.jpg: seated machine with a shin roller",
+      "chest-press": "247-keskus-0726.jpg (weight stack), 247-keskus-0703.jpg (plate-loaded)",
+      "row-machine": "247-keskus-0727.jpg: chest-supported plate-loaded row",
+      "leg-press": "247-keskus-0711.jpg: plate-loaded leg press sled",
+      "pullup-bar": "247-keskus-0731.jpg, 0733.jpg: power racks with top crossbars; wall bars in 0688"
+    },
+    "notCounted": ["smith", "hack-squat", "calf-raise", "back-extension", "pec-fly", "dip-bars"],
+    "rule": "Counted only what the club page or a photo shows (owner, 11 Dec 2026: 'you are based on that'). Decided 11 Dec 2026 from the photos at 960 px"
+  },
+  "ownerConfirmed": null,
+  "notSeen": ["Smith machine", "a rig (Vesiveski has a 9 x 6 m one)", "punching bags", "Rogue Echo Bike"]
+}

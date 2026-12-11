@@ -53,3 +53,7 @@ docs/*.artifact.html
 # scratch output of scripts/check-design-visual.mjs (the baselines are the plain system-<width>.png)
 tests/visual/*.new.png
 tests/visual/*.diff.png
+
+# html-plan output anywhere under docs/
+docs/**/*.packed.html
+docs/**/*.artifact.html

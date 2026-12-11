@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>GymPal Accounts and Gyms</title>
+<link rel="stylesheet" href="htmlplan.css">
+<script src="htmlplan.js" defer></script>
+<style data-mock-shared>
+  .sk { font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #14273a; background: #eef1f5; border: 1px dashed #9aa7b4; border-radius: 12px; padding: 10px; }
+  .sk .bar { background: #fff; border-radius: 8px; padding: 9px 12px; font-weight: 700; font-size: 16px; display: flex; gap: 8px; align-items: center; }
+  .sk .bar .bk { color: #586878; font-weight: 400; }
+  .sk .h { color: #586878; font-size: 12px; font-weight: 700; margin: 10px 2px 4px; }
+  .sk .row { background: #fff; border-radius: 10px; padding: 9px 12px; margin-top: 6px; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: center; }
+  .sk .row small { color: #586878; grid-column: 1; }
+  .sk .tag { font-size: 10px; font-weight: 700; letter-spacing: .08em; color: #b5132f; background: #fde8ec; border-radius: 99px; padding: 3px 8px; grid-row: 1 / span 2; grid-column: 2; }
+  .sk .chev { color: #586878; grid-row: 1 / span 2; grid-column: 2; }
+  .sk .tile { background: #fff; border-radius: 10px; padding: 10px 12px; margin-top: 6px; }
+  .sk .tile p { margin: 2px 0; }
+  .sk .btn { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .08em; border-radius: 99px; padding: 8px 14px; background: #e6ebf1; color: #1a3b59; margin-top: 6px; }
+  .sk .btn.pri { background: #de1d3d; color: #fff; display: block; text-align: center; }
+  .sk .btn.dng { background: none; color: #b5132f; }
+  .sk .ph { background: #d8dfe7; border-radius: 8px; height: 60px; margin-top: 6px; display: grid; place-items: center; color: #586878; font-size: 12px; }
+  .sk .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sk .ok { color: #1a3b59; font-weight: 700; } .sk .no { color: #586878; text-decoration: line-through; }
+  .sk .sheet { background: #fff; border-radius: 16px 16px 0 0; padding: 14px; margin: 40px -10px -10px; }
+  .sk .sheet b { font-size: 17px; }
+</style>
+<body>
+
+<header>
+  <h1>Separate Accounts and Gyms in GymPal</h1>
+  <doc-changes new="14" changed="22" deleted="1"></doc-changes>
+  <details class="thread"><summary>Why · 9 requests</summary>
+    <doc-quote via="prompt" from="the owner" at="2026-12-11">Separate users, separated: their own setup, their own routines, whatever, their own setup where they put their gym membership. Also separate home gyms.</doc-quote>
+    <doc-quote via="prompt" from="the owner" at="2026-12-11">I need assignment to be proper production SaaS-ready multi-tenant … We are building already with the imagination of being large, yes?</doc-quote>
+    <doc-quote via="prompt" from="the owner" at="2026-12-11">I want, here with this task, to create a proper foundation … avoid this … backwards fixing, which is tedious and overpriced</doc-quote>
+    <doc-quote via="prompt" from="the owner" at="2026-12-11">Also includes deletion, yes, proper deletion.</doc-quote>
+    <doc-quote via="prompt" from="the owner" at="2026-12-11">this current Vesiväski was done as a … static thing, like a … corner cut … It's not structured … Vesiväski is built from the ground up according to the principles</doc-quote>
+    <doc-quote via="prompt" from="the owner" at="2026-12-11">This whole "choose your gym" becomes its own separate structured feature, modular, bc gyms and data is different</doc-quote>
+    <doc-quote via="prompt" from="the owner" where="grill round 1" at="2026-12-11">Nobody can add gyms only centrally … routine is a routine – he can delete and create new … Whatever gym is selected under gym is the default gym at that moment – from what the app aligns and displays</doc-quote>
+    <doc-quote via="prompt" from="the owner" where="grill round 2" at="2026-12-11">B – yes – other too and this takes this Medium stance (define it somewhere) … just duplicate existing Vesivärava under other as a site … but this other has "blank" view in the app – just behind is vesivärava setup</doc-quote>
+    <doc-quote via="prompt" from="the owner" where="grill round 1" at="2026-12-11">we curretly here in spec phase dont build the full design mock – it will be separate first task in the build plan in fresh start and me approving this there and then all else build follows</doc-quote>
+  </details>
+</header>
+
+<main>
+<doc-plan>
+
+<!-- ═════ 1 ═════ -->
+<doc-claim>
+  <p>Each person has their own GymPal, and nobody else can see it.</p>
+  <doc-mock frame="none" w="460" caption="Sketch. The design comes in build task 1."><template>
+<div class="sk"><div class="two">
+  <div><div class="bar">Vault <span class="bk">· the owner</span></div>
+    <div class="row"><b>Full body · 45 min</b><span class="tag">DEFAULT</span><small>41 min · 7 exercises</small></div>
+    <div class="row"><b>Row and legs</b><small>39 min · 5 exercises</small></div></div>
+  <div data-ref="friend"><div class="bar">Vault <span class="bk">· the friend</span></div>
+    <div class="row"><b>Push day</b><small>36 min · 5 exercises</small></div></div>
+</div></div></template>
+    <doc-pin ref="friend" title="Only his own rows">The same is true for visits, membership and settings.</doc-pin>
+  </doc-mock>
+
+  <doc-claim>
+    <p>Every row of a person links to their account and goes with it.</p>
+    <doc-schema id="accounts" lang="sql" diff title="migrations · accounts and links" caption="Green is proposed. Red goes away.">
+<script type="text/plain">
+-ALTER TABLE user_settings …
++ALTER TABLE user_settings RENAME TO accounts;      -- one row per person
++ALTER TABLE accounts ADD COLUMN gym_id uuid REFERENCES gyms(id) ON DELETE SET NULL;
++ALTER TABLE accounts ADD FOREIGN KEY (default_vault_id) REFERENCES vault_workouts(id) ON DELETE SET NULL;
+
+-workout_sessions.clerk_user_id text NOT NULL        -- no link to anything
++workout_sessions.account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+-vault_workouts.clerk_user_id   text NOT NULL
++vault_workouts.account_id     uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+ workout_exercises.session_id  uuid REFERENCES workout_sessions(id) ON DELETE CASCADE  -- as today
+
++CREATE INDEX ON workout_sessions (account_id, started_at);
++CREATE UNIQUE INDEX ON workout_sessions (account_id) WHERE completed_at IS NULL;
+</script>
+    </doc-schema>
+    <doc-claim at="src/db/schema.ts:31">
+      <p><b>schema.ts:31</b> · workoutSessions.clerkUserId</p>
+      <doc-code src="src/db/schema.ts" lines="27-33" hl="31">
+        <doc-pin line="31" tone="warn" title="Text, linked to nothing">A delete must find these rows by hand today.</doc-pin>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The database also refuses the rows of another account.</p>
+    <doc-code title="row-level security · sketch" lang="sql">
+<script type="text/plain">
+ALTER TABLE workout_sessions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_rows ON workout_sessions
+  USING (account_id = current_account_id())
+  WITH CHECK (account_id = current_account_id());
+-- the same on accounts, vault_workouts and workout_exercises
+-- gyms: readable by every signed-in account, writable by nobody in the app
+</script>
+    </doc-code>
+    <doc-note tone="info"><strong>Spike S1</strong> Neon documents two ways to give Postgres the signed-in user. The spike builds both and measures them. If neither works on this plan, you decide.</doc-note>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The app makes the account at the first request after sign-in.</p>
+    <doc-calls title="Every route" caption="No route touches a table directly.">
+<script type="text/plain">
+~ requireUser()                                @ src/lib/api.ts:13
++   **accountFor**(clerkUserId)                 @ src/lib/api.ts:16   -- insert … on conflict do nothing
++   sessions, vault, visits, settings take the account id   @ src/lib/sessions.ts:46
+</script>
+    </doc-calls>
+    <doc-claim at="src/lib/api.ts:13">
+      <p><b>api.ts:13</b> · requireUser()</p>
+      <doc-code src="src/lib/api.ts" lines="12-16" hl="13-15">
+        <doc-pin line="14" title="Today: the Clerk id is the owner of every row"></doc-pin>
+      </doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>One account can hold 100 routines at most.</p>
+    <doc-code title="vault.ts · sketch" lang="ts">
+<script type="text/plain">
+if (await countRoutines(accountId) >= ROUTINE_CAP) return json({ error: 'cap' }, { status: 409 })
+// the builder: "You have 100 routines. Delete one to save another."
+</script>
+    </doc-code>
+    <doc-ask id="cap">
+      <p>How many routines can one account hold?</p>
+      <div class="opts-row">
+        <label><input type="radio" name="cap" value="100" checked> 100</label>
+        <label><input type="radio" name="cap" value="50"> 50</label>
+        <label><input type="radio" name="cap" value="500"> 500</label>
+      </div>
+    </doc-ask>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 2 ═════ -->
+<doc-claim>
+  <p>A person selects their gym from one central list.</p>
+  <doc-mock frame="none" w="380" caption="Sketch. The words on the tile and the list come from build task 1."><template>
+<div class="sk">
+  <div class="bar"><span class="bk">←</span> Gyms</div>
+  <div class="h">24/7 Fitness</div>
+  <div class="row" data-ref="sel"><b>Keila Vesiveski</b><span class="tag">SELECTED</span><small>Tallinna mnt 18</small></div>
+  <div class="row"><b>Keila Keskus</b><span class="chev">›</span><small>Harju tn 2</small></div>
+  <div class="row" data-ref="other"><b>Other gym</b><span class="chev">›</span><small>&nbsp;</small></div>
+</div></template>
+    <doc-pin ref="sel" anchor="tl" title="The gym the app works from"></doc-pin>
+    <doc-pin ref="other" anchor="bl" title="Always last">For a person whose gym is not in the list yet.</doc-pin>
+  </doc-mock>
+
+  <doc-claim>
+    <p>Only a migration writes to the central gyms table.</p>
+    <doc-schema id="gyms" lang="sql" title="migrations · gyms (sketch)" caption="Nobody adds or changes a gym in the app.">
+<script type="text/plain">
+CREATE TABLE gyms (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug        text UNIQUE NOT NULL,           -- keila-vesiveski, keila-keskus, other
+  kind        text NOT NULL CHECK (kind IN ('real', 'generic')),
+  brand       text,                           -- 24/7 Fitness
+  name        text NOT NULL,                  -- 1 to 60
+  row_line    text, place_line text, about text,
+  getting_in  text[], phone text, email text,
+  hero        jsonb,                          -- { file, alt }
+  areas       jsonb,                          -- [{ heading, text, photos: [{ file, alt }] }]
+  stations    text[] NOT NULL,                -- what the gym can do (claim 4.1)
+  sort        int NOT NULL
+);
+</script>
+    </doc-schema>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The gym tile in Settings takes the place of “Your club”.</p>
+    <doc-code src="src/components/settings/SettingsScreen.tsx" lines="101-108" hl="101-105">
+      <doc-pin line="104" tone="warn" title="Hard-written for everyone">The tile will show the selected gym and open the list.</doc-pin>
+    </doc-code>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A new person selects a gym before Train opens.</p>
+    <doc-mock frame="none" w="340" caption="Sketch. No skip: a gym decides every workout."><template>
+<div class="sk">
+  <div class="bar">Where do you train?</div>
+  <div class="h">24/7 Fitness</div>
+  <div class="row"><b>Keila Vesiveski</b><span class="chev">›</span><small>Tallinna mnt 18</small></div>
+  <div class="row"><b>Keila Keskus</b><span class="chev">›</span><small>Harju tn 2</small></div>
+  <div class="row"><b>Other gym</b><span class="chev">›</span><small>&nbsp;</small></div>
+</div></template>
+    </doc-mock>
+  </doc-claim>
+
+  <doc-claim>
+    <p>Other gym has the Medium equipment and an empty view.</p>
+    <doc-code title="migration · Other gym (sketch)" lang="sql">
+<script type="text/plain">
+-- Medium: the machinery of Keila Vesiveski, copied once (the owner, 11 Dec 2026)
+INSERT INTO gyms (slug, kind, name, stations, sort)
+SELECT 'other', 'generic', 'Other gym', stations, 999
+FROM gyms WHERE slug = 'keila-vesiveski';
+-- kind 'generic': the gym view shows the name and the select button only
+</script>
+    </doc-code>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 3 ═════ -->
+<doc-claim>
+  <p>One gym view shows each gym from its record.</p>
+  <doc-mock frame="none" w="380" caption="Sketch. A section shows only when the gym has data for it."><template>
+<div class="sk">
+  <div class="bar"><span class="bk">←</span> Keila Keskus</div>
+  <div class="tile"><small style="color:#586878">24/7 Fitness · Harju tn 2, Keila Keskus, 2nd floor</small><div class="ph">hero photo 0764</div>
+    <p style="margin-top:6px">On the second floor of the Keila Keskus mall, beside Coop Maksimarket …</p></div>
+  <div class="tile"><b>Getting in</b><p style="color:#586878">Front door 07:00–22:00 …</p></div>
+  <div class="tile"><b>Cardio</b><div class="two"><div class="ph">0693</div><div class="ph">0695</div></div></div>
+  <div class="tile" data-ref="eq"><b>Equipment</b><p><span class="ok">Barbells · Dumbbells · Cable · Leg press · Leg curl …</span></p><p>Not here: <span class="no">Smith machine · Hack squat …</span></p></div>
+  <span class="btn pri">Select</span>
+</div></template>
+    <doc-pin ref="eq" anchor="r" offset="10,0" title="From the gym's stations">Shown for every real gym. Other gym shows nothing.</doc-pin>
+  </doc-mock>
+
+  <doc-claim>
+    <p>Keila Vesiveski moves from a constant in code into its record.</p>
+    <doc-code src="src/lib/club.ts" lines="9-20" hl="9">
+      <doc-pin line="9" tone="warn" title="Goes: one hand-written page">Its words and photos move into the gyms row. The page that read it goes too.</doc-pin>
+    </doc-code>
+  </doc-claim>
+
+  <doc-claim>
+    <p>Keila Keskus gets its stations from its public page and photos.</p>
+    <doc-code src="docs/gyms/keila-keskus/equipment.json" lines="59-70" hl="60,69" wrap>
+      <doc-pin line="60" tone="ok" title="Counted: seen in a photo or on the page"></doc-pin>
+      <doc-pin line="69" title="Not seen, so not counted"></doc-pin>
+    </doc-code>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 4 ═════ -->
+<doc-claim>
+  <p>The selected gym decides which exercises Train, Swap and Create automatically pick.</p>
+  <doc-mock frame="none" w="420" caption="Sketch. What the same START SESSION can give at each gym."><template>
+<div class="sk"><div class="two">
+  <div class="tile"><b>Keila Vesiveski</b><p><span class="ok">Hack Squat</span></p><p><span class="no">Leg Extensions</span></p></div>
+  <div class="tile"><b>Keila Keskus</b><p><span class="no">Hack Squat</span></p><p><span class="ok">Leg Extensions</span></p></div>
+</div></div></template>
+  </doc-mock>
+
+  <doc-claim>
+    <p>An exercise is possible when the gym has each station it needs.</p>
+    <doc-code title="src/lib/gyms/stations.ts · sketch" lang="ts">
+<script type="text/plain">
+export const NEEDS: Record<string, Station[]> = {
+  'Barbell Bench Press - Medium Grip': ['barbell', 'bench'],
+  'Leg Extensions': ['leg-extension'],
+  'Pushups': [],                                   // bodyweight: always possible
+  // … one entry per exercise; npm test fails on a missing one
+}
+export const canDo = (gym: Gym, name: string) => NEEDS[name].every((s) => gym.stations.includes(s))
+</script>
+    </doc-code>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The generator leaves out a slot that the gym cannot fill.</p>
+    <doc-code src="src/lib/workout-generator.ts" lines="38-48" hl="43">
+      <doc-pin line="43" title="The filter goes here">Only exercises the selected gym can do.</doc-pin>
+    </doc-code>
+    <doc-ask id="slot">
+      <p>A movement slot has no exercise at the gym. What happens?</p>
+      <label><input type="radio" name="slot" value="leave" checked> The slot is left out <small>the workout is one exercise shorter</small></label>
+      <label><input type="radio" name="slot" value="body"> A bodyweight exercise fills it <small>same length, maybe off-pattern</small></label>
+    </doc-ask>
+  </doc-claim>
+
+  <doc-claim>
+    <p>Swap and Create automatically use the same filter.</p>
+    <doc-calls title="The two other pickers" caption="Routines and the library are not filtered.">
+<script type="text/plain">
+~ swapCandidates(name, sessionNames)          @ src/lib/workout-generator.ts:90
++   pool.filter(canDo(gym))                    @ src/lib/workout-generator.ts:97
+~ createAutomatic(length, sets, previous)     @ src/lib/automatic.ts:104
+-   PLACE_OF without NOT_AT_CLUB              @ src/lib/automatic.ts:13   -- the club constant goes
++   places filtered by canDo(gym)             @ src/lib/automatic.ts:104
+</script>
+    </doc-calls>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ 5 ═════ -->
+<doc-claim>
+  <p>A person can delete their account, and nothing of it stays.</p>
+  <doc-mock frame="none" w="360" caption="Sketch. The words are in the shared lines below."><template>
+<div class="sk" style="padding-top:0">
+  <div class="sheet"><b>Delete your account?</b>
+    <p style="color:#586878">Your visits, routines, membership and settings are deleted. This can't be undone.</p>
+    <span class="btn pri">Delete account</span><span class="btn" style="display:block;text-align:center">Keep my account</span></div>
+</div></template>
+  </doc-mock>
+
+  <doc-claim>
+    <p>The delete runs in a fixed order that a second try can finish.</p>
+    <doc-calls title="Delete account" caption="Each step is safe to run again.">
+<script type="text/plain">
++ POST /api/account/**delete**                   @ src/app/api/account/delete/route.ts:1
++   confirm it is the same person (spike S2)   @ src/app/api/account/delete/route.ts:1
++   DELETE FROM accounts WHERE id = $1          @ src/app/api/account/delete/route.ts:1   -- cascade: visits, exercises, routines
++   clerkClient.users.deleteUser(clerkUserId)   @ src/app/api/account/delete/route.ts:1   -- 404 counts as done
++   clearLocal(); signOut()                     @ src/lib/active-session.ts:32
+</script>
+    </doc-calls>
+    <doc-claim at="src/lib/active-session.ts:32">
+      <p><b>active-session.ts:32</b> · clearLocal()</p>
+      <doc-code src="src/lib/active-session.ts" lines="32-36" hl="32"></doc-code>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>Sign out also removes the session copy from the phone.</p>
+    <doc-code src="src/components/settings/SettingsScreen.tsx" lines="110-116" hl="114">
+      <doc-pin line="114" tone="warn" title="Today the copy stays">The next person on the same phone must not get it.</doc-pin>
+    </doc-code>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A delete in the Clerk dashboard also deletes the account.</p>
+    <doc-code title="src/app/api/webhooks/clerk/route.ts · sketch" lang="ts">
+<script type="text/plain">
+export async function POST(req: Request) {
+  const evt = await verifyWebhook(req)               // CLERK_WEBHOOK_SIGNING_SECRET
+  if (evt.type === 'user.deleted') await deleteAccountByClerkId(evt.data.id)
+  return new Response('ok')                          // the proxy leaves this route public
+}
+</script>
+    </doc-code>
+  </doc-claim>
+</doc-claim>
+
+<!-- ═════ shared · not changing ═════ -->
+<doc-claim aux="shared">
+  <p>Shared: the new lines of text, for you to edit.</p>
+  <doc-draft id="copy" label="New lines (the gym tile and list words come from build task 1)">
+<script type="text/plain">
+First run title: Where do you train?
+Gym view, last line: GymPal picks your workouts from this equipment.
+Gym view, equipment: Not here:
+Delete sheet title: Delete your account?
+Delete sheet line: Your visits, routines, membership and settings are deleted. This can't be undone.
+Delete buttons: Delete account / Keep my account
+While it works: Deleting…
+Sign-in, after a delete: Your account is deleted.
+Offline: Couldn't delete. Check your connection.
+At the routine cap: You have 100 routines. Delete one to save another.
+Keila Vesiveski, about: On the second floor of the Vesiveski Keskus, above Rimi Super. It opened on 18 September 2025 as the first 24/7 club in Keila: 842 m², windows along one side, open around the clock and run without staff.
+Keila Keskus, about: On the second floor of the Keila Keskus mall, beside Coop Maksimarket. It opened on 6 March 2026: 1300 m², open around the clock and run without staff, with a group training room.
+Keila Keskus, parking: Register your car number at the parking kiosk in the club for 4 hours of free parking.
+</script>
+  </doc-draft>
+</doc-claim>
+
+<doc-claim aux="scope">
+  <p>Not changing: the training screens, routines, and the out-of-scope list.</p>
+  <ul>
+    <li>Train, Session, Progress, Exercises and Vault look as they do today.</li>
+    <li>A routine stays as saved when the gym changes. The owner: “routine is a routine”.</li>
+    <li>Nobody adds, edits or removes a gym in the app. Gyms are central.</li>
+    <li>No Download my data. No gym stored per visit.</li>
+    <li>No domain, no Clerk production instance, no time zones, no currencies.</li>
+    <li>The full design mock is build task 1, in a fresh window, for your approval.</li>
+  </ul>
+</doc-claim>
+
+</doc-plan>
+</main>
+</body>
+</html>
