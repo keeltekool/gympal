@@ -2693,6 +2693,10 @@ const flows = {
     await main.getByRole('button', { name: 'Select this gym' }).click()
     ok(await until(() => /\/settings\/gyms$/.test(page.url())) && await until(async () => marked(await rowsOf(page), 'Keila Vesiveski')) && (await gymOf(A)) === 'keila-vesiveski',
       t('gyms: back to Keila Vesiveski, the mark with it'), await rowsOf(page))
+    // Red before the fix (Gate 4 review I1): the select replaced the view with a second list, so Back stayed on the list
+    await page.goBack()
+    const backTile = await until(() => /\/settings$/.test(page.url())) && lines(await page.getByRole('link', { name: /^Gym / }).innerText({ timeout: 5000 }).catch(() => ''))
+    ok(backTile === 'Gym | Keila Vesiveski | Tallinna mnt 18', t('gyms: after selecting, the phone\'s Back reaches Settings, whose tile reads the gym just selected'), { url: page.url(), backTile })
 
     // The old address (spec §7) and an unknown gym
     await page.goto(`${base}/settings/club`)
@@ -2703,16 +2707,19 @@ const flows = {
     await ctx.close()
 
     // The first run (spec 4.4): an account without a gym (test account B) reaches nothing but Where do you train?
+    const [fk] = await sql`SELECT confdeltype FROM pg_constraint WHERE conrelid = 'accounts'::regclass AND contype = 'f'
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = 'accounts'::regclass AND attname = 'gym_id')]::smallint[]`
+    ok(fk?.confdeltype === 'n', t('gyms: a gym removed centrally empties its accounts\' gym (gym_id ON DELETE SET NULL)'), fk)
     const B = await accountOf(await testUserId('b'))
     await sql`UPDATE accounts SET gym_id = NULL WHERE id = ${B}`
     const b = await newPage(browser, width)
     await signIn(b.page, base, 'b')
     const landed = []
-    for (const path of ['/train', '/vault', '/progress', '/settings', '/settings/gyms', '/workout']) {
+    for (const path of ['/train', '/vault', '/progress', '/settings', '/settings/gyms', '/settings/gyms/keila-keskus', '/settings/club', '/workout']) {
       await b.page.goto(`${base}${path}`)
       landed.push(new URL(b.page.url()).pathname)
     }
-    ok(landed.every((p) => p === '/welcome'), t('gyms: without a gym, Train, Vault, Progress, Settings, the gym list and Session all open Where do you train?'), landed)
+    ok(landed.every((p) => p === '/welcome'), t('gyms: without a gym, Train, Vault, Progress, Settings, the gym list, a gym view, the old address and Session all open Where do you train?'), landed)
     const welcome = b.page.locator('main')
     ok(await seen(b.page.getByRole('heading', { level: 1, name: 'Where do you train?' })) && await b.page.getByRole('link', { name: 'Back', exact: true }).count() === 0 && await navLinks(b.page) === 0,
       t('gyms: Where do you train? has no back arrow and no navigation'))

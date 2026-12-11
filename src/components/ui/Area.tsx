@@ -1,7 +1,6 @@
 import Image from 'next/image'
+import type { Photo } from '@/db/schema'
 import { cn } from '@/lib/cn'
-
-export type Photo = { file: string; alt: string }
 
 /**
  * One area of a gym (spec 4.3): its heading and text, then 1 to 6 photos. Phone: a row that snaps photo by photo, out to

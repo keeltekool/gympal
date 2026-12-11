@@ -2,8 +2,10 @@
 // never drizzle-kit push (it would drop what this file does not list).
 import { sql } from 'drizzle-orm'
 import { pgTable, text, integer, timestamp, boolean, json, jsonb, uuid, date, index, uniqueIndex, check, type AnyPgColumn } from 'drizzle-orm/pg-core'
-import type { Photo } from '@/components/ui/Area'
 import type { Station } from '@/lib/gyms/stations'
+
+/** A gym's photo: its file under public/gyms/<slug>/ and its alt text. */
+export type Photo = { file: string; alt: string }
 
 /** Every gym in the app (Spec update 5, §5.1, migration 0008): central, written only by migrations; the app reads. */
 export const gyms = pgTable(
