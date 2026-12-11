@@ -35,9 +35,9 @@ function readRows(stored: unknown, sets: Sets | null): Row[] {
 }
 
 const mine = (accountId: string, id: string) => and(eq(v.id, id), eq(v.accountId, accountId))
-/** Under the cap, read behind the lock so two saves at once cannot pass it. */
 /** The saved workout, or 'full' when the cap refused it, or null. */
 const atCap = (found: VaultWorkout | undefined, rows: unknown[]) => found ?? (rows.length >= MAX_ROUTINES ? 'full' as const : null)
+/** Under the cap, read behind the lock so two saves at once cannot pass it. */
 const roomFor = (accountId: string) => sql`(SELECT count(*) FROM ${v} WHERE ${v.accountId} = ${accountId}) < ${MAX_ROUTINES}`
 // Newest first; the id breaks a tie, so "the oldest" is always the same row
 const workoutsOf = (accountId: string) => db.select().from(v).where(eq(v.accountId, accountId)).orderBy(desc(v.createdAt), desc(v.id))

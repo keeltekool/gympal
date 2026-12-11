@@ -28,7 +28,10 @@ CREATE INDEX workout_sessions_account_started_idx ON workout_sessions (account_i
 CREATE UNIQUE INDEX workout_sessions_account_one_running_idx ON workout_sessions (account_id) WHERE completed_at IS NULL;
 CREATE INDEX vault_workouts_account_idx ON vault_workouts (account_id);
 
--- The default routine is a link it never had: a deleted routine clears it
+-- The default routine is a link it never had: a deleted routine clears it. A default whose routine is already gone
+-- (the old code never cleared it; the Vault's rule fell back to the oldest) is cleared first, or the link would refuse
+UPDATE accounts a SET default_vault_id = NULL
+WHERE default_vault_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM vault_workouts v WHERE v.id = a.default_vault_id);
 ALTER TABLE accounts ADD CONSTRAINT accounts_default_vault_id_fk FOREIGN KEY (default_vault_id) REFERENCES vault_workouts(id) ON DELETE SET NULL;
 
 -- The old code's name for the table, until 0007 (a simple view: Postgres updates it, ON CONFLICT included)

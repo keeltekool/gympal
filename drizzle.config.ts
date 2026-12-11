@@ -5,6 +5,6 @@ export default defineConfig({
   out: './drizzle',
   dialect: 'postgresql',
   dbCredentials: {
-    url: process.env.DATABASE_URL!,
+    url: process.env.DATABASE_OWNER_URL!, // the owner: the app's DATABASE_URL role sees nothing without an account set
   },
 })

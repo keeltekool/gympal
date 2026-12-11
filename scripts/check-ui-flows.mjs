@@ -297,6 +297,33 @@ async function seedMonthEdge() {
   return rows.map((r) => dayOf(r.started_at))
 }
 
+/** The routine cap on the screens (spec §5.6): B at 50 routines; the builder and Session's Save to Vault say so and stay. */
+async function capShown(browser, width, t, B) {
+  const LINE = 'You have 50 routines. Delete one to save another.'
+  await sql`DELETE FROM vault_workouts WHERE account_id = ${B}`
+  await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, custom, origin)
+    SELECT ${B}, 'Cap ' || g, 6, '[{"name":"Plank"}]', true, 'manual' FROM generate_series(1, 50) g`
+  const { ctx, page } = await newPage(browser, width)
+  await signIn(page, base, 'b')
+  await page.goto(`${base}/vault`)
+  await page.getByRole('button', { name: 'New routine' }).click()
+  const builder = page.getByRole('dialog', { name: /^(New routine|Add exercises)$/ })
+  await segment(builder.getByRole('radiogroup', { name: 'Mode' }), 'Manual').click()
+  if (width < 1024) await builder.getByRole('button', { name: 'Add exercises' }).click()
+  await tapLibrary(builder, 'Core', 'Plank')
+  if (width < 1024) await builder.getByRole('button', { name: 'Done' }).click()
+  await builder.getByLabel('Name').fill('One too many')
+  await builder.getByRole('button', { name: 'Save' }).click()
+  ok(await seen(builder.getByText(LINE, { exact: true })) && await builder.isVisible(), t(`accounts: at 50 the builder says "${LINE}" and stays open`))
+  await call(page, 'POST', '/api/session', { minutes: 30 })
+  await page.goto(`${base}/workout`)
+  await page.getByRole('button', { name: 'Save to Vault' }).click()
+  const [{ n }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${B}`
+  ok(await seen(page.getByText(LINE, { exact: true })) && n === 50, t('accounts: at 50 Save to Vault in Session says the same line and saves nothing'), n)
+  ok(page.errors.length === 0, t('accounts: no page errors at the cap'), page.errors)
+  await ctx.close()
+}
+
 const flows = {
   /** The session routes (plan Task 1.6) as real calls by the test user. Once per run. */
   async api(browser, width, t) {
@@ -2550,23 +2577,26 @@ const flows = {
    * security and a cascade link to accounts. Once per run.
    */
   async accounts(browser, width, t) {
-    if (width !== widths[0]) return
-    const uidB = await testUserId('b')
-    const B = await accountOf(uidB)
+    const B = await accountOf(await testUserId('b'))
     const clearB = async () => {
       await sql`DELETE FROM workout_sessions WHERE account_id = ${B}`
       await sql`DELETE FROM vault_workouts WHERE account_id = ${B}`
       await resetSettings(B)
     }
     await clearB()
+    if (width !== widths[0]) { // the cap's line on the screens at every width; the rest once per run
+      await capShown(browser, width, t, B)
+      return clearB()
+    }
     const day = todayIn()
-    const yesterday = addDays(day, -1)
+    // A's hand-added visit: visitDay, or today on the 1st, so it is on this month's calendar
+    const visitDay = addDays(day, -1).slice(0, 7) === day.slice(0, 7) ? addDays(day, -1) : day
     const a = await newPage(browser, width)
     await signIn(a.page, base)
     const routine = (await call(a.page, 'POST', '/api/vault', { custom: true, name: 'Only A', exercises: [{ name: 'Plank' }] })).body
     await call(a.page, 'PUT', '/api/settings', { defaultVaultId: routine.id })
     await call(a.page, 'PUT', '/api/settings', { membershipStart: `${day.slice(0, 7)}-01`, membershipMonths: 6, membershipPriceCents: 12000 })
-    await call(a.page, 'POST', `/api/visits/${yesterday}`)
+    await call(a.page, 'POST', `/api/visits/${visitDay}`)
     const session = (await call(a.page, 'POST', '/api/session', { minutes: 30 })).body
     ok(Boolean(routine.id && session.id && session.exercises?.length), t('accounts: A has a routine, a default, a membership, a visit and a running session'), [routine.id, session.id])
 
@@ -2579,9 +2609,20 @@ const flows = {
     ok(await seen(b.page.getByText('No routines yet. Build one, or save a session with Save to Vault.', { exact: true })), t("accounts: B on Vault: none of A's routines"))
     await b.page.goto(`${base}/settings`)
     ok(await seen(b.page.getByText('No membership yet.', { exact: true })), t('accounts: B on Settings: no membership'))
-    await b.page.goto(`${base}/progress`)
-    ok(!(await b.page.getByText('Only A').count()), t("accounts: B on Progress: nothing of A's"))
-    const visitsB = (await call(b.page, 'GET', `/api/visits?month=${yesterday.slice(0, 7)}`)).body
+    // Progress: A's visit is crossed on A's month and counted in A's Summary (so the check can fail), and on B's neither
+    const progress = async (page) => {
+      await page.goto(`${base}/progress`)
+      const crossed = await seen(dayCell(page, visitDay, true), 3000)
+      if (width < 1024) await page.getByRole('radiogroup', { name: 'Progress' }).getByText('Summary', { exact: true }).click()
+      const region = page.getByRole('region', { name: 'Summary' })
+      await region.waitFor()
+      return { crossed, visits: await tileText(region, 'Visits') }
+    }
+    const progA = await progress(a.page)
+    const progB = await progress(b.page)
+    ok(progA.crossed && /^Visits 1\b/.test(progA.visits) && !progB.crossed && /^Visits 0\b/.test(progB.visits),
+      t("accounts: Progress: A's visit crossed and counted for A, on B's month and Summary nothing"), { progA, progB })
+    const visitsB = (await call(b.page, 'GET', `/api/visits?month=${visitDay.slice(0, 7)}`)).body
     const summaryB = (await call(b.page, 'GET', '/api/summary')).body
     const settingsB = (await call(b.page, 'GET', '/api/settings')).body
     const vaultB = (await call(b.page, 'GET', '/api/vault')).body
@@ -2600,7 +2641,7 @@ const flows = {
     }
     ok(Object.values(tries).every((s) => s === 404), t("accounts: every route taking an id answers 404 to B for A's ids"), tries)
     await call(b.page, 'DELETE', '/api/vault', { id: routine.id })
-    await call(b.page, 'DELETE', `/api/visits/${yesterday}`)
+    await call(b.page, 'DELETE', `/api/visits/${visitDay}`)
     const [aLeft] = await sql`SELECT (SELECT name FROM vault_workouts WHERE id = ${routine.id}) AS routine,
       (SELECT count(*)::int FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL) AS running,
       (SELECT count(*)::int FROM workout_sessions WHERE account_id = ${A} AND source = 'manual') AS visits,
@@ -2609,7 +2650,7 @@ const flows = {
 
     // The database itself: under the app's role, B sees only B's rows, and nothing without the account set
     await call(b.page, 'POST', '/api/vault', { custom: true, name: 'Only B', exercises: [{ name: 'Plank' }] })
-    await call(b.page, 'POST', `/api/visits/${yesterday}`)
+    await call(b.page, 'POST', `/api/visits/${visitDay}`)
     const app = neon(process.env.DATABASE_URL)
     const [, sessB, vaultRows, accountRows, exRows] = await app.transaction([
       app`SELECT set_config('app.account_id', ${B}, true)`,
@@ -2659,17 +2700,7 @@ const flows = {
     const saved51 = (await call(b.page, 'POST', '/api/vault', { name: 'Saved too many', duration: 30, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] })).status
     const [{ n: atCap }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${B}`
     ok(fiftieth === 200 && built51 === 409 && saved51 === 409 && atCap === 50, t('accounts: the 50th routine saves; a 51st, built or saved from a session, answers 409'), { fiftieth, built51, saved51, atCap })
-    await b.page.goto(`${base}/vault`)
-    await b.page.getByRole('button', { name: 'New routine' }).click()
-    const builder = b.page.getByRole('dialog', { name: /^(New routine|Add exercises)$/ })
-    await segment(builder.getByRole('radiogroup', { name: 'Mode' }), 'Manual').click()
-    if (width < 1024) await builder.getByRole('button', { name: 'Add exercises' }).click()
-    await tapLibrary(builder, 'Core', 'Plank')
-    if (width < 1024) await builder.getByRole('button', { name: 'Done' }).click()
-    await builder.getByLabel('Name').fill('One too many')
-    await builder.getByRole('button', { name: 'Save' }).click()
-    ok(await seen(builder.getByText('You have 50 routines. Delete one to save another.', { exact: true })) && await builder.isVisible(),
-      t('accounts: at 50 the builder says "You have 50 routines. Delete one to save another." and stays open'))
+    await capShown(browser, width, t, B)
 
     ok(a.page.errors.length === 0 && b.page.errors.length === 0, t('accounts: no page errors'), [...a.page.errors, ...b.page.errors])
     await a.ctx.close()
@@ -2699,6 +2730,7 @@ try {
 } finally {
   await browser.close()
   await cleanup()
+  await sql`DELETE FROM accounts WHERE id = ${O}` // the made-up second user: never left on the target database
 }
 console.log(`\n${passed} passed, ${failed} failed (${base}, widths ${widths.join(', ')})`)
 process.exit(failed ? 1 : 0)
