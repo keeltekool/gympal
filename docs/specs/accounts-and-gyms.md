@@ -4,7 +4,7 @@
 |---|---|
 | Project | GymPal 24/7 (repo `keeltekool/gympal`) |
 | One line | Every person gets their own GymPal: their own account, settings, routines, membership, selected gym and history, fully separated, on a foundation built to production SaaS standard |
-| Status | SPEC: draft, grilled (rounds 1 and 2, 11 Dec 2026); the review page next |
+| Status | SPEC: complete (grilled in two rounds and confirmed on the review page by the owner, 11 Dec 2026) |
 | Owner | egertv@gmail.com |
 | URL | https://gym-app-eight-phi.vercel.app |
 | Builds on | `docs/SPEC.md` (the rebuild, Addendum 1, Spec updates 2 to 4), `DESIGN.md` 2.1.0 |
@@ -292,10 +292,11 @@ New:
 - Keila Keskus's photos are stored like Vesiveski's and used in the app the same way: "you scrape and store pictures etc in directory and use in app for keskus as you did for vesiväraa." (Collected in `docs/gyms/keila-keskus/`.)
 - A person whose gym is not listed picks **Other gym**: "B – yes – other too and this takes this Medium stance (define it somewhere) … just duplicate existing Vesiväraa under other as a site – meaning take the machinery default from there – but this other has 'blank' view in the app – just behind is Vesiväraa setup." (§4.3, §5.3)
 
+**Confirmed on the review page (owner, 11 Dec 2026):** routines per account: **50** (changed from 100); a movement slot the gym cannot fill: **left out** (kept as proposed); the copy lines: unchanged.
+
 **Mine (how-level, stated for the review page):** a movement slot the gym cannot fill is left out; the routine cap is 50 (owner's pick on the review page; options were 50, 100, 500); deleting confirms identity through Clerk or a same-account Google sign-in; the account is created on the first request.
 
-**Open:**
-- The copy lines in §4.
+**Open:** nothing for this build.
 - Owner items from earlier, not part of this build unless he says so: migration 0005 (`CHECK (custom OR origin = 'automatic')`), a confirm before Delete in the Vault, R5 (MAKE DEFAULT's width).
 
 ## 13. Design (build plan, task 1, fresh window)

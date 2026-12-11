@@ -11,6 +11,8 @@
 | Addendum 1 | 7 Dec 2026, at the end of this file: 22 more exercises (19 strength, 3 cardio), cardio by minutes, routines built by hand, a default routine, Custom on Train, sets per exercise in Settings. Where it differs from the sections above, the addendum wins. |
 | Spec update 2 | 7 Dec 2026: drag to reorder in the routine builder |
 | Spec update 3 | 8 Dec 2026: the home club page, 10 exercises for its floor, automatic routines and the Vault in two lists |
+| Spec update 4 | 9 Dec 2026: the UI repair and the design system rulebook (DESIGN.md) |
+| Spec update 5 | 11 Dec 2026, confirmed: one GymPal per person (accounts, central gyms, deletion). Feature spec `docs/specs/accounts-and-gyms.md` while it is built; its principles below; the as-built is folded in here at the Finish |
 
 This document is self-contained. Read top to bottom; every decision is captured here. Reference screenshots live in `docs/reference/`.
 
@@ -1399,3 +1401,28 @@ The routines work of 7 to 9 Dec hand-built the Vault's rows and the builder's ba
 
 - No new hue, type step, radius, icon set or button size. No tile in a tile. No shadows.
 - `scripts/check-design.mjs` (in `npm test`) and `scripts/check-design-visual.mjs` (at gates) are part of done for every UI change (DESIGN.md §6).
+
+---
+
+# Spec update 5 (11 Dec 2026): one GymPal per person (principles, confirmed)
+
+| | |
+|---|---|
+| Status | Confirmed by the owner on 11 Dec 2026 (grill in two rounds, review page). Being built from `docs/plans/2026-12-11-accounts-and-gyms.md` |
+| Full spec | `docs/specs/accounts-and-gyms.md` (screens, data model, stations, flows, routes, exclusions, spikes, proof). Where it differs from the sections above, it wins |
+
+## U5.1 Design tenets (added)
+
+24. **One account per person; everything hangs off it.** Every row that belongs to a person links to their account and goes when the account goes. There is no row of personal data that the account does not own.
+25. **The database guards the border too.** Isolation is enforced twice: in the app's one data layer, and by Postgres row-level security. A query that forgot its filter returns nothing, never someone else's rows.
+26. **A gym is data, not a page.** Every gym is the same kind of record, shown by the same gym view. Keila Vesiveski is rebuilt on it from the ground up; Keila Keskus is the second gym and the proof.
+27. **Gyms are a module, and they are central.** Choosing and showing gyms is its own part of the app with its own data and screens. Gyms are added only centrally, from their public material, never by the people who use the app (owner: "Nobody can add gyms, only centrally"). The rest of GymPal asks the module one question: which exercises can this person do at their selected gym?
+28. **The selected gym decides what GymPal hands you.** Owner: "Whatever gym is selected … is the default gym at that moment, from what the app aligns and displays." Train's generator, Swap and Create automatically pick only exercises that gym can do. What a person saved stays as saved: "a routine is a routine."
+29. **Deleting is complete, final and safe to repeat.** One action removes everything of that person everywhere it lives. If it is interrupted, doing it again finishes it.
+30. **Nothing new where you train.** Train, Session, Progress, Exercises and Vault look as they do. The new things live in Settings, the gym screens and the first run.
+
+## U5.2 What changes in the principles above
+
+- Tenet 13 (the generator stays at its 36) holds, but the generator, Swap and Create automatically now draw only from exercises the selected gym can do (tenet 28).
+- The home club of Spec update 3 is no longer one hard-coded club: gyms are central records (Keila Vesiveski, Keila Keskus, Other gym with the Medium equipment), and each account selects one.
+- Every table holding a person's data links to their account and cascades on delete (global STACK, S1).
