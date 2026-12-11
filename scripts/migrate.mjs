@@ -1,13 +1,15 @@
 // Applies drizzle/migrations/*.sql in name order, each once and inside one transaction (never drizzle-kit
 // push on data: global STACK.md). Applied files are listed in schema_migrations.
-// Usage: node scripts/migrate.mjs   (reads DATABASE_URL from .env.local)
+// Usage: node scripts/migrate.mjs   (the owner role: DATABASE_OWNER_URL from the environment or .env.local; the app's
+// DATABASE_URL is gympal_app, which row-level security binds and which may not change the schema)
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Pool } from '@neondatabase/serverless'
 
 process.loadEnvFile(join(import.meta.dirname, '../.env.local'))
+if (!process.env.DATABASE_OWNER_URL) throw new Error('DATABASE_OWNER_URL is not set')
 const dir = join(import.meta.dirname, '../drizzle/migrations')
-const pool = new Pool({ connectionString: process.env.DATABASE_URL })
+const pool = new Pool({ connectionString: process.env.DATABASE_OWNER_URL })
 const client = await pool.connect()
 try {
   await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())')

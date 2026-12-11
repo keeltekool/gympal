@@ -1,4 +1,4 @@
-import { badRequest, json, requireUser } from '@/lib/api'
+import { badRequest, json, requireAccount } from '@/lib/api'
 import { isPastDay } from '@/lib/time'
 import { addVisit, dayDetail, removeVisit } from '@/lib/visits'
 
@@ -6,11 +6,12 @@ type Params = { params: Promise<{ date: string }> }
 
 /** The signed-in user and a real day up to today in Tallinn, or the response to return. */
 async function userAndDay({ params }: Params): Promise<[string, string] | Response> {
-  const userId = await requireUser()
-  if (typeof userId !== 'string') return userId
+  const account = await requireAccount()
+  if (account instanceof Response) return account
+  const accountId = account.id
   const { date } = await params
   if (!isPastDay(date)) return badRequest('date must be a day up to today, YYYY-MM-DD')
-  return [userId, date]
+  return [accountId, date]
 }
 
 /** The day's detail: `{ date, visit, minutes, source, sessions }`. */

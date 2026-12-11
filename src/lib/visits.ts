@@ -1,7 +1,7 @@
 // Visit rules (spec §5), computed in SQL so every boundary is the database's clock and Tallinn's calendar.
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
-import { db } from '@/db'
-import { userSettings, workoutExercises as e, workoutSessions as s } from '@/db/schema'
+import { asAccount, db, oneAs } from '@/db'
+import { accounts, workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import { MIN_SECONDS } from './session-clock'
 import { summarize, type Membership, type Summary, type VisitDay } from './summary'
 import { addDays, addMonths, dayOf, today, TZ } from './time'
@@ -36,35 +36,33 @@ const onDay = (day: string) => startsBetween(day, addDays(day, 1))
  * 5 min, so it stays the visit it already was (a routine can plan 2 min; finish review R5). Returns the statement, so
  * it runs on await or as the first step of a db.batch. Every read of the running session sweeps first (getRunning, End).
  */
-export function closeStale(userId: string) {
+export function closeStale(accountId: string) {
   const seconds = sql`GREATEST(${s.duration} * 60, ${MIN_SECONDS})`
   return db
     .update(s)
     .set({ completedAt: sql`${s.startedAt} + make_interval(secs => ${seconds})`, actualDuration: seconds })
-    .where(and(eq(s.clerkUserId, userId), isNull(s.completedAt), sql`${s.startedAt} <= now() - interval '3 hours'`))
+    .where(and(eq(s.accountId, accountId), isNull(s.completedAt), sql`${s.startedAt} <= now() - interval '3 hours'`))
 }
 
+const monthDays = (accountId: string, month: string) =>
+  db.selectDistinct({ day: DAY }).from(s).where(and(eq(s.accountId, accountId), COUNTED, inMonth(month))).orderBy(DAY)
+
 /** The days of a month with a visit, in order. */
-export async function monthVisitDays(userId: string, month: string): Promise<string[]> {
-  const rows = await db
-    .selectDistinct({ day: DAY })
-    .from(s)
-    .where(and(eq(s.clerkUserId, userId), COUNTED, inMonth(month)))
-    .orderBy(DAY)
-  return rows.map((r) => r.day)
+export async function monthVisitDays(accountId: string, month: string): Promise<string[]> {
+  return (await oneAs(accountId, monthDays(accountId, month))).map((r) => r.day)
 }
 
 export type LastSession = { day: string; minutes: number; exercises: number; source: 'workout' | 'manual' }
 
 /** Train's data (spec 4.2): this month's visits and the last finished session. The caller has swept (getRunning). */
-export async function trainSummary(userId: string) {
+export async function trainSummary(accountId: string) {
   const month = today().slice(0, 7)
-  const [days, [last]] = await Promise.all([
-    monthVisitDays(userId, month),
+  const [days, [last]] = await asAccount(accountId, [
+    monthDays(accountId, month),
     db
       .select({ startedAt: s.startedAt, seconds: s.actualDuration, exercises: s.exerciseCount, source: s.source })
       .from(s)
-      .where(and(eq(s.clerkUserId, userId), isNotNull(s.completedAt), COUNTED))
+      .where(and(eq(s.accountId, accountId), isNotNull(s.completedAt), COUNTED))
       .orderBy(desc(s.startedAt))
       .limit(1),
   ])
@@ -74,7 +72,7 @@ export async function trainSummary(userId: string) {
   return { month, monthVisits: days.length, lastSession }
 }
 
-const countedOn = (userId: string, day: string) => and(eq(s.clerkUserId, userId), COUNTED, onDay(day))
+const countedOn = (accountId: string, day: string) => and(eq(s.accountId, accountId), COUNTED, onDay(day))
 
 export type DaySession = {
   source: 'workout' | 'manual'
@@ -86,13 +84,13 @@ export type DaySession = {
 export type DayDetail = { date: string; visit: boolean; minutes: number; source: 'workout' | 'manual' | null; sessions: DaySession[] }
 
 /** One day (spec 4.6, §8): its counted sessions with their exercises, after the 3-hour sweep. One round trip. */
-export async function dayDetail(userId: string, day: string): Promise<DayDetail> {
-  const [, rows, exercises] = await db.batch([
-    closeStale(userId),
+export async function dayDetail(accountId: string, day: string): Promise<DayDetail> {
+  const [, rows, exercises] = await asAccount(accountId, [
+    closeStale(accountId),
     db.select({ id: s.id, source: s.source, title: s.title, duration: s.duration, seconds: SECONDS })
-      .from(s).where(countedOn(userId, day)).orderBy(asc(s.startedAt)),
+      .from(s).where(countedOn(accountId, day)).orderBy(asc(s.startedAt)),
     db.select({ sessionId: e.sessionId, exerciseName: e.exerciseName, sets: e.sets, reps: e.reps, minutes: e.minutes, completed: e.completed })
-      .from(e).where(inArray(e.sessionId, db.select({ id: s.id }).from(s).where(countedOn(userId, day)))).orderBy(asc(e.orderIndex)),
+      .from(e).where(inArray(e.sessionId, db.select({ id: s.id }).from(s).where(countedOn(accountId, day)))).orderBy(asc(e.orderIndex)),
   ])
   const seconds = rows.reduce((sum, r) => sum + r.seconds, 0)
   return {
@@ -109,22 +107,22 @@ export async function dayDetail(userId: string, day: string): Promise<DayDetail>
 
 /**
  * A visit added by hand (spec §5): 45 min from 12:00 Tallinn, no exercises. False when the day already has a visit.
- * One round trip; the per-user lock makes two adds at once (a double tap, two devices) add one visit, not 90 min.
+ * One round trip; the per-account lock makes two adds at once (a double tap, two devices) add one visit, not 90 min.
  */
-export async function addVisit(userId: string, day: string): Promise<boolean> {
+export async function addVisit(accountId: string, day: string): Promise<boolean> {
   const noon = sql`(${day}::timestamp + interval '12 hours') AT TIME ZONE ${ZONE}`
-  const [, added] = await db.batch([
-    db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`),
-    db.execute(sql`INSERT INTO ${s} (clerk_user_id, duration, exercise_count, source, started_at, completed_at, actual_duration)
-      SELECT ${userId}, 45, 0, 'manual', t, t + interval '45 minutes', 2700 FROM (SELECT ${noon} AS t) v
-      WHERE NOT EXISTS (SELECT 1 FROM ${s} WHERE ${countedOn(userId, day)}) RETURNING id`),
+  const [, added] = await asAccount(accountId, [
+    db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${accountId}))`),
+    db.execute(sql`INSERT INTO ${s} (account_id, duration, exercise_count, source, started_at, completed_at, actual_duration)
+      SELECT ${accountId}, 45, 0, 'manual', t, t + interval '45 minutes', 2700 FROM (SELECT ${noon} AS t) v
+      WHERE NOT EXISTS (SELECT 1 FROM ${s} WHERE ${countedOn(accountId, day)}) RETURNING id`),
   ])
   return added.rows.length > 0
 }
 
 /** Removes a day's visit: every session that day, their exercises with them (foreign key cascade). */
-export async function removeVisit(userId: string, day: string) {
-  await db.delete(s).where(and(eq(s.clerkUserId, userId), onDay(day)))
+export async function removeVisit(accountId: string, day: string) {
+  await oneAs(accountId, db.delete(s).where(and(eq(s.accountId, accountId), onDay(day))))
 }
 
 /**
@@ -132,19 +130,19 @@ export async function removeVisit(userId: string, day: string) {
  * its month, its first month and the Summary from it; /api/summary the Summary.
  * ponytail: reads every visit day (a few hundred a year); sum per month in SQL if years of data make it slow.
  */
-export async function visitHistory(userId: string): Promise<{ days: VisitDay[]; membership: Membership | null }> {
-  const [, days, [m]] = await db.batch([
-    closeStale(userId),
+export async function visitHistory(accountId: string): Promise<{ days: VisitDay[]; membership: Membership | null }> {
+  const [, days, [m]] = await asAccount(accountId, [
+    closeStale(accountId),
     db.select({ day: DAY, seconds: sql<number>`sum(${SECONDS})::int` })
-      .from(s).where(and(eq(s.clerkUserId, userId), COUNTED)).groupBy(DAY).orderBy(DAY),
-    db.select({ start: userSettings.membershipStart, months: userSettings.membershipMonths, priceCents: userSettings.membershipPriceCents })
-      .from(userSettings).where(eq(userSettings.clerkUserId, userId)),
+      .from(s).where(and(eq(s.accountId, accountId), COUNTED)).groupBy(DAY).orderBy(DAY),
+    db.select({ start: accounts.membershipStart, months: accounts.membershipMonths, priceCents: accounts.membershipPriceCents })
+      .from(accounts).where(eq(accounts.id, accountId)),
   ])
   return { days, membership: m?.start && m.months ? { start: m.start, months: m.months, priceCents: m.priceCents } : null }
 }
 
 /** Progress, Summary (spec 4.7). */
-export async function getSummary(userId: string): Promise<Summary> {
-  const { days, membership } = await visitHistory(userId)
+export async function getSummary(accountId: string): Promise<Summary> {
+  const { days, membership } = await visitHistory(accountId)
   return summarize(days, membership, today())
 }

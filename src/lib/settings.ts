@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
-import { db } from '@/db'
-import { userSettings } from '@/db/schema'
+import { asAccount, db, oneAs } from '@/db'
+import { accounts } from '@/db/schema'
 import { isDuration, type Duration } from './durations'
 import { isSets, type Sets } from './routine'
 
@@ -20,8 +20,8 @@ export type SettingsChange =
   | { defaultVaultId: string }
   | { membershipStart: string; membershipMonths: number; membershipPriceCents: number | null }
 
-/** A row as the app reads it; no row is the defaults (45 min, 3 sets, no default workout, no membership). */
-function fromRow(row?: typeof userSettings.$inferSelect): Settings {
+/** The account's row as the app reads it; out-of-range values read as the defaults (45 min, 3 sets). */
+function fromRow(row?: typeof accounts.$inferSelect): Settings {
   const minutes = row?.defaultDuration
   const sets = row?.defaultSets
   return {
@@ -34,18 +34,16 @@ function fromRow(row?: typeof userSettings.$inferSelect): Settings {
   }
 }
 
-/** The user's settings. */
-export async function getSettings(userId: string): Promise<Settings> {
-  const [row] = await db.select().from(userSettings).where(eq(userSettings.clerkUserId, userId))
+/** The account's settings. */
+export async function getSettings(accountId: string): Promise<Settings> {
+  const [row] = await oneAs(accountId, db.select().from(accounts).where(eq(accounts.id, accountId)))
   return fromRow(row)
 }
 
-/** Saves one kind of change (a new membership replaces the old; spec 4.10). Creates the row on first save. */
-export async function saveSettings(userId: string, change: SettingsChange): Promise<Settings> {
-  const [row] = await db
-    .insert(userSettings)
-    .values({ clerkUserId: userId, ...change })
-    .onConflictDoUpdate({ target: userSettings.clerkUserId, set: { ...change, updatedAt: sql`now()` } })
-    .returning()
+/** Saves one kind of change (a new membership replaces the old; spec 4.10). The account row exists (ensureAccount). */
+export async function saveSettings(accountId: string, change: SettingsChange): Promise<Settings> {
+  const [[row]] = await asAccount(accountId, [
+    db.update(accounts).set({ ...change, updatedAt: sql`now()` }).where(eq(accounts.id, accountId)).returning(),
+  ])
   return fromRow(row)
 }

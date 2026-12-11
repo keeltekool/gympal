@@ -1,10 +1,12 @@
 // Mirrors the database. Schema changes are SQL files in drizzle/migrations applied by scripts/migrate.mjs;
 // never drizzle-kit push (it would drop what this file does not list).
 import { sql } from 'drizzle-orm'
-import { pgTable, text, integer, timestamp, boolean, json, uuid, date, index, uniqueIndex, check } from 'drizzle-orm/pg-core'
+import { pgTable, text, integer, timestamp, boolean, json, uuid, date, index, uniqueIndex, check, type AnyPgColumn } from 'drizzle-orm/pg-core'
 
-export const userSettings = pgTable(
-  'user_settings',
+/** One row per person (Spec update 5, §5.1; was user_settings): the login's pointer and the settings. Every row of
+ *  personal data links here and goes with it (on delete cascade). */
+export const accounts = pgTable(
+  'accounts',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     clerkUserId: text('clerk_user_id').notNull().unique(),
@@ -13,22 +15,25 @@ export const userSettings = pgTable(
     membershipMonths: integer('membership_months'),
     membershipPriceCents: integer('membership_price_cents'),
     defaultSets: integer('default_sets').notNull().default(3),
-    defaultVaultId: uuid('default_vault_id'),
+    defaultVaultId: uuid('default_vault_id').references((): AnyPgColumn => vaultWorkouts.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
   (t) => [
-    check('user_settings_membership_months_check', sql`${t.membershipMonths} BETWEEN 1 AND 24`),
-    check('user_settings_membership_price_check', sql`${t.membershipPriceCents} BETWEEN 0 AND 999999`),
-    check('user_settings_default_sets_check', sql`${t.defaultSets} BETWEEN 1 AND 3`),
+    check('accounts_membership_months_check', sql`${t.membershipMonths} BETWEEN 1 AND 24`),
+    check('accounts_membership_price_check', sql`${t.membershipPriceCents} BETWEEN 0 AND 999999`),
+    check('accounts_default_sets_check', sql`${t.defaultSets} BETWEEN 1 AND 3`),
   ],
 )
+
+// workout_sessions and vault_workouts keep a nullable clerk_user_id until migration 0007 drops it; the app never uses it
+const owner = () => uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' })
 
 export const workoutSessions = pgTable(
   'workout_sessions',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    clerkUserId: text('clerk_user_id').notNull(),
+    accountId: owner(),
     duration: integer('duration').notNull(),
     actualDuration: integer('actual_duration'),
     startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
@@ -39,8 +44,8 @@ export const workoutSessions = pgTable(
     title: text('title'),
   },
   (t) => [
-    index('workout_sessions_user_started_idx').on(t.clerkUserId, t.startedAt),
-    uniqueIndex('workout_sessions_one_running_idx').on(t.clerkUserId).where(sql`completed_at IS NULL`),
+    index('workout_sessions_account_started_idx').on(t.accountId, t.startedAt),
+    uniqueIndex('workout_sessions_account_one_running_idx').on(t.accountId).where(sql`completed_at IS NULL`),
     check('workout_sessions_source_check', sql`${t.source} IN ('workout', 'manual')`),
   ],
 )
@@ -71,7 +76,7 @@ export const vaultWorkouts = pgTable(
   'vault_workouts',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    clerkUserId: text('clerk_user_id').notNull(),
+    accountId: owner(),
     name: text('name').notNull(),
     duration: integer('duration').notNull(),
     exercises: json('exercises').notNull(),
@@ -80,5 +85,5 @@ export const vaultWorkouts = pgTable(
     origin: text('origin', { enum: ['manual', 'automatic'] }).notNull().default('manual'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
-  (t) => [check('vault_workouts_origin_check', sql`${t.origin} IN ('manual', 'automatic')`)],
+  (t) => [index('vault_workouts_account_idx').on(t.accountId), check('vault_workouts_origin_check', sql`${t.origin} IN ('manual', 'automatic')`)],
 )

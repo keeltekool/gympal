@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { neon } from '@neondatabase/serverless'
-import { signIn, testUserId } from './test-user.mjs'
+import { createThrowaway, deleteThrowaway, signIn, signInAs, testUserId } from './test-user.mjs'
 import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth, today as todayIn } from '../src/lib/time.ts'
 import { CLUB, NOT_AT_CLUB } from '../src/lib/club.ts'
 import { PLACE_OF } from '../src/lib/automatic.ts'
@@ -27,7 +27,8 @@ const widths = flag('--width') ? [Number(flag('--width'))] : [375, 1440]
 const shots = join(tmpdir(), 'gympal-ui-shots')
 mkdirSync(shots, { recursive: true })
 
-const sql = neon(process.env.DATABASE_URL)
+// The owner role: the suite plants and counts rows across accounts, which row-level security would hide from the app role
+const sql = neon(process.env.DATABASE_OWNER_URL)
 const uid = await testUserId()
 let passed = 0
 let failed = 0
@@ -50,15 +51,23 @@ function ok(cond, name, detail) {
 
 // A made-up second user for ownership checks: rows are inserted straight into the database, never the owner's.
 const OTHER = 'user_check_other'
+// Their accounts (Spec update 5): made here if the app has not made them yet; every planted row links to one
+const accountOf = async (clerkUserId) =>
+  (await sql`INSERT INTO accounts (clerk_user_id) VALUES (${clerkUserId}) ON CONFLICT (clerk_user_id) DO UPDATE SET clerk_user_id = EXCLUDED.clerk_user_id RETURNING id`)[0].id
+const A = await accountOf(uid)
+const O = await accountOf(OTHER)
+/** The test account's settings back to the defaults (the row stays: deleting it would delete its visits and routines). */
+const resetSettings = () => sql`UPDATE accounts SET default_duration = 45, default_sets = 3, default_vault_id = NULL, membership_start = NULL,
+  membership_months = NULL, membership_price_cents = NULL, updated_at = now() WHERE id = ${A}`
 
-const clearSessions = () => sql`DELETE FROM workout_sessions WHERE clerk_user_id IN (${uid}, ${OTHER})`
-const clearVault = () => sql`DELETE FROM vault_workouts WHERE clerk_user_id IN (${uid}, ${OTHER})`
-const vaultCount = async () => (await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE clerk_user_id = ${uid}`)[0].n
+const clearSessions = () => sql`DELETE FROM workout_sessions WHERE account_id IN (${A}, ${O})`
+const clearVault = () => sql`DELETE FROM vault_workouts WHERE account_id IN (${A}, ${O})`
+const vaultCount = async () => (await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${A}`)[0].n
 
 async function cleanup() {
   await clearSessions()
   await clearVault()
-  await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+  await resetSettings()
 }
 
 let lastPage // the newest page, so a crashed flow can report where it was
@@ -236,7 +245,7 @@ const dayCell = (page, day, visit = false) => page.getByRole('button', { name: `
 const tileText = async (region, label) => (await region.getByText(label, { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
 /** The running session's rows as the server has them. */
 const storedRows = () => sql`SELECT e.exercise_name AS name, e.completed FROM workout_exercises e JOIN workout_sessions s ON s.id = e.session_id
-                             WHERE s.clerk_user_id = ${uid} AND s.completed_at IS NULL ORDER BY e.order_index`
+                             WHERE s.account_id = ${A} AND s.completed_at IS NULL ORDER BY e.order_index`
 
 /** END SESSION, then the sheet's END SESSION or END AND DISCARD; back on Train. */
 async function endSession(page) {
@@ -272,8 +281,8 @@ const ROUTINE_CLOCK = /^(39:00|38:5\d)$/
 /** A closed 47 min workout at 10:00 Tallinn on `day`: Barbell Squat done, Plank not. Returns the session row. */
 async function seedWorkoutDay(day) {
   const at = `${day} 10:00`
-  const [real] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
-    VALUES (${uid}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
+  const [real] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
+    VALUES (${A}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
   await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
     VALUES (${real.id}, 'Barbell Squat', 'squat', 'A', 3, 12, 0, true), (${real.id}, 'Plank', 'core', 'B', 3, 12, 1, false)`
   return real
@@ -282,8 +291,8 @@ async function seedWorkoutDay(day) {
 /** Review focus 1: closed sessions at 00:30 on the 1st of this Tallinn month and at 23:30 the day before. Their days. */
 async function seedMonthEdge() {
   const rows = await sql`WITH m AS (SELECT date_trunc('month', now() AT TIME ZONE 'Europe/Tallinn') AT TIME ZONE 'Europe/Tallinn' AS first)
-    INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
-    SELECT ${uid}, 30, 5, at, at + interval '10 minutes', 600 FROM m, LATERAL (VALUES (first + interval '30 minutes'), (first - interval '30 minutes')) v(at)
+    INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration)
+    SELECT ${A}, 30, 5, at, at + interval '10 minutes', 600 FROM m, LATERAL (VALUES (first + interval '30 minutes'), (first - interval '30 minutes')) v(at)
     RETURNING started_at`
   return rows.map((r) => dayOf(r.started_at))
 }
@@ -334,13 +343,13 @@ const flows = {
     ok(r.body?.saved === true && r.body.seconds >= 360 && r.body.seconds < 400, t('api: End after 6 min → saved with its real seconds'), r)
     ok((await call(page, 'POST', `/api/session/${s2.id}/end`)).body?.seconds === r.body?.seconds, t('api: a repeated End returns the same result'))
 
-    const [stale] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at)
-                              VALUES (${uid}, 30, 0, now() - interval '4 hours') RETURNING id`
+    const [stale] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at)
+                              VALUES (${A}, 30, 0, now() - interval '4 hours') RETURNING id`
     ok((await call(page, 'GET', '/api/session')).body === null, t('api: a session open 4 h is not running any more'))
     const [closed] = await sql`SELECT actual_duration, completed_at - started_at = interval '30 minutes' AS at_plan FROM workout_sessions WHERE id = ${stale.id}`
     ok(closed.actual_duration === 1800 && closed.at_plan, t('api: 3-hour rule closed it at its planned 30 min'), closed)
 
-    const [other] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count) VALUES (${OTHER}, 30, 1) RETURNING id`
+    const [other] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count) VALUES (${O}, 30, 1) RETURNING id`
     const [otherEx] = await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index)
                                 VALUES (${other.id}, 'Plank', 'core', 'B', 3, 12, 0) RETURNING id`
     const denied = [
@@ -357,15 +366,15 @@ const flows = {
     // never trusted: a non-list is a 404, not a server error, and pattern, tier, sets and reps come from the catalog
     await clearSessions()
     // Saved-from-session fixtures (custom false) sit under Automatic, as Save to Vault and migration 0004 put them (finish review R1)
-    const [otherVault] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin) VALUES (${OTHER}, 'Other', 30, '[]', 'automatic') RETURNING id`
+    const [otherVault] = await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, origin) VALUES (${O}, 'Other', 30, '[]', 'automatic') RETURNING id`
     await call(page, 'DELETE', '/api/vault', { id: otherVault.id })
     const [{ n: kept }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE id = ${otherVault.id}`
     ok(kept === 1, t('api: deleting another user\'s vault workout changes nothing'), { kept })
-    const [broken] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin) VALUES (${uid}, 'Broken', 30, '{"not":"a list"}', 'automatic') RETURNING id`
+    const [broken] = await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, origin) VALUES (${A}, 'Broken', 30, '{"not":"a list"}', 'automatic') RETURNING id`
     r = await call(page, 'POST', '/api/session', { vaultId: broken.id })
     ok(r.status === 404, t('api: a vault workout with no usable exercises → 404, not a server error'), r.status)
-    const [crafted] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin)
-                                VALUES (${uid}, 'Crafted', 30, '[{"name":"Plank","movementPattern":"squat","tier":"Z","sets":999,"reps":-1}, null]', 'automatic') RETURNING id`
+    const [crafted] = await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, origin)
+                                VALUES (${A}, 'Crafted', 30, '[{"name":"Plank","movementPattern":"squat","tier":"Z","sets":999,"reps":-1}, null]', 'automatic') RETURNING id`
     r = await call(page, 'POST', '/api/session', { vaultId: crafted.id })
     const plank = r.body?.exercises?.[0]
     ok(r.body?.exercises?.length === 1 && plank.movementPattern === 'core' && plank.tier === 'B' && plank.sets === 3 && plank.reps === 12,
@@ -398,7 +407,7 @@ const flows = {
     r = await call(page, 'GET', '/api/vault')
     // Finish review R10: the same save again (a retry after a lost reply, a second device) stores nothing new
     const again = await call(page, 'POST', '/api/vault', { name: 'Mine', duration: 45, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] })
-    const [{ n: mineRows }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE clerk_user_id = ${uid} AND name = 'Mine'`
+    const [{ n: mineRows }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${A} AND name = 'Mine'`
     ok(again.status === 200 && again.body?.id === r.body?.find?.((w) => w.name === 'Mine')?.id && mineRows === 1, t('vault: the same workout saved twice is one row (finish review R10)'), { status: again.status, mineRows })
     const listed = r.body?.find?.((w) => w.name === 'Mine')
     ok(JSON.stringify(listed?.exercises) === '[{"name":"Plank","sets":3,"reps":12}]' && listed.minutes === 45 && listed.custom === false && !('clerkUserId' in listed),
@@ -412,7 +421,7 @@ const flows = {
     await clearVault()
 
     // Routines built by hand (Addendum 1, plan Task 2.3): the total, the default, sets per exercise, the limits
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
     const vaultItem = async (id) => (await call(page, 'GET', '/api/vault')).body?.find?.((w) => w.id === id)
     r = await call(page, 'POST', '/api/vault', ROW_AND_LEGS)
     const legsId = r.body?.id
@@ -456,7 +465,7 @@ const flows = {
     ].map((b) => call(page, 'POST', '/api/vault', { custom: true, ...b })))
     ok(notRoutines.every((x) => x.status === 400) && (await vaultCount()) === vaultBefore,
       t('routines: 21 exercises, one twice, 12 min, over 180 min, no name, an unknown exercise, none, minutes on strength or none on cardio → 400'), notRoutines.map((x) => x.status))
-    const [theirs] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, custom) VALUES (${OTHER}, 'Theirs', 6, '[{"name":"Pullups"}]', true) RETURNING id`
+    const [theirs] = await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, custom) VALUES (${O}, 'Theirs', 6, '[{"name":"Pullups"}]', true) RETURNING id`
     const notMine = [
       (await call(page, 'PUT', '/api/vault', { id: theirs.id, name: 'Mine now', exercises: [{ name: 'Pullups' }] })).status,
       (await call(page, 'PUT', '/api/settings', { defaultVaultId: theirs.id })).status,
@@ -469,7 +478,7 @@ const flows = {
     await call(page, 'DELETE', '/api/vault', { id: upper?.id })
     ok((await vaultItem(legsId))?.isDefault === true, t('routines: deleting the default hands it to the oldest'))
     ok((await call(page, 'PUT', '/api/vault', { id: upper?.id, name: 'Back', exercises: [{ name: 'Pullups' }] })).status === 404, t('routines: EDIT of a workout deleted elsewhere → 404 (review focus 3)'))
-    const [ghost] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, custom) VALUES (${uid}, 'Ghost', 30, '[{"name":"Gone"}]', true) RETURNING id`
+    const [ghost] = await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, custom) VALUES (${A}, 'Ghost', 30, '[{"name":"Gone"}]', true) RETURNING id`
     w = await vaultItem(ghost.id)
     ok(w?.exercises.length === 0 && w.minutes === 0 && (await call(page, 'POST', '/api/session', { vaultId: ghost.id })).status === 404,
       t('routines: a workout whose exercises left the catalog lists none and starts nothing'), w)
@@ -499,13 +508,13 @@ const flows = {
     await sql`DELETE FROM vault_workouts WHERE id = ANY(${[auto, plain, odd, byHand, saved].map((x) => x?.id).filter(Boolean)})`
     // Migration 0004's backfill (review focus 2): no workout saved from a session sits under Manual. A production data
     // check (finish review R4, STACK.md): every row but this suite's own fixtures, counted only, never read or changed
-    const [{ n: leftManual }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE custom = false AND origin = 'manual' AND clerk_user_id NOT IN (${uid}, ${OTHER})`
+    const [{ n: leftManual }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE custom = false AND origin = 'manual' AND account_id NOT IN (${A}, ${O})`
     ok(leftManual === 0, t('origin: no saved-from-session workout sits under Manual (migration 0004\'s backfill)'), { leftManual })
 
     // Review focus 5: a workout saved before this build lists and starts as before; EDIT makes it a built routine. Saved
     // from a session, so migration 0004 put it under Automatic
-    const [old] = await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin) VALUES
-      (${uid}, 'Full body · 60 min', 60, '[{"name":"Barbell Squat","sets":4,"reps":10},{"name":"Plank","sets":4,"reps":10}]', 'automatic') RETURNING id`
+    const [old] = await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, origin) VALUES
+      (${A}, 'Full body · 60 min', 60, '[{"name":"Barbell Squat","sets":4,"reps":10},{"name":"Plank","sets":4,"reps":10}]', 'automatic') RETURNING id`
     await call(page, 'PUT', '/api/settings', { defaultSets: 2 })
     w = await vaultItem(old.id)
     const oldStart = (await call(page, 'POST', '/api/session', { vaultId: old.id })).body
@@ -587,16 +596,16 @@ const flows = {
     await call(page, 'PUT', '/api/settings', { defaultSets: 3 })
     await clearSessions()
     await clearVault()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
 
     // Finish review R12: a hand-added visit has no exercises and is not one of the two workouts a new one rotates away from
     for (const [daysAgo, name, tier] of [[3, 'Barbell Squat', 'A'], [2, 'Goblet Squat', 'B']]) {
-      const [w] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
-        VALUES (${uid}, 30, 1, now() - make_interval(days => ${daysAgo}), now() - make_interval(days => ${daysAgo}) + interval '30 minutes', 1800) RETURNING id`
+      const [w] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration)
+        VALUES (${A}, 30, 1, now() - make_interval(days => ${daysAgo}), now() - make_interval(days => ${daysAgo}) + interval '30 minutes', 1800) RETURNING id`
       await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index) VALUES (${w.id}, ${name}, 'squat', ${tier}, 3, 12, 0)`
     }
-    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
-      VALUES (${uid}, 45, 0, now() - interval '1 day', now() - interval '1 day' + interval '45 minutes', 2700, 'manual')`
+    await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
+      VALUES (${A}, 45, 0, now() - interval '1 day', now() - interval '1 day' + interval '45 minutes', 2700, 'manual')`
     r = await call(page, 'POST', '/api/session', { minutes: 30 })
     ok(r.body?.exercises?.[0]?.exerciseName === 'Leg Press', t('api: a new workout rotates away from the last two workouts, a hand-added visit between or not (finish review R12)'), r.body?.exercises?.[0]?.exerciseName)
     await clearSessions()
@@ -615,7 +624,7 @@ const flows = {
 
     // Two starts at once (a double tap, two devices): one session, both get it
     const [a, b] = await Promise.all([call(page, 'POST', '/api/session', { minutes: 30 }), call(page, 'POST', '/api/session', { minutes: 45 })])
-    const [{ n: runningNow }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    const [{ n: runningNow }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL`
     ok(a.status === 200 && b.status === 200 && a.body?.id === b.body?.id && runningNow === 1, t('api: two starts at once → one running session'), { a: a.status, b: b.status, runningNow })
 
     // Visit routes (plan Task 2.1): add by hand, read, 409, remove; review focus 1 (month edge) and 5 (cascade)
@@ -633,7 +642,7 @@ const flows = {
     r = await call(page, 'GET', `/api/visits?month=${month}`)
     ok(r.body?.month === month && r.body.days.includes(day) && r.body.visits === r.body.days.length, t('visits: the month lists it'), r.body)
     const [manual] = await sql`SELECT source, duration, actual_duration, exercise_count, completed_at - started_at = interval '45 minutes' AS len,
-      to_char(started_at AT TIME ZONE 'Europe/Tallinn', 'YYYY-MM-DD HH24:MI') AS at FROM workout_sessions WHERE clerk_user_id = ${uid}`
+      to_char(started_at AT TIME ZONE 'Europe/Tallinn', 'YYYY-MM-DD HH24:MI') AS at FROM workout_sessions WHERE account_id = ${A}`
     ok(manual?.source === 'manual' && manual.actual_duration === 2700 && manual.duration === 45 && manual.exercise_count === 0 && manual.len && manual.at === `${day} 12:00`,
       t('visits: stored as 45 min from 12:00 Tallinn, source manual'), manual)
     ok((await call(page, 'POST', `/api/visits/${day}`)).status === 409, t('visits: POST again → 409'))
@@ -646,7 +655,7 @@ const flows = {
     ok((await call(page, 'GET', `/api/visits/${day}`)).body?.visit === false, t('visits: the day reads no visit'))
 
     const twice = await Promise.all([call(page, 'POST', `/api/visits/${day}`), call(page, 'POST', `/api/visits/${day}`)])
-    const [{ n: added }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    const [{ n: added }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE account_id = ${A}`
     const statuses = twice.map((x) => x.status).sort().join()
     ok(added === 1 && statuses === '200,409', t('visits: two adds at once → one visit'), { added, statuses })
     await clearSessions()
@@ -654,8 +663,8 @@ const flows = {
     // A day holding a real workout (47 min, 1 of 2 done) and another user's session that day
     const real = await seedWorkoutDay(day)
     const at = `${day} 10:00`
-    const [others] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration)
-      VALUES (${OTHER}, 30, 0, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800) RETURNING id`
+    const [others] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration)
+      VALUES (${O}, 30, 0, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800) RETURNING id`
     r = await call(page, 'GET', `/api/visits/${day}`)
     const ex = r.body?.sessions?.[0]?.exercises
     ok(r.body?.minutes === 47 && r.body.source === 'workout' && r.body.sessions.length === 1 && ex?.length === 2 && ex[0].completed && !ex[1].completed,
@@ -667,7 +676,7 @@ const flows = {
     ok(gone.s === 0 && gone.e === 0 && gone.other === 1, t('visits: DELETE removes the session and its exercises (focus 5), not another user\'s'), gone)
 
     // A session left running 4 h reads at its planned 30 min (the sweep runs first)
-    const [stale4] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at) VALUES (${uid}, 30, 0, now() - interval '4 hours') RETURNING started_at`
+    const [stale4] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at) VALUES (${A}, 30, 0, now() - interval '4 hours') RETURNING started_at`
     r = await call(page, 'GET', `/api/visits/${dayOf(stale4.started_at)}`)
     ok(r.body?.minutes === 30, t('visits: a session left running 4 h counts its planned 30 min'), r.body)
     await clearSessions()
@@ -702,7 +711,7 @@ const flows = {
     await tickButton(page, 0).click()
     await page.waitForTimeout(2000)
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM workout_exercises e JOIN workout_sessions s ON s.id = e.session_id
-                              WHERE s.clerk_user_id = ${uid} AND s.completed_at IS NULL AND e.completed`
+                              WHERE s.account_id = ${A} AND s.completed_at IS NULL AND e.completed`
     ok(n === 1, t('(b) the tick is stored on the server'), { storedTicks: n })
 
     // (c) iOS closes the app: a new page in the same browser returns to the running session.
@@ -738,8 +747,8 @@ const flows = {
     await snap(page, `w${width}-train-empty.png`)
 
     // Finish review R14: one exercise is "1 exercise"
-    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, title)
-              VALUES (${uid}, 30, 1, now() - interval '20 minutes', now() - interval '10 minutes', 600, 'One lift')`
+    await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration, title)
+              VALUES (${A}, 30, 1, now() - interval '20 minutes', now() - interval '10 minutes', 600, 'One lift')`
     await page.reload()
     ok(await seen(page.getByText(/· 10 min · 1 exercise$/)), t('train: a one-exercise session reads "1 exercise" (finish review R14)'))
     await clearSessions()
@@ -747,10 +756,10 @@ const flows = {
     // Two counted sessions (5 min or more) and one too short: the month line counts days, not sessions.
     // Plus the Tallinn month edge (review focus 1): 00:30 on the 1st counts in this month (22:30 UTC the day before),
     // 23:30 on the last day of last month does not.
-    const seeded = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
-      (${uid}, 30, 5, now() - interval '50 minutes', now() - interval '40 minutes', 600),
-      (${uid}, 45, 6, now() - interval '30 minutes', now() - interval '10 minutes', 1200),
-      (${uid}, 30, 5, now() - interval '9 minutes', now() - interval '7 minutes', 100) RETURNING started_at`
+    const seeded = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
+      (${A}, 30, 5, now() - interval '50 minutes', now() - interval '40 minutes', 600),
+      (${A}, 45, 6, now() - interval '30 minutes', now() - interval '10 minutes', 1200),
+      (${A}, 30, 5, now() - interval '9 minutes', now() - interval '7 minutes', 100) RETURNING started_at`
     const thisMonth = todayIn().slice(0, 7)
     const counted = [...[seeded[0], seeded[1]].map((r) => dayOf(r.started_at)), ...(await seedMonthEdge())]
     ok(counted[2].endsWith('-01') && counted[2].startsWith(thisMonth) && !counted[3].startsWith(thisMonth), t('train: edge sessions sit either side of the Tallinn month start'), counted)
@@ -758,8 +767,8 @@ const flows = {
     await page.reload()
     ok(await seen(page.getByText(`${month}: ${visits} ${visits === 1 ? 'visit' : 'visits'}`)), t('train: the month line counts visit days'), { visits })
     ok(await seen(page.getByText(`${formatDay(dayOf(seeded[1].started_at))} · 20 min · 6 exercises`)), t('train: last session row (the short one does not count)'))
-    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
-              VALUES (${uid}, 45, 0, now() - interval '3 minutes', now() + interval '42 minutes', 2700, 'manual')`
+    await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
+              VALUES (${A}, 45, 0, now() - interval '3 minutes', now() + interval '42 minutes', 2700, 'manual')`
     await page.reload()
     ok(await seen(page.getByText(/· 45 min · added by hand$/)), t('train: a hand-added visit reads "added by hand"'))
     await snap(page, `w${width}-train.png`)
@@ -815,7 +824,7 @@ const flows = {
 
     // Custom (A1.4.5, flows 14, 15, 16, 19; plan Task 3.1): the default workout of the Vault, or the way to build one
     await clearVault()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
     await page.goto(`${base}/train`)
     const picker = lengthPicker(page)
     const custom = segment(picker, 'Custom')
@@ -889,7 +898,7 @@ const flows = {
     await page.goto(`${base}/progress`)
     await tapTrain(page)
     await startSession(page, 30, false)
-    await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
     await endSession(page)
     await page.goBack()
     ok(await seen(page.getByRole('button', { name: `${formatDay(todayIn(), true)}, visit`, exact: true })), t('Back to Progress after END SESSION shows today crossed out (review I1)'))
@@ -956,7 +965,7 @@ const flows = {
     ok((await storedRows()).length === 5, t('End sheet: the session still runs'))
 
     // Six minutes in: every tick → "Workout complete" opens by itself; END SESSION saves the real time
-    await sql`UPDATE workout_sessions SET started_at = started_at - interval '6 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await sql`UPDATE workout_sessions SET started_at = started_at - interval '6 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
     await page.reload()
     await tickButton(page, 0).waitFor()
     for (let i = 0; i < 5; i++) if ((await tickButton(page, i).getAttribute('aria-checked')) !== 'true') await tickButton(page, i).click()
@@ -965,7 +974,7 @@ const flows = {
     await snap(page, `w${width}-end-sheet.png`)
     await sheet(page).getByRole('button', { name: 'End session' }).click()
     await page.waitForURL(/\/train/)
-    const [kept] = await sql`SELECT actual_duration, completed_count FROM workout_sessions WHERE clerk_user_id = ${uid} ORDER BY started_at DESC LIMIT 1`
+    const [kept] = await sql`SELECT actual_duration, completed_count FROM workout_sessions WHERE account_id = ${A} ORDER BY started_at DESC LIMIT 1`
     ok(kept?.actual_duration >= 360 && kept.actual_duration < 420 && kept.completed_count === 5, t('END SESSION: saved with its minutes and 5 ticks'), kept)
 
     // Accidental start (flow 2): under 5 minutes → END AND DISCARD leaves nothing
@@ -974,12 +983,12 @@ const flows = {
     ok(await seen(sheet(page).getByText('Under 5 minutes, so it won\'t be saved.')), t('End sheet: under 5 min says it won\'t be saved'))
     await sheet(page).getByRole('button', { name: 'End and discard' }).click()
     await page.waitForURL(/\/train/)
-    const [{ n }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    const [{ n }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE account_id = ${A}`
     ok(n === 1, t('END AND DISCARD: the session is gone'), { sessions: n })
 
     // Time over (flow 4): 31 minutes into a 30-minute pick the clock reads +01:0x in red, "over"
     await startSession(page, 30)
-    await sql`UPDATE workout_sessions SET started_at = now() - interval '31 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '31 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
     await page.reload()
     await tickButton(page, 0).waitFor()
     const overText = await clockText(page).innerText()
@@ -989,7 +998,7 @@ const flows = {
 
     // Back into a session that ended meanwhile (review focus 3): Train, not the old running state
     await page.goto(`${base}/exercises`)
-    const [running] = await sql`SELECT id FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    const [running] = await sql`SELECT id FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL`
     await call(page, 'POST', `/api/session/${running.id}/end`)
     await page.goBack()
     ok(await until(() => /\/train/.test(page.url())), t('back to an ended session lands on Train'), page.url())
@@ -997,7 +1006,7 @@ const flows = {
     // iOS back/forward cache (review focus 3): Playwright's Chromium runs without it, so restore it by hand: the
     // page is shown again without loading, with `pageshow` persisted, and must notice the session ended elsewhere
     await startSession(page, 30)
-    const [again] = await sql`SELECT id FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    const [again] = await sql`SELECT id FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL`
     await call(page, 'POST', `/api/session/${again.id}/end`)
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
     ok(await until(() => /\/train/.test(page.url())), t('a page restored from the back/forward cache leaves an ended session for Train'), page.url())
@@ -1006,7 +1015,7 @@ const flows = {
     // has closed at its planned 30 min, Train names it and its day is a visit
     await clearSessions()
     await startSession(page, 30)
-    const [left4h] = await sql`UPDATE workout_sessions SET started_at = now() - interval '4 hours' WHERE clerk_user_id = ${uid} AND completed_at IS NULL RETURNING started_at`
+    const [left4h] = await sql`UPDATE workout_sessions SET started_at = now() - interval '4 hours' WHERE account_id = ${A} AND completed_at IS NULL RETURNING started_at`
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     ok(await until(() => /\/train/.test(page.url())), t('forgotten End: the Session screen waking after 4 h goes to Train'), page.url())
     const forgotten = dayOf(left4h.started_at)
@@ -1037,7 +1046,7 @@ const flows = {
       t('routine session: a cardio detail has no sets × reps and no effort guidance'))
     await page.keyboard.press('Escape')
     await sheetClosed(page)
-    await sql`UPDATE workout_sessions SET started_at = started_at - interval '6 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await sql`UPDATE workout_sessions SET started_at = started_at - interval '6 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
     await page.reload()
     await tickButton(page, 0).waitFor()
     for (let i = 0; i < 5; i++) await tickButton(page, i).click()
@@ -1169,7 +1178,7 @@ const flows = {
   /** Progress, Month and the Day sheet (spec 4.5, 4.6, flows 7, 8; plan Task 2.2). */
   async progress(browser, width, t) {
     await clearSessions()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     const today = todayIn()
@@ -1202,7 +1211,7 @@ const flows = {
     await sheet(page).getByRole('button', { name: 'Add visit' }).click()
     ok(await sheetClosed(page), t('ADD VISIT: the sheet closes'))
     ok(await seen(dayButton(day, true)) && await seen(visitsLine(1)), t('ADD VISIT: the day is crossed out and Visits: 1'))
-    const [added] = await sql`SELECT source, actual_duration FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    const [added] = await sql`SELECT source, actual_duration FROM workout_sessions WHERE account_id = ${A}`
     ok(added?.source === 'manual' && added.actual_duration === 2700, t('ADD VISIT: stored as a 45 min visit added by hand'), added)
     await page.reload()
     ok(await seen(dayButton(day, true)), t('ADD VISIT: the X survives a reload'))
@@ -1213,14 +1222,14 @@ const flows = {
     ok(await seen(sheet(page).getByText('Remove this visit? Its 45 min are deleted.')), t('REMOVE VISIT: the sheet asks to confirm'))
     await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
     ok(await sheetClosed(page) && await seen(visitsLine(0)) && await seen(dayButton(day)), t('REMOVE: the sheet closes, the X goes, Visits: 0'))
-    const [{ n: left }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE clerk_user_id = ${uid}`
+    const [{ n: left }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE account_id = ${A}`
     ok(left === 0, t('REMOVE: the session is deleted'), { left })
 
     // A real workout that day (47 min, 1 of 2 done) and a visit last month, so there is a month to go back to
     await seedWorkoutDay(day)
     const mid = `${lastMonth}-15 12:00`
-    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
-      VALUES (${uid}, 45, 0, ${mid}::timestamp AT TIME ZONE 'Europe/Tallinn', (${mid}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '45 minutes', 2700, 'manual')`
+    await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
+      VALUES (${A}, 45, 0, ${mid}::timestamp AT TIME ZONE 'Europe/Tallinn', (${mid}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '45 minutes', 2700, 'manual')`
     await page.reload()
     await dayButton(day, true).click()
     const s = sheet(page)
@@ -1243,8 +1252,8 @@ const flows = {
 
     // Two sessions on one day add up (spec tenet 3): each with its own minutes, the confirm names both
     const at2 = `${day} 15:00`
-    const [second] = await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration, title)
-      VALUES (${uid}, 30, 1, 1, ${at2}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at2}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800, 'Leg day') RETURNING id`
+    const [second] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration, title)
+      VALUES (${A}, 30, 1, 1, ${at2}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at2}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800, 'Leg day') RETURNING id`
     await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
       VALUES (${second.id}, 'Goblet Squat', 'squat', 'B', 3, 12, 0, true)`
     await page.reload()
@@ -1302,7 +1311,7 @@ const flows = {
   /** Progress, Summary (spec 4.7, flows 9, 10; plan Task 2.4): every number against values worked out here. */
   async summary(browser, width, t) {
     await clearSessions()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     const today = todayIn()
@@ -1327,13 +1336,13 @@ const flows = {
     const start = addDays(today, -8)
     const [{ last, total }] = await sql`SELECT to_char((${start}::date + interval '6 months')::date - 1, 'YYYY-MM-DD') AS last,
       (${start}::date + interval '6 months')::date - ${start}::date AS total`
-    await sql`INSERT INTO user_settings (clerk_user_id, membership_start, membership_months, membership_price_cents) VALUES (${uid}, ${start}, 6, 12000)`
+    await sql`UPDATE accounts SET membership_start = ${start}, membership_months = 6, membership_price_cents = 12000 WHERE id = ${A}`
     const a = addDays(today, -2)
     const before = addDays(start, -1)
-    await sql`INSERT INTO workout_sessions (clerk_user_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
-      (${uid}, 45, 0, ${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820),
-      (${uid}, 30, 0, ${`${a} 18:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${a} 18:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '20 minutes', 1200),
-      (${uid}, 60, 0, ${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '60 minutes', 3600)`
+    await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration) VALUES
+      (${A}, 45, 0, ${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${a} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820),
+      (${A}, 30, 0, ${`${a} 18:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${a} 18:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '20 minutes', 1200),
+      (${A}, 60, 0, ${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn', (${`${before} 10:00`}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '60 minutes', 3600)`
     await open()
     ok(await seen(region.getByText(`Day 9 of ${total}`)) && await seen(region.getByText(`${total - 9} days left`))
       && await seen(region.getByText(`${formatDate(start)} to ${formatDate(last)}`)), t('summary: hero Day 9 of the total, days left, the dates'), { total, last })
@@ -1362,12 +1371,12 @@ const flows = {
     ok(shownRow === row, t('summary: this month\'s row counts its visits and time'), { shownRow, row })
     await snap(page, `w${width}-summary.png`, { fullPage: true })
 
-    await sql`UPDATE user_settings SET membership_price_cents = NULL WHERE clerk_user_id = ${uid}`
+    await sql`UPDATE accounts SET membership_price_cents = NULL WHERE id = ${A}`
     await open()
     ok((await region.getByText('Cost per visit').count()) === 0, t('summary: no price → no cost per visit'))
 
     const later = addDays(today, 10)
-    await sql`UPDATE user_settings SET membership_start = ${later}, membership_price_cents = 12000 WHERE clerk_user_id = ${uid}`
+    await sql`UPDATE accounts SET membership_start = ${later}, membership_price_cents = 12000 WHERE id = ${A}`
     await open()
     got = await tiles(['Visits', 'Cost per visit', 'Last visit'])
     ok(await seen(region.getByText(`Starts ${formatDate(later)}`)) && JSON.stringify(got) === JSON.stringify({
@@ -1376,7 +1385,7 @@ const flows = {
 
     const old = addDays(today, -200)
     const [{ ended }] = await sql`SELECT to_char((${old}::date + interval '6 months')::date - 1, 'YYYY-MM-DD') AS ended`
-    await sql`UPDATE user_settings SET membership_start = ${old} WHERE clerk_user_id = ${uid}`
+    await sql`UPDATE accounts SET membership_start = ${old} WHERE id = ${A}`
     await open()
     ok(await seen(region.getByText(`Ended ${formatDate(ended)}`)) && await seen(region.getByRole('button', { name: 'Add membership' })), t('summary: ended → "Ended …" and ADD MEMBERSHIP'))
     await region.getByRole('button', { name: 'Add membership' }).click()
@@ -1393,7 +1402,7 @@ const flows = {
     ok(page.errors.length === 0, t('summary: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
   },
 
   /** Exercises and the exercise detail (spec 4.8; plan Task 3.1). */
@@ -1511,7 +1520,7 @@ const flows = {
     const names = await exerciseNames(page)
     await page.getByRole('button', { name: 'Save to Vault' }).click()
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('vault: Save to Vault turns into Saved'))
-    const [stored] = await sql`SELECT name, duration, exercises FROM vault_workouts WHERE clerk_user_id = ${uid}`
+    const [stored] = await sql`SELECT name, duration, exercises FROM vault_workouts WHERE account_id = ${A}`
     ok(stored?.name === 'Full body · 30 min' && stored.duration === 30 && JSON.stringify(stored.exercises) === JSON.stringify(names.map((name) => ({ name, sets: 3, reps: 12 }))),
       t('vault: stored with its name, length and exercises'), stored)
     await endSession(page)
@@ -1561,7 +1570,7 @@ const flows = {
     if (!desktop) await row.click()
     await opened.getByRole('button', { name: 'Delete' }).click()
     ok(await seen(empty), t('vault: Delete removes it and the empty line is back'))
-    const [{ n }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE clerk_user_id = ${uid}`
+    const [{ n }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${A}`
     ok(n === 0, t('vault: Delete removes the row'), { rows: n })
     await page.reload()
     ok(await seen(empty), t('vault: still empty after a reload'), { url: page.url(), text: await pageText(page) })
@@ -1661,7 +1670,7 @@ const flows = {
   /** The routine builder (A1.4.4, flows 13, 17, 20, 23; plan Task 2.8): build Row and legs, edit it, the limits. */
   async routines(browser, width, t) {
     await clearVault()
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     const phone = width < 1024
@@ -1983,7 +1992,7 @@ const flows = {
 
   /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */
   async settings(browser, width, t) {
-    await sql`DELETE FROM user_settings WHERE clerk_user_id = ${uid}`
+    await resetSettings()
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/settings`)
@@ -2052,7 +2061,7 @@ const flows = {
     await page.reload()
     ok(await tileReads(), t('settings: the membership survives a reload'))
     const [row] = await sql`SELECT to_char(membership_start, 'YYYY-MM-DD') AS start, membership_months AS months, membership_price_cents AS price,
-      default_duration AS minutes FROM user_settings WHERE clerk_user_id = ${uid}`
+      default_duration AS minutes FROM accounts WHERE id = ${A}`
     ok(row?.start === '2026-11-29' && row.months === 6 && row.price === 12000 && row.minutes === 60, t('settings: stored as typed, the default length kept'), row)
 
     await page.getByRole('button', { name: 'Edit' }).click()
@@ -2234,9 +2243,9 @@ const flows = {
     ok(await until(async () => !(await detail.isVisible())), t('desktop: a click beside the exercise detail closes it'))
 
     // Vault: the list left, the picked workout right (the newest until one is picked)
-    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, origin, created_at) VALUES
-      (${uid}, 'Older', 30, '[{"name":"Plank","sets":3,"reps":12}]', 'automatic', now() - interval '1 hour'),
-      (${uid}, 'Newer', 45, '[{"name":"Barbell Squat","sets":3,"reps":12},{"name":"Plank","sets":3,"reps":12}]', 'automatic', now())`
+    await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, origin, created_at) VALUES
+      (${A}, 'Older', 30, '[{"name":"Plank","sets":3,"reps":12}]', 'automatic', now() - interval '1 hour'),
+      (${A}, 'Newer', 45, '[{"name":"Barbell Squat","sets":3,"reps":12},{"name":"Plank","sets":3,"reps":12}]', 'automatic', now())`
     await page.goto(`${base}/vault`)
     const panel = page.getByRole('region', { name: 'Workout' })
     const list = await box(page.getByRole('button', { name: /^Newer/ }))
@@ -2256,8 +2265,8 @@ const flows = {
     await sheetClosed(page)
     // Spec update 3 (review focus 4): both lists in the left column; the panel shows the first row on screen (Newer, at
     // the top of Automatic), not the newest workout (a routine built by hand after it, under Manual), until one is picked
-    await sql`INSERT INTO vault_workouts (clerk_user_id, name, duration, exercises, custom, created_at)
-      VALUES (${uid}, 'Built newest', 6, '[{"name":"Plank"}]', true, now() + interval '1 minute')`
+    await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, custom, created_at)
+      VALUES (${A}, 'Built newest', 6, '[{"name":"Plank"}]', true, now() + interval '1 minute')`
     await page.reload()
     const [autoHead, manualHead, panelBox] = await Promise.all([box(page.getByRole('heading', { name: 'Automatic', exact: true })), box(page.getByRole('heading', { name: 'Manual', exact: true })), box(panel)])
     ok(autoHead.y < manualHead.y && autoHead.width > 0 && autoHead.x + autoHead.width <= panelBox.x && manualHead.x + manualHead.width <= panelBox.x && await seen(panel.getByRole('heading', { name: 'Newer' })),
@@ -2404,7 +2413,7 @@ const flows = {
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('journey: the workout is saved to the Vault'))
     const kept = await exerciseNames(page)
     await until(async () => (await storedRows())[1]?.name === kept[1] && (await storedRows())[0]?.completed === true)
-    await sql`UPDATE workout_sessions SET started_at = now() - interval '47 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '47 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
     await page.reload()
     await tickButton(page, 0).waitFor()
     const over = await clockText(page).innerText()
@@ -2506,7 +2515,7 @@ const flows = {
     const clock = await clockText(page).innerText()
     ok(await seen(page.getByRole('heading', { name: 'Row and legs' })) && ROUTINE_CLOCK.test(clock) && await cardLine(page, 0) === '15 min · Machine',
       t('journey: START opens Row and legs at 39:00, rowing at 15 min'), [clock, await cardLine(page, 0)])
-    await sql`UPDATE workout_sessions SET started_at = now() - interval '40 minutes' WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '40 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
     await page.reload()
     await tickButton(page, 0).waitFor()
     for (let i = 0; i < 5; i++) await tickButton(page, i).click()
@@ -2535,6 +2544,141 @@ const flows = {
     await ctx.close()
     await cleanup()
   },
+  /**
+   * Spec update 5 (plan Task 3.5): two real accounts never see each other's rows on any screen or route, the database
+   * refuses it too, parallel first requests make one account, and every table holding personal data has row-level
+   * security and a cascade link to accounts. Once per run.
+   */
+  async accounts(browser, width, t) {
+    if (width !== widths[0]) return
+    const uidB = await testUserId('b')
+    const B = await accountOf(uidB)
+    const clearB = async () => {
+      await sql`DELETE FROM workout_sessions WHERE account_id = ${B}`
+      await sql`DELETE FROM vault_workouts WHERE account_id = ${B}`
+      await sql`UPDATE accounts SET default_vault_id = NULL, membership_start = NULL, membership_months = NULL, membership_price_cents = NULL WHERE id = ${B}`
+    }
+    await clearB()
+    const day = todayIn()
+    const yesterday = addDays(day, -1)
+    const a = await newPage(browser, width)
+    await signIn(a.page, base)
+    const asA = (method, path, data) => a.page.request.fetch(`${base}${path}`, { method, data })
+    const routine = await (await asA('POST', '/api/vault', { custom: true, name: 'Only A', exercises: [{ name: 'Plank' }] })).json()
+    await asA('PUT', '/api/settings', { defaultVaultId: routine.id })
+    await asA('PUT', '/api/settings', { membershipStart: `${day.slice(0, 7)}-01`, membershipMonths: 6, membershipPriceCents: 12000 })
+    await asA('POST', `/api/visits/${yesterday}`)
+    const session = await (await asA('POST', '/api/session', { minutes: 30 })).json()
+    ok(Boolean(routine.id && session.id && session.exercises?.length), t('accounts: A has a routine, a default, a membership, a visit and a running session'), [routine.id, session.id])
+
+    const b = await newPage(browser, width)
+    await signIn(b.page, base, 'b')
+    const asB = (method, path, data) => b.page.request.fetch(`${base}${path}`, { method, data })
+    await b.page.goto(`${base}/train`)
+    ok(new URL(b.page.url()).pathname === '/train' && await seen(b.page.getByText(/: 0 visits$/)) && !(await b.page.getByText('Last session').count()),
+      t('accounts: B on Train: no running session, 0 visits, no last session'), await pageText(b.page))
+    await b.page.goto(`${base}/vault`)
+    ok(await seen(b.page.getByText('No routines yet. Build one, or save a session with Save to Vault.', { exact: true })), t("accounts: B on Vault: none of A's routines"))
+    await b.page.goto(`${base}/settings`)
+    ok(await seen(b.page.getByText('No membership yet.', { exact: true })), t('accounts: B on Settings: no membership'))
+    await b.page.goto(`${base}/progress`)
+    ok(!(await b.page.getByText('Only A').count()), t("accounts: B on Progress: nothing of A's"))
+    const visitsB = await (await asB('GET', `/api/visits?month=${yesterday.slice(0, 7)}`)).json()
+    const summaryB = await (await asB('GET', '/api/summary')).json()
+    const settingsB = await (await asB('GET', '/api/settings')).json()
+    const vaultB = await (await asB('GET', '/api/vault')).json()
+    ok(visitsB.visits === 0 && summaryB.visits === 0 && summaryB.membership === null && settingsB.membershipStart === null && settingsB.defaultVaultId === null && vaultB.length === 0,
+      t("accounts: B's month, Summary, settings and Vault hold nothing of A's"), { visitsB, summaryB: { visits: summaryB.visits, membership: summaryB.membership }, settingsB, vault: vaultB.length })
+
+    // B with A's ids: not found; A's rows untouched (DELETE on the Vault and a visit stay idempotent 200s: their proof is A's rows)
+    const ex = session.exercises[0].id
+    const tries = {
+      'PUT /api/vault': (await asB('PUT', '/api/vault', { id: routine.id, name: 'Hijacked', exercises: [{ name: 'Plank' }] })).status(),
+      'PUT /api/settings defaultVaultId': (await asB('PUT', '/api/settings', { defaultVaultId: routine.id })).status(),
+      'POST /api/session vaultId': (await asB('POST', '/api/session', { vaultId: routine.id })).status(),
+      'PATCH exercise': (await asB('PATCH', `/api/session/${session.id}/exercise/${ex}`, { completed: true })).status(),
+      'POST shuffle': (await asB('POST', `/api/session/${session.id}/shuffle`)).status(),
+      'POST end': (await asB('POST', `/api/session/${session.id}/end`)).status(),
+    }
+    ok(Object.values(tries).every((s) => s === 404), t("accounts: every route taking an id answers 404 to B for A's ids"), tries)
+    await asB('DELETE', '/api/vault', { id: routine.id })
+    await asB('DELETE', `/api/visits/${yesterday}`)
+    const [aLeft] = await sql`SELECT (SELECT name FROM vault_workouts WHERE id = ${routine.id}) AS routine,
+      (SELECT count(*)::int FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL) AS running,
+      (SELECT count(*)::int FROM workout_sessions WHERE account_id = ${A} AND source = 'manual') AS visits,
+      (SELECT completed FROM workout_exercises WHERE id = ${ex}) AS ticked, (SELECT membership_months FROM accounts WHERE id = ${A}) AS months`
+    ok(aLeft.routine === 'Only A' && aLeft.running === 1 && aLeft.visits === 1 && aLeft.ticked === false && aLeft.months === 6, t("accounts: A's routine, session, tick, visit and membership survive B's calls"), aLeft)
+
+    // The database itself: under the app's role, B sees only B's rows, and nothing without the account set
+    await asB('POST', '/api/vault', { custom: true, name: 'Only B', exercises: [{ name: 'Plank' }] })
+    await asB('POST', `/api/visits/${yesterday}`)
+    const app = neon(process.env.DATABASE_URL)
+    const [, sessB, vaultRows, accountRows, exRows] = await app.transaction([
+      app`SELECT set_config('app.account_id', ${B}, true)`,
+      app`SELECT account_id FROM workout_sessions`, app`SELECT account_id FROM vault_workouts`, app`SELECT id FROM accounts`, app`SELECT session_id FROM workout_exercises`,
+    ])
+    ok(sessB.length === 1 && sessB.every((r) => r.account_id === B) && vaultRows.length === 1 && vaultRows.every((r) => r.account_id === B) && accountRows.length === 1 && accountRows[0].id === B && exRows.length === 0,
+      t("accounts: the app role, set to B, reads only B's rows with no filter"), { sessions: sessB.length, vault: vaultRows.length, accounts: accountRows.length, exercises: exRows.length })
+    const [unset] = await app`SELECT (SELECT count(*) FROM workout_sessions) + (SELECT count(*) FROM vault_workouts) + (SELECT count(*) FROM accounts) + (SELECT count(*) FROM workout_exercises) AS n`
+    let intrusion
+    try { await app.transaction([app`SELECT set_config('app.account_id', ${B}, true)`, app`INSERT INTO vault_workouts (account_id, name, duration, exercises) VALUES (${A}, 'Intruder', 30, '[]')`]) } catch (e) { intrusion = e.code }
+    ok(Number(unset.n) === 0 && intrusion === '42501', t('accounts: no account set reads nothing; writing a row for A as B is refused (42501)'), { unset: unset.n, intrusion })
+
+    // Five first requests at once from a new person make one account
+    const fresh = await createThrowaway()
+    try {
+      const c = await newPage(browser, width)
+      await signInAs(c.page, base, fresh)
+      const answers = await Promise.all(Array.from({ length: 5 }, () => c.page.request.get(`${base}/api/settings`)))
+      const [{ n }] = await sql`SELECT count(*)::int AS n FROM accounts WHERE clerk_user_id = ${fresh}`
+      ok(answers.every((r) => r.status() === 200) && n === 1, t('accounts: 5 parallel first requests make one account'), { statuses: answers.map((r) => r.status()), accounts: n })
+      await c.ctx.close()
+    } finally {
+      await sql`DELETE FROM accounts WHERE clerk_user_id = ${fresh}`
+      await deleteThrowaway(fresh)
+    }
+
+    // Every table: row-level security on; personal data linked to accounts with on delete cascade, directly or through its parent
+    const CENTRAL = ['gyms'] // read by every account, written only by migrations (Spec update 5, §5.1)
+    const tables = await sql`WITH fk AS (
+        SELECT con.conrelid, con.confrelid, con.confdeltype, a.attname FROM pg_constraint con
+        JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY(con.conkey) WHERE con.contype = 'f')
+      SELECT c.relname AS name, c.relrowsecurity AS rls,
+        EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'account_id' AND NOT a.attisdropped) AS has_account,
+        EXISTS (SELECT 1 FROM fk WHERE fk.conrelid = c.oid AND fk.attname = 'account_id' AND fk.confrelid = 'accounts'::regclass AND fk.confdeltype = 'c') AS account_cascade,
+        EXISTS (SELECT 1 FROM fk JOIN pg_attribute p ON p.attrelid = fk.confrelid AND p.attname = 'account_id' AND NOT p.attisdropped
+                WHERE fk.conrelid = c.oid AND fk.confdeltype = 'c') AS parent_cascade
+      FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relname <> 'schema_migrations' ORDER BY 1`
+    const broken = tables.filter((x) => !x.rls || (x.name !== 'accounts' && !CENTRAL.includes(x.name) && !(x.has_account ? x.account_cascade : x.parent_cascade)))
+    ok(tables.length >= 4 && broken.length === 0, t('accounts: every table has row-level security and its personal rows cascade from accounts'), broken.length ? broken : tables.map((x) => x.name))
+
+    // The routine cap (spec §5.6, Task 3.4): 50 per account; a 51st is refused, and the builder says so
+    await sql`DELETE FROM vault_workouts WHERE account_id = ${B}`
+    await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, custom, origin)
+      SELECT ${B}, 'Cap ' || g, 6, '[{"name":"Plank"}]', true, 'manual' FROM generate_series(1, 49) g`
+    const fiftieth = (await asB('POST', '/api/vault', { custom: true, name: 'Fiftieth', exercises: [{ name: 'Plank' }] })).status()
+    const built51 = (await asB('POST', '/api/vault', { custom: true, name: 'One too many', exercises: [{ name: 'Plank' }] })).status()
+    const saved51 = (await asB('POST', '/api/vault', { name: 'Saved too many', duration: 30, exercises: [{ name: 'Plank', sets: 3, reps: 12 }] })).status()
+    const [{ n: atCap }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${B}`
+    ok(fiftieth === 200 && built51 === 409 && saved51 === 409 && atCap === 50, t('accounts: the 50th routine saves; a 51st, built or saved from a session, answers 409'), { fiftieth, built51, saved51, atCap })
+    await b.page.goto(`${base}/vault`)
+    await b.page.getByRole('button', { name: 'New routine' }).click()
+    const builder = b.page.getByRole('dialog', { name: /^(New routine|Add exercises)$/ })
+    await segment(builder.getByRole('radiogroup', { name: 'Mode' }), 'Manual').click()
+    if (width < 1024) await builder.getByRole('button', { name: 'Add exercises' }).click()
+    await tapLibrary(builder, 'Core', 'Plank')
+    if (width < 1024) await builder.getByRole('button', { name: 'Done' }).click()
+    await builder.getByLabel('Name').fill('One too many')
+    await builder.getByRole('button', { name: 'Save' }).click()
+    ok(await seen(builder.getByText('You have 50 routines. Delete one to save another.', { exact: true })) && await builder.isVisible(),
+      t('accounts: at 50 the builder says "You have 50 routines. Delete one to save another." and stays open'))
+
+    ok(a.page.errors.length === 0 && b.page.errors.length === 0, t('accounts: no page errors'), [...a.page.errors, ...b.page.errors])
+    await a.ctx.close()
+    await b.ctx.close()
+    await clearB()
+    await cleanup()
+  },
 }
 
 const browser = await chromium.launch({ headless: !args.includes('--headed') })
@@ -2545,7 +2689,7 @@ try {
       if (only && !only.includes(name)) continue
       const t = (step) => `[${width}] ${step}`
       // a flow that crashed mid-session must not leave the next one on the Session screen
-      await sql`DELETE FROM workout_sessions WHERE clerk_user_id = ${uid} AND completed_at IS NULL`
+      await sql`DELETE FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL`
       try {
         await flow(browser, width, t)
       } catch (e) {

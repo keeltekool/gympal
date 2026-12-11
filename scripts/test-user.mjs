@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
 const API = 'https://api.clerk.com/v1'
-const EXTERNAL_ID = 'gympal-check'
+// The fixed test accounts: A (every flow) and B (the accounts flow: what A makes, B never sees)
+const EXTERNAL_IDS = { a: 'gympal-check', b: 'gympal-check-b' }
 const THROWAWAY = 'gympal-throwaway-'
 const APP = 'app_3B1tF1MuLepM04cOUisKwrwdL6Y'
 // The instance's recorded email settings (Google only) and the moment's change that lets a user get an address
@@ -29,13 +30,13 @@ async function clerkApi(path, init = {}) {
   return body
 }
 
-let cachedId
-/** The test user's Clerk id. */
-export async function testUserId() {
-  if (cachedId) return cachedId
-  const [user] = await clerkApi(`/users?external_id=${EXTERNAL_ID}`)
-  if (!user) throw new Error(`No Clerk user with external_id ${EXTERNAL_ID}: set it up per STACK.md, "Test user"`)
-  return (cachedId = user.id)
+const cachedIds = {}
+/** A test account's Clerk id ('a', the default, or 'b'). */
+export async function testUserId(which = 'a') {
+  if (cachedIds[which]) return cachedIds[which]
+  const [user] = await clerkApi(`/users?external_id=${EXTERNAL_IDS[which]}`)
+  if (!user) throw new Error(`No Clerk user with external_id ${EXTERNAL_IDS[which]}: ${which === 'b' ? 'run createSecondTestUser() once' : 'set it up per STACK.md, "Test user"'}`)
+  return (cachedIds[which] = user.id)
 }
 
 /** Signs the page in as the given Clerk user (one with an email address). */
@@ -53,9 +54,9 @@ export async function signInAs(page, base, userId) {
   }, token)
 }
 
-/** Signs the page in as the test user. */
-export async function signIn(page, base) {
-  await signInAs(page, base, await testUserId())
+/** Signs the page in as test account A, or B. */
+export async function signIn(page, base, which = 'a') {
+  await signInAs(page, base, await testUserId(which))
 }
 
 // The Clerk CLI (logged in on this machine) reads and changes the instance's settings; the Backend API cannot
@@ -77,28 +78,37 @@ function patchConfig(patch) {
  * that crashed in between, or someone changed the instance): that needs a person, not an automatic undo.
  */
 export async function createThrowaway() {
+  return createWithEmail(`${THROWAWAY}${Date.now()}`)
+}
+
+/** Test account B, made once (Task 3.5); a second call finds it. */
+export async function createSecondTestUser() {
+  const [user] = await clerkApi(`/users?external_id=${EXTERNAL_IDS.b}`)
+  return user ? user.id : createWithEmail(EXTERNAL_IDS.b)
+}
+
+async function createWithEmail(externalId) {
   const before = clerkConfig()
   if (!isDeepStrictEqual(before.auth_email, EMAIL_OFF)) {
     throw new Error(`Clerk auth_email is not the recorded Google-only state: ${JSON.stringify(before.auth_email)}. If a run crashed, restore it with clerk config patch --app ${APP} --file <{"auth_email": ${JSON.stringify(EMAIL_OFF)}}>`)
   }
-  const stamp = `${Date.now()}`
   let id
   patchConfig({ auth_email: EMAIL_ON })
   try {
-    id = (await clerkApi('/users', { method: 'POST', body: JSON.stringify({ external_id: THROWAWAY + stamp }) })).id
+    id = (await clerkApi('/users', { method: 'POST', body: JSON.stringify({ external_id: externalId }) })).id
     await clerkApi('/email_addresses', {
       method: 'POST',
-      body: JSON.stringify({ user_id: id, email_address: `${THROWAWAY}${stamp}+clerk_test@example.com`, verified: true, primary: true }),
+      body: JSON.stringify({ user_id: id, email_address: `${externalId}+clerk_test@example.com`, verified: true, primary: true }),
     })
   } catch (e) {
-    if (id) await deleteThrowaway(id)
+    if (id) await clerkApi(`/users/${id}`, { method: 'DELETE' }).catch(() => {}) // half-made: never leave it
     throw e
   } finally {
     patchConfig({ auth_email: EMAIL_OFF })
     const after = clerkConfig()
     if (!isDeepStrictEqual(after, before)) {
       const changed = Object.keys({ ...before, ...after }).filter((k) => !isDeepStrictEqual(before[k], after[k]))
-      throw new Error(`The Clerk instance config changed during createThrowaway: ${changed.join(', ')}`)
+      throw new Error(`The Clerk instance config changed while making ${externalId}: ${changed.join(', ')}`)
     }
   }
   return id

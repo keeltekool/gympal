@@ -16,6 +16,10 @@ export const MAX_EXERCISES = 20
 export const MAX_NAME = 80
 /** The forgotten-End rule closes a session after 3 hours at its planned length, so a routine stays under it. */
 export const MAX_TOTAL = 180
+/** Routines an account may keep (Spec update 5, §5.6: the owner's pick, 50); the API answers 409 past it */
+export const MAX_ROUTINES = 50
+/** What the builder and Save to Vault say at the cap (spec §5.6) */
+export const VAULT_FULL = `You have ${MAX_ROUTINES} routines. Delete one to save another.`
 
 /** One exercise of a workout: strength by sets × reps, cardio by minutes. Never both. */
 export type Row = { name: string } & ({ sets: number; reps: number } | { minutes: number })

@@ -11,6 +11,7 @@ import { ExerciseDetail } from '@/components/exercise-detail'
 import { applyOp, clearLocal, flush, readLocal, REFUSED, writeLocal, type Op } from '@/lib/active-session'
 import { getExerciseByName } from '@/lib/exercises'
 import { api, OFFLINE } from '@/lib/api-client'
+import { VAULT_FULL } from '@/lib/routine'
 import type { Session, SessionExercise } from '@/lib/sessions'
 import { pickSwapExercise, swapCandidates } from '@/lib/workout-generator'
 import { EndSheet } from './EndSheet'
@@ -141,7 +142,7 @@ export function SessionScreen({ initial }: { initial: Session }) {
       duration: session.duration,
       exercises: session.exercises.map((x) => (x.minutes ? { name: x.exerciseName, minutes: x.minutes } : { name: x.exerciseName, sets: x.sets, reps: x.reps })),
     }).catch(() => null)
-    if (!res?.ok) return setActionError(OFFLINE.save)
+    if (!res?.ok) return setActionError(res?.status === 409 ? VAULT_FULL : OFFLINE.save)
     router.refresh() // a Vault page kept for Back must list it (Gate 3 review I1)
     changes.current++
     const local = readLocal()

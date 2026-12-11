@@ -22,7 +22,7 @@ import { createAutomatic } from '@/lib/automatic'
 import { cn } from '@/lib/cn'
 import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
 import { getExerciseByName, isCardio, type Exercise } from '@/lib/exercises'
-import { CARDIO_DEFAULT, CARDIO_MINUTE_OPTIONS, MAX_EXERCISES, MAX_NAME, MAX_TOTAL, MODE_OPTIONS, ROUTINE_REPS, rowLabel, toRows, totalMinutes, type Item, type Mode, type Row, type Sets } from '@/lib/routine'
+import { CARDIO_DEFAULT, CARDIO_MINUTE_OPTIONS, MAX_EXERCISES, MAX_NAME, MAX_TOTAL, MODE_OPTIONS, VAULT_FULL, ROUTINE_REPS, rowLabel, toRows, totalMinutes, type Item, type Mode, type Row, type Sets } from '@/lib/routine'
 import { plural } from '@/lib/time'
 import type { VaultWorkout } from '@/lib/vault'
 
@@ -98,7 +98,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   const [length, setLength] = useState<Duration | null>(null)
   const [nameMissing, setNameMissing] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null) // the line under SAVE: offline, or the routine cap
   const [confirming, setConfirming] = useState(false)
   const [initial] = useState(() => JSON.stringify([name, items]))
   const automatic = !workout && mode === 'automatic'
@@ -119,7 +119,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   /** A tap in the library adds or removes. Adding by hand makes a new routine Manual (from lg the library is always
    *  beside the routine), so the mode row always says the list the routine lands in. */
   function toggle(x: Exercise) {
-    setFailed(false)
+    setFailed(null)
     if (names.includes(x.name)) return setItems((list) => list.filter((i) => i.name !== x.name))
     if (items.length >= MAX_EXERCISES) return
     setItems((list) => [...list, isCardio(x) ? { name: x.name, minutes: CARDIO_DEFAULT } : { name: x.name }])
@@ -129,7 +129,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   /** A fresh automatic routine of that length, replacing the list; ROLL AGAIN passes the list to draw away from. A name
    *  he typed stays; an empty one, or the one filled last, becomes "Full body · 45 min". */
   function create(next: Duration, previous?: Item[]) {
-    setFailed(false)
+    setFailed(null)
     setLength(next)
     setItems(createAutomatic(next, defaultSets, previous))
     if (name.trim() && name !== fullBody(length)) return
@@ -140,14 +140,14 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   async function save() {
     if (!name.trim()) return setNameMissing(true)
     setSaving(true)
-    setFailed(false)
+    setFailed(null)
     const origin: Mode = automatic ? 'automatic' : 'manual' // the mode decides the list (U3.4); in Automatic SAVE waits for a length
     const res = await api('/api/vault', workout ? 'PUT' : 'POST', workout ? { id: workout.id, name, exercises: items } : { custom: true, name, exercises: items, origin }).catch(() => null)
     if (res?.ok) {
       onSaved(await res.json())
       return close()
     }
-    setFailed(true)
+    setFailed(res?.status === 409 ? VAULT_FULL : OFFLINE.save)
     setSaving(false)
   }
 
@@ -169,7 +169,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
       footer={
         <div className="grid flex-1 gap-2">
           {over && <ErrorLine>Keep it under 3 hours.</ErrorLine>}
-          {failed && <ErrorLine>{OFFLINE.save}</ErrorLine>}
+          {failed && <ErrorLine>{failed}</ErrorLine>}
           <div className="flex items-center justify-between gap-4">
             <BarText main={`${total} min`} sub={plural(items.length, 'exercise')} live />
             {view === 'add' && <Button className="lg:hidden" disabled={saving} onClick={() => setView('routine')}>Done</Button>}
@@ -217,7 +217,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
                     // a cancelled drag (Escape) is put back by the library; the list keeps its order
                     if (canceled || !isSortable(source) || source.index === source.initialIndex) return
                     const { initialIndex: from, index: to } = source
-                    setFailed(false)
+                    setFailed(null)
                     setItems((list) => arrayMove(list, from, to))
                   }}
                 >
