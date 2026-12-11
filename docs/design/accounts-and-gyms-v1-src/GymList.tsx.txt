@@ -1,0 +1,37 @@
+// SCRATCH for the accounts-and-gyms design mock (Phase 1). Not committed; deleted at Gate 1.
+import { ChevronRight } from 'lucide-react'
+import { Screen } from '@/components/shell/Screen'
+import { Row } from '@/components/ui/Row'
+import { Tag } from '@/components/ui/Tag'
+import { GYMS, type Gym } from './gyms'
+
+const chevron = <ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />
+
+/** The gym list (spec 4.2) and, without the back arrow and the mark, Where do you train? (spec 4.4). */
+export function GymList({ title, back, selected, href }: { title: string; back?: string; selected: string | null; href: (g: Gym) => string }) {
+  const brands = [...new Set(GYMS.filter((g) => g.kind === 'real').map((g) => g.brand))]
+  const row = (g: Gym) => (
+    <li key={g.slug}>
+      <Row
+        as="link"
+        href={href(g)}
+        className="h-full"
+        title={g.name}
+        meta={g.rowLine ?? undefined}
+        aria-current={g.slug === selected ? 'true' : undefined}
+        trailing={<>{g.slug === selected && <Tag>Selected</Tag>}{chevron}</>}
+      />
+    </li>
+  )
+  return (
+    <Screen title={title} back={back} className="grid content-start gap-6">
+      {brands.map((b) => (
+        <section key={b}>
+          <h2 className="text-small font-bold text-muted">{b}</h2>
+          <ul className="mt-2 grid gap-2 lg:grid-cols-2 lg:gap-4">{GYMS.filter((g) => g.kind === 'real' && g.brand === b).map(row)}</ul>
+        </section>
+      ))}
+      <ul className="grid gap-2 lg:grid-cols-2 lg:gap-4">{GYMS.filter((g) => g.kind === 'generic').map(row)}</ul>
+    </Screen>
+  )
+}

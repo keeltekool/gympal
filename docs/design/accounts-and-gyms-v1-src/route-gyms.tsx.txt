@@ -1,0 +1,6 @@
+// SCRATCH mock route (Phase 1), deleted at Gate 1
+import { GymList } from '@/components/mock/GymList'
+import { SELECTED } from '@/components/mock/gyms'
+export default function Page() {
+  return <GymList title="Gyms" back="/settings/mock" selected={SELECTED} href={(g) => `/settings/mock/gyms/${g.slug}`} />
+}

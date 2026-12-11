@@ -1,0 +1,9 @@
+// SCRATCH mock route (Phase 1), deleted at Gate 1
+import { notFound } from 'next/navigation'
+import { GymView } from '@/components/mock/GymView'
+import { gymBySlug, SELECTED } from '@/components/mock/gyms'
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const gym = gymBySlug((await params).slug)
+  if (!gym) notFound()
+  return <GymView gym={gym} selected={gym.slug === SELECTED} back="/settings/mock/gyms" />
+}

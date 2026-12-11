@@ -1,0 +1,175 @@
+// SCRATCH for the accounts-and-gyms design mock (Phase 1). Not committed; deleted at Gate 1.
+// Copy from docs/specs/accounts-and-gyms.md §4.3 and §5.3; Vesiveski's areas from today's src/lib/club.ts.
+
+export type Station =
+  | 'barbell' | 'dumbbells' | 'kettlebells'
+  | 'bench' | 'pullup-bar' | 'dip-bars' | 'back-extension'
+  | 'cable' | 'smith' | 'leg-press' | 'hack-squat' | 'leg-extension' | 'leg-curl' | 'calf-raise' | 'chest-press' | 'pec-fly' | 'row-machine'
+  | 'treadmill' | 'bike' | 'rower'
+
+export const STATIONS: { id: Station; label: string; group: 'Free weights' | 'Bars and benches' | 'Machines' | 'Cardio' }[] = [
+  { id: 'barbell', label: 'Barbells and a squat rack', group: 'Free weights' },
+  { id: 'dumbbells', label: 'Dumbbells', group: 'Free weights' },
+  { id: 'kettlebells', label: 'Kettlebells', group: 'Free weights' },
+  { id: 'bench', label: 'Benches', group: 'Bars and benches' },
+  { id: 'pullup-bar', label: 'Pull-up bar', group: 'Bars and benches' },
+  { id: 'dip-bars', label: 'Dip bars', group: 'Bars and benches' },
+  { id: 'back-extension', label: 'Back extension bench', group: 'Bars and benches' },
+  { id: 'cable', label: 'Cable station with a lat pulldown', group: 'Machines' },
+  { id: 'smith', label: 'Smith machine', group: 'Machines' },
+  { id: 'leg-press', label: 'Leg press', group: 'Machines' },
+  { id: 'hack-squat', label: 'Hack squat machine', group: 'Machines' },
+  { id: 'leg-extension', label: 'Leg extension machine', group: 'Machines' },
+  { id: 'leg-curl', label: 'Leg curl machine', group: 'Machines' },
+  { id: 'calf-raise', label: 'Calf raise machine', group: 'Machines' },
+  { id: 'chest-press', label: 'Chest press machine', group: 'Machines' },
+  { id: 'pec-fly', label: 'Pec fly machine', group: 'Machines' },
+  { id: 'row-machine', label: 'Row machine', group: 'Machines' },
+  { id: 'treadmill', label: 'Treadmill', group: 'Cardio' },
+  { id: 'bike', label: 'Exercise bike', group: 'Cardio' },
+  { id: 'rower', label: 'Rowing machine', group: 'Cardio' },
+]
+
+type Photo = { file: string; alt: string }
+export type Gym = {
+  slug: string
+  kind: 'real' | 'generic'
+  brand: string | null
+  name: string
+  rowLine: string | null
+  placeLine: string | null
+  about: string | null
+  gettingIn: string[]
+  phone: string | null
+  phoneHours: string | null
+  email: string | null
+  hero: Photo | null
+  areas: { heading: string; text: string; photos: Photo[] }[]
+  stations: Station[]
+}
+
+const v = (name: string, alt: string): Photo => ({ file: `/club/keila-vesiveski/247-gallery-${name}.jpg`, alt })
+const k = (id: string, alt: string): Photo => ({ file: `/mock/keila-keskus/${id}.jpg`, alt })
+
+const VESIVESKI_STATIONS: Station[] = ['barbell', 'dumbbells', 'kettlebells', 'bench', 'pullup-bar', 'cable', 'smith', 'leg-press', 'hack-squat', 'chest-press', 'pec-fly', 'row-machine', 'treadmill', 'bike', 'rower']
+
+export const GYMS: Gym[] = [
+  {
+    slug: 'keila-vesiveski',
+    kind: 'real',
+    brand: '24/7 Fitness',
+    name: 'Keila Vesiveski',
+    rowLine: 'Tallinna mnt 18',
+    placeLine: 'Tallinna mnt 18, Vesiveski Keskus, 2nd floor',
+    about:
+      'On the second floor of the Vesiveski Keskus, above Rimi Super. It opened on 18 September 2025 as the first 24/7 club in Keila: 842 m², windows along one side, open around the clock and run without staff.',
+    gettingIn: [
+      'Front door 07:00–22:00. From 22:01 to 06:59 you get in with your membership card or the 24/7 app.',
+      'Free parking in front of the building and in the underground car park, which has two EV chargers.',
+      'Accessible with reduced mobility.',
+    ],
+    phone: '+372 5309 6707',
+    phoneHours: '(09:00–21:00)',
+    email: 'info@24-7fitness.ee',
+    hero: v('01-exterior-vesiveski-keskus-rimi', 'The Vesiveski Keskus building with Rimi Super and the 24/7 Fitness sign'),
+    areas: [
+      {
+        heading: 'Cardio by the windows',
+        text: 'Five Technogym treadmills, a StairMaster, six Gymleco bikes, four cross-trainers, three Concept2 rowers, a SkiErg and a Rogue Echo Bike.',
+        photos: [v('10-cardio-zone-rowergs-by-windows', 'Three Concept2 rowers'), v('11', 'The cardio side')],
+      },
+      {
+        heading: 'Machines',
+        text: 'Ten weight-stack and twenty plate-loaded Gymleco machines. Among them a seated leg press, a standing pec fly, a standing side raise, a seated chest press, iso-lateral pulldowns, 45° hack squat machines and a cable station.',
+        photos: [v('12', 'Leg press'), v('13-cable-station-low-row', 'Cable station'), v('09', 'Side raise and pec fly'), v('03', 'Plate-loaded machines')],
+      },
+      {
+        heading: 'Free weights',
+        text: 'A Smith machine, half racks, an Eleiko lifting platform, dumbbells, kettlebells, benches, EZ and hex bars, and a Glute Builder.',
+        photos: [v('05-smith-machine-half-racks', 'Smith machine'), v('08-eleiko-platform-and-turf', 'Platform'), v('06-iso-lateral-pulldown-dumbbells-benches', 'Dumbbells')],
+      },
+      {
+        heading: 'Functional area',
+        text: 'A 9 × 6 m rig with pull-up bars, suspension straps, battle ropes, medicine balls and punching bags, and a turf lane with a push sled and plyo boxes.',
+        photos: [v('02-functional-rig-sled-lane', 'Rig'), v('04-rig-punching-bags', 'Punching bags'), v('14-turf-plyo-boxes-sled', 'Plyo boxes')],
+      },
+      {
+        heading: 'Lobby',
+        text: "Men's and women's changing rooms with padlock lockers (bring a padlock or buy one from the vending machine), and drinks and snacks.",
+        photos: [v('15', 'The lobby')],
+      },
+    ],
+    stations: VESIVESKI_STATIONS,
+  },
+  {
+    slug: 'keila-keskus',
+    kind: 'real',
+    brand: '24/7 Fitness',
+    name: 'Keila Keskus',
+    rowLine: 'Harju tn 2',
+    placeLine: 'Harju tn 2, Keila Keskus, 2nd floor',
+    about:
+      'On the second floor of the Keila Keskus mall, beside Coop Maksimarket. It opened on 6 March 2026: 1300 m², open around the clock and run without staff, with a group training room.',
+    gettingIn: [
+      'Front door 07:00–22:00. From 22:01 to 06:59 you get in with your membership card or the 24/7 app.',
+      'Register your car number at the parking kiosk in the club for 4 hours of free parking.',
+      'Accessible with reduced mobility.',
+    ],
+    phone: '+372 5309 6707',
+    phoneHours: null,
+    email: 'info@24-7fitness.ee',
+    hero: k('0764', 'The Keila Keskus mall with Coop Maksimarket and Apollo Kino'),
+    areas: [
+      {
+        heading: 'Cardio',
+        text: 'Eight Technogym treadmills, two stair climbers, six Gymleco bikes, six cross-trainers, two Concept2 rowers, a SkiErg and a spin bike.',
+        photos: [k('0693', 'Stair climbers, cross-trainers and treadmills'), k('0695', 'Two Concept2 rowers by the windows'), k('0696', 'Treadmills along the windows')],
+      },
+      {
+        heading: 'Machines',
+        text: 'Twenty-five weight-stack and twenty-eight plate-loaded Gymleco machines, multi cable stations and a cable crossover, a GluteBuilder and a Glute Lunge.',
+        photos: [k('0698', 'Machines across the floor'), k('0700', 'A multi cable station'), k('0701', 'The cable crossover'), k('0703', 'Plate-loaded machines'), k('0715', 'The lying leg curl'), k('0759', 'Benches and plate trees')],
+      },
+      {
+        heading: 'Free weights',
+        text: 'Two power racks on lifting platforms, an Eleiko platform, Olympic benches, dumbbells, kettlebells and bumper plates.',
+        photos: [k('0731', 'Two power racks on platforms'), k('0733', 'A power rack with bumper plates'), k('0725', 'Olympic benches'), k('0704', 'Dumbbells and benches'), k('0690', 'Dumbbells and kettlebells by the turf')],
+      },
+      {
+        heading: 'Functional area',
+        text: 'A turf lane with plyo boxes, wall bars and room to stretch.',
+        photos: [k('0688', 'The turf lane'), k('0689', 'Wall bars on the turf')],
+      },
+      {
+        heading: 'Group room',
+        text: 'A group training room with a wooden floor and mirrors.',
+        photos: [k('0741', 'The group training room'), k('0748', 'The group room with mirrors')],
+      },
+      {
+        heading: 'Changing rooms',
+        text: "Men's and women's changing rooms with lockers and showers.",
+        photos: [k('0683', 'The changing room corridor'), k('0685', 'Lockers and washbasins')],
+      },
+    ],
+    stations: ['barbell', 'dumbbells', 'kettlebells', 'bench', 'pullup-bar', 'cable', 'leg-press', 'leg-extension', 'leg-curl', 'chest-press', 'row-machine', 'treadmill', 'bike', 'rower'],
+  },
+  {
+    slug: 'other',
+    kind: 'generic',
+    brand: null,
+    name: 'Other gym',
+    rowLine: null,
+    placeLine: null,
+    about: null,
+    gettingIn: [],
+    phone: null,
+    phoneHours: null,
+    email: null,
+    hero: null,
+    areas: [],
+    stations: VESIVESKI_STATIONS, // Medium: Vesiveski's stations copied once
+  },
+]
+
+export const SELECTED = 'keila-vesiveski'
+export const gymBySlug = (slug: string) => GYMS.find((g) => g.slug === slug) ?? null

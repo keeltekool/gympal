@@ -1,0 +1,65 @@
+'use client'
+// SCRATCH for the accounts-and-gyms design mock (Phase 1). Not committed; deleted at Gate 1.
+// Today's SettingsScreen with the gym tile (spec 4.1) and the Account tile with DELETE ACCOUNT (spec 4.6).
+import Link from 'next/link'
+import { ChevronRight } from 'lucide-react'
+import { Screen } from '@/components/shell/Screen'
+import { Button } from '@/components/ui/Button'
+import { Segmented } from '@/components/ui/Segmented'
+import { Sheet } from '@/components/ui/Sheet'
+import { Tile, tileClass } from '@/components/ui/Tile'
+import { cn } from '@/lib/cn'
+import { DURATION_OPTIONS } from '@/lib/durations'
+import { SETS_OPTIONS } from '@/lib/routine'
+import { gymBySlug, SELECTED } from './gyms'
+
+const heading = 'text-small font-bold text-muted'
+const SETS = SETS_OPTIONS.map((value) => ({ value, label: String(value) }))
+
+export function SettingsMock({ sheet }: { sheet: 'delete' | 'deleting' | null }) {
+  const gym = gymBySlug(SELECTED)!
+  const deleting = sheet === 'deleting'
+  return (
+    <Screen title="Settings" className="grid content-start gap-3 lg:grid-cols-2 lg:gap-4">
+      <Tile>
+        <h2 className={heading}>Default length</h2>
+        <Segmented className="mt-3" label="Default length" options={DURATION_OPTIONS} value={45} onChange={() => {}} />
+      </Tile>
+      <Tile>
+        <h2 className={heading}>Sets per exercise</h2>
+        <Segmented className="mt-3" label="Sets per exercise" options={SETS} value={3} onChange={() => {}} />
+      </Tile>
+      <Tile>
+        <h2 className={heading}>Membership</h2>
+        <p className="mt-2 text-body text-muted">No membership yet.</p>
+        <div className="mt-4"><Button variant="secondary">Add membership</Button></div>
+      </Tile>
+
+      <Link href="/settings/mock/gyms" className={cn(tileClass, 'focus-ring flex items-center gap-3 transition-colors hover:bg-sunken active:bg-sunken')}>
+        <div className="min-w-0 flex-1">
+          <h2 className={heading}>Gym</h2>
+          <p className="mt-2 text-body-lg font-bold">{gym.name}</p>
+          {gym.rowLine && <p className="text-body text-muted">{gym.rowLine}</p>}
+        </div>
+        <ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />
+      </Link>
+
+      <Tile>
+        <h2 className={heading}>Account</h2>
+        <p className="mt-2 text-body-lg wrap-anywhere">gympal-check+clerk_test@example.com</p>
+        <div className="mt-4 flex items-center justify-between gap-2">
+          <Button variant="secondary">Sign out</Button>
+          <Button variant="danger" bleed="end">Delete account</Button>
+        </div>
+      </Tile>
+
+      <Sheet open={sheet !== null} onClose={() => {}} title="Delete your account?" dismissible={!deleting}>
+        <p className="mt-2 text-body text-muted">Your visits, routines, membership and settings are deleted. This can&apos;t be undone.</p>
+        <div className="mt-6 grid gap-2">
+          <Button size="lg" full disabled={deleting}>{deleting ? 'Deleting…' : 'Delete account'}</Button>
+          <Button variant="secondary" size="lg" full disabled={deleting}>Keep my account</Button>
+        </div>
+      </Sheet>
+    </Screen>
+  )
+}

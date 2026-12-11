@@ -1,0 +1,6 @@
+// SCRATCH mock route (Phase 1), deleted at Gate 1
+import { SettingsMock } from '@/components/mock/SettingsMock'
+export default async function Page({ searchParams }: { searchParams: Promise<{ sheet?: string }> }) {
+  const { sheet } = await searchParams
+  return <SettingsMock sheet={sheet === 'delete' || sheet === 'deleting' ? sheet : null} />
+}
