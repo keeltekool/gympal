@@ -119,6 +119,13 @@ async function createWithEmail(externalIds) {
     throw new Error(`Clerk auth_email is not the recorded Google-only state: ${JSON.stringify(before.auth_email)}. If a run crashed, restore it with clerk config patch --app ${APP} --file <{"auth_email": ${JSON.stringify(EMAIL_OFF)}}>`)
   }
   const ids = []
+  // Ctrl+C ends Node without running `finally`: email sign-up must not stay on for the instance production uses (finish
+  // review R5)
+  const interrupted = () => {
+    patchConfig({ auth_email: EMAIL_OFF })
+    process.exit(130)
+  }
+  process.once('SIGINT', interrupted)
   patchConfig({ auth_email: EMAIL_ON })
   try {
     for (const externalId of externalIds) {
@@ -134,6 +141,7 @@ async function createWithEmail(externalIds) {
     throw e
   } finally {
     patchConfig({ auth_email: EMAIL_OFF })
+    process.off('SIGINT', interrupted)
     const after = clerkConfig()
     if (!isDeepStrictEqual(after, before)) {
       const changed = Object.keys({ ...before, ...after }).filter((k) => !isDeepStrictEqual(before[k], after[k]))

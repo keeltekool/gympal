@@ -49,14 +49,15 @@ export function applyOp(session: Session, op: Op): Session {
 }
 
 /**
- * Sends one change: 'stored', 'refused' for good by the route (400 invalid swap, 404 not the user's running session),
- * or 'later' (a 401 that survives a token refresh, a 5xx, no connection or no answer).
+ * Sends one change: 'stored', 'refused' for good by the route (400 invalid swap, 404 not the user's running session,
+ * 409 a swap with no gym selected: the gym was removed meanwhile; finish review R1), or 'later' (a 401 that survives a
+ * token refresh, a 5xx, no connection or no answer).
  */
 async function send(sessionId: string, op: Op): Promise<'stored' | 'refused' | 'later'> {
   try {
     const body = 'completed' in op ? { completed: op.completed } : { swapTo: op.swapTo }
     const res = await api(`/api/session/${sessionId}/exercise/${op.exerciseId}`, 'PATCH', body)
-    return res.ok ? 'stored' : res.status === 400 || res.status === 404 ? 'refused' : 'later'
+    return res.ok ? 'stored' : [400, 404, 409].includes(res.status) ? 'refused' : 'later'
   } catch {
     return 'later'
   }

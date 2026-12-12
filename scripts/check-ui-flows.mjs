@@ -2202,6 +2202,14 @@ const flows = {
     const refused = await Promise.all([`/sign-in?again=delete&redirect_url=${back}`, `/sign-in/sso-callback?redirect_url=${back}`,
       '/sign-in', `/sign-in/sso-callback?redirect_url=${encodeURIComponent(`${base}/train`)}`].map(refusesSignUp))
     ok(same(refused, [true, true, false, false]), t('sign-in: the trip before a delete signs up nobody, its callback too; plain sign-in as before'), refused)
+    // Nor through the card's own Sign up link (finish review R3): hidden on the trip, there on plain sign-in
+    const signUpLink = async (path) => {
+      await page.goto(`${base}${path}`)
+      await page.getByRole('heading', { name: 'Sign in to GymPal 24/7' }).waitFor({ timeout: 15000 })
+      return page.getByRole('link', { name: 'Sign up', exact: true }).isVisible()
+    }
+    const links = [await signUpLink(`/sign-in?again=delete&redirect_url=${back}`), await signUpLink('/sign-in')]
+    ok(same(links, [false, true]), t('sign-in: the trip\'s card has no Sign up link; plain sign-in has it'), links)
     await page.goto(`${base}/sign-up`)
     ok(await seen(page.getByRole('img', { name: 'GymPal 24/7' })) && await seen(page.getByRole('button', { name: /Continue with Google/ }), 15000), t('sign-up: the same frame'))
     await snap(page, `w${width}-sign-up.png`)
@@ -2919,6 +2927,20 @@ const flows = {
     const noGymSwap = await call(page, 'PATCH', `/api/session/${asSaved?.id}/exercise/${asSaved?.exercises?.[0]?.id}`, { swapTo: 'Leg Press' })
     ok(asSaved?.exercises?.length === 2 && tick.status === 200 && noGymSwap.status === 409,
       t('gymworkouts: without a gym a saved routine still starts and ticks, a swap answers 409'), [asSaved?.exercises?.length, tick.status, noGymSwap.status])
+
+    // A gym removed while Session is open (spec §6 flow 7; finish review R1): the swap the phone queued is refused, the
+    // tick queued behind it still reaches the server, and the screen shows the server's exercise again
+    await clearSessions()
+    await resetSettings()
+    await startSession(page, 30)
+    const [first] = await exerciseNames(page)
+    await sql`UPDATE accounts SET gym_id = NULL WHERE id = ${A}`
+    await page.getByRole('button', { name: `Swap ${first}`, exact: true }).click()
+    await tickButton(page, 1).click()
+    ok(await until(async () => (await storedRows())[1]?.completed === true, 12000) && (await storedRows())[0]?.name === first
+      && await until(async () => (await exerciseNames(page))[0] === first),
+      t('gymworkouts: a gym removed mid-session: the queued swap is refused, the tick behind it is stored, the screen shows the server'),
+      { stored: await storedRows(), shown: await exerciseNames(page) })
     ok(page.errors.length === 0, t('gymworkouts: no page errors'), page.errors)
     await ctx.close()
     await cleanup()
@@ -3198,6 +3220,7 @@ const flows = {
       await snap(m.page, `w${width}-deleted.png`)
       ok((await copyOf(m.page)) === null, t('deleted: the session copy has left the phone'))
       await m.page.waitForTimeout(1500) // Clerk's own navigations after a sign-out (the reason the line is not in the address)
+      ok(await deletedLine(m.page).isVisible(), t('deleted: the line stays once Clerk has settled')) // finish review R6
       await m.page.reload()
       ok(await seen(m.page.getByRole('heading', { name: 'Sign in to GymPal 24/7' }), 15000) && (await deletedLine(m.page).count()) === 0, t('deleted: the line shows once (not after a reload)'))
       const left = await leftovers(mainId, main, mainSessions)
@@ -3217,13 +3240,14 @@ const flows = {
         { settings: [lateSettings.status(), lateSettings.headers().location], lateApi, secondDelete, remadeMain })
       ok((await everyoneElse()) === before, t("deleted: every other account (the owner's, A's) has the same rows"))
 
-      // Stopped halfway (review focus 4): the account row is gone already; DELETE ACCOUNT again removes the Clerk user
+      // Stopped halfway (review focus 4): the account row is gone already; DELETE ACCOUNT again removes the Clerk user.
+      // Opened by an empty `?delete=` (finish review R7): the sheet deletes the signed-in account, not a 409
       const h = await open(halfway)
       const halfId = await accountOf(halfway)
       await resetSettings(halfId)
-      await h.page.goto(`${base}/settings`)
+      await h.page.goto(`${base}/settings?delete=`)
+      await deleteSheet(h.page).waitFor()
       await sql`DELETE FROM accounts WHERE id = ${halfId}`
-      await tileDelete(h.page).click()
       const answer = h.page.waitForResponse((r) => r.url().endsWith('/api/account/delete')).catch(() => null) // never an unhandled rejection
       await confirm(h.page)
       const status = (await answer)?.status()
@@ -3258,6 +3282,13 @@ const flows = {
       await snap(o.page, `w${width}-other-account.png`)
       await deleteSheet(o.page).getByRole('button', { name: 'Keep my account', exact: true }).click()
       ok(await sheetClosed(o.page) && new URL(o.page.url()).search === '', t('KEEP MY ACCOUNT: the sheet closes, the address forgets the trip'), o.page.url())
+      // A 401 from the delete (finish review R2: the delete went through, its answer was lost, the session is gone by the
+      // retry): sign-in, not "Couldn't delete" for ever. The answer is made here; nothing reaches the server
+      await o.page.route('**/api/account/delete', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Unauthorized"}' }))
+      await tileDelete(o.page).click()
+      await confirm(o.page)
+      ok(await onSignIn(o.page) && (await deletedLine(o.page).count()) === 0 && (await rowsOf(otherId)).accounts === 1,
+        t('the delete answered 401: sign-in, without the deleted line; nothing deleted'), o.page.url())
       await o.ctx.close()
 
       // The webhook (spec §7): a forged event changes nothing; a Clerk user deleted elsewhere loses its account

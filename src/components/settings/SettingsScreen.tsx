@@ -101,7 +101,8 @@ export function SettingsScreen({ settings: initial, gym, email, userId }: {
   }
 
   /** Spec 4.6 and plan Task 2.2: deleted → sign-in with the line; 403, the sign-in is older than 5 minutes → sign in
-   *  again with Google and come back to this sheet; 409 → the sign-in came back as another account. */
+   *  again with Google and come back to this sheet; 409 → the sign-in came back as another account; 401 → no session
+   *  any more (a delete whose answer was lost ends the session too): sign-in, without a line it cannot prove. */
   async function confirmDelete() {
     setDeleteSheet({ open: true, working: true })
     let error = OFFLINE.delete
@@ -111,6 +112,7 @@ export function SettingsScreen({ settings: initial, gym, email, userId }: {
         markDeleted()
         return signOutTo('/sign-in')
       }
+      if (res.status === 401) return signOutTo('/sign-in')
       if (res.status === 403) {
         const back = `${location.origin}/settings?delete=${encodeURIComponent(expected)}`
         return signOutTo(`/sign-in?again=delete&redirect_url=${encodeURIComponent(back)}`)

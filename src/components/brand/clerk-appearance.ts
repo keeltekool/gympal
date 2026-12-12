@@ -45,3 +45,9 @@ export const clerkAppearance: ComponentProps<typeof ClerkProvider>['appearance']
     },
   },
 }
+
+/** The sign-in card on the way to delete: no Sign up link (finish review R3). An element style, as Clerk's own rules
+ *  outrank a Tailwind class. */
+export const clerkTripAppearance: ComponentProps<typeof ClerkProvider>['appearance'] = {
+  elements: { footerAction: { display: 'none' } },
+}
