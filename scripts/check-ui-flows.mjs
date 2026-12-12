@@ -62,8 +62,9 @@ const resetSettings = (id = A, gym = 'keila-vesiveski') => sql`UPDATE accounts S
   membership_months = NULL, membership_price_cents = NULL, gym_id = (SELECT id FROM gyms WHERE slug = ${gym}), updated_at = now() WHERE id = ${id}`
 /** An account's selected gym, by slug (null: none). */
 const gymOf = async (id) => (await sql`SELECT g.slug FROM accounts a LEFT JOIN gyms g ON g.id = a.gym_id WHERE a.id = ${id}`)[0].slug
-/** Keila Vesiveski lacks these (src/lib/gyms/stations.test.ts proves its seeded stations say so). */
-const NOT_AT_CLUB = ['Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises', 'Hyperextensions (Back Extensions)', 'Dips - Triceps Version']
+/** What each club lacks (spec 4.3; src/lib/gyms/stations.test.ts proves the seeded stations say so). */
+const VESIVESKI_LACKS = ['Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises', 'Hyperextensions (Back Extensions)', 'Dips - Triceps Version']
+const KESKUS_LACKS = ['Hack Squat', 'Smith Machine Squat', 'Smith Machine Incline Bench Press', 'Standing Calf Raises', 'Butterfly', 'Hyperextensions (Back Extensions)', 'Dips - Triceps Version']
 
 const clearSessions = () => sql`DELETE FROM workout_sessions WHERE account_id IN (${A}, ${O})`
 const clearVault = () => sql`DELETE FROM vault_workouts WHERE account_id IN (${A}, ${O})`
@@ -1926,13 +1927,13 @@ const flows = {
     const lengths = b.getByRole('radiogroup', { name: 'Length' })
     const roll = b.getByRole('button', { name: 'Roll again' })
     const nameField = b.getByLabel('Name')
-    const automaticOk = (names) => names.length > 1 && CARDIO.includes(names[0]) && names.slice(1).every((n) => PLACE_OF[n] && PLACE_OF[n] !== 'cardio' && !NOT_AT_CLUB.includes(n))
+    const automaticOk = (names) => names.length > 1 && CARDIO.includes(names[0]) && names.slice(1).every((n) => PLACE_OF[n] && PLACE_OF[n] !== 'cardio' && !VESIVESKI_LACKS.includes(n))
     ok(await seen(b.getByRole('heading', { name: 'Length' })) && (await lengths.getByRole('radio', { checked: true }).count()) === 0 && (await roll.count()) === 0,
       t('automatic: a new routine opens in Automatic with the Length tile, no length chosen and no ROLL AGAIN'))
     await segment(lengths, '45 min').click()
     const first = await listed()
     ok(first.length === 7 && automaticOk(first) && (await b.getByLabel(`Minutes of ${first[0]}`).inputValue()) === '5' && await total() === '41 min · 7 exercises' && (await nameField.inputValue()) === 'Full body · 45 min',
-      t('automatic: 45 min → cardio at 5 min, six the club can do, 41 min · 7 exercises, named Full body · 45 min (flow 28)'), { first, total: await total(), name: await nameField.inputValue() })
+      t('automatic: 45 min → cardio at 5 min, six Keila Vesiveski has, 41 min · 7 exercises, named Full body · 45 min (flow 28)'), { first, total: await total(), name: await nameField.inputValue() })
     await snap(page, `w${width}-builder-automatic.png`)
     await segment(lengths, '45 min').click()
     ok(JSON.stringify(await listed()) === JSON.stringify(first) && await total() === '41 min · 7 exercises', t('automatic: tapping the chosen length again changes nothing (finish review R3)'), await listed())
@@ -2744,6 +2745,116 @@ const flows = {
     ok(b.page.errors.length === 0, t('gyms: no page errors (first run)'), b.page.errors)
     await b.ctx.close()
     await resetSettings(B, 'keila-keskus') // spec §15: the second test account sits at Keila Keskus
+  },
+
+  /**
+   * Spec update 5, Phase 5 (plan Task 5.2): the selected gym decides what Train, Swap and Create automatically hand out
+   * (spec 4.5); a routine starts as saved and a running session keeps its exercises when the gym changes; a route that
+   * makes a workout refuses an account without a gym.
+   */
+  async gymworkouts(browser, width, t) {
+    await clearSessions()
+    await clearVault()
+    await resetSettings(A, 'keila-keskus')
+    const { ctx, page } = await newPage(browser, width)
+    await signIn(page, base)
+    const gymId = async (slug) => (await sql`SELECT id FROM gyms WHERE slug = ${slug}`)[0].id
+    const lacking = (names, lacks) => [...names].filter((n) => lacks.includes(n))
+
+    // Train at Keila Keskus: START SESSION on the screen, then 20 starts and shuffles through the same route
+    await page.goto(`${base}/train`)
+    await page.getByRole('button', { name: 'Start session' }).click()
+    await page.waitForURL(/\/workout/)
+    await page.getByRole('checkbox').first().waitFor()
+    const onScreen = await exerciseNames(page)
+    ok(onScreen.length > 0 && !lacking(onScreen, KESKUS_LACKS).length, t('gymworkouts: START SESSION at Keila Keskus gives only what it has'), onScreen)
+    await endSession(page)
+    await clearSessions()
+    const drawn = new Set()
+    for (let i = 0; i < 20; i++) {
+      const started = await call(page, 'POST', '/api/session', { minutes: [30, 45, 60][i % 3] })
+      for (const x of started.body?.exercises ?? []) drawn.add(x.exerciseName)
+      const shuffled = await call(page, 'POST', `/api/session/${started.body?.id}/shuffle`)
+      for (const x of Array.isArray(shuffled.body) ? shuffled.body : []) drawn.add(x.exerciseName)
+      await clearSessions()
+    }
+    ok(drawn.size >= 10 && !lacking(drawn, KESKUS_LACKS).length, t('gymworkouts: 20 starts and shuffles at 30, 45 and 60 at Keila Keskus never give what it lacks'), { size: drawn.size, lacking: lacking(drawn, KESKUS_LACKS) })
+
+    // Create automatically at 30, 45 and 60, rolled again, at each club
+    const b = page.getByRole('dialog', { name: 'New routine' })
+    const built = async () => {
+      await page.goto(`${base}/vault`)
+      await page.getByRole('button', { name: 'New routine' }).click()
+      const lengths = b.getByRole('radiogroup', { name: 'Length' })
+      const names = new Set()
+      for (const length of ['30 min', '45 min', '60 min']) {
+        await segment(lengths, length).click()
+        for (let i = 0; i < 4; i++) {
+          for (const n of await b.getByRole('region', { name: 'Routine' }).locator('li').evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0]))) names.add(n)
+          await b.getByRole('button', { name: 'Roll again' }).click()
+        }
+      }
+      await page.keyboard.press('Escape')
+      await discard(page)
+      return names
+    }
+    const atKeskus = await built()
+    ok(atKeskus.size >= 15 && !lacking(atKeskus, KESKUS_LACKS).length, t('gymworkouts: Create automatically at Keila Keskus never picks what it lacks'), { size: atKeskus.size, lacking: lacking(atKeskus, KESKUS_LACKS) })
+    await call(page, 'PUT', '/api/settings', { gymId: await gymId('keila-vesiveski') })
+    const atVesiveski = await built()
+    ok(atVesiveski.size >= 15 && !lacking(atVesiveski, VESIVESKI_LACKS).length, t('gymworkouts: Create automatically at Keila Vesiveski never picks Leg Extensions, Lying Leg Curls or the rest it lacks'), { size: atVesiveski.size, lacking: lacking(atVesiveski, VESIVESKI_LACKS) })
+
+    // A routine saved at Vesiveski with Hack Squat starts unchanged at Keskus ("a routine is a routine")
+    const saved = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Hack day', exercises: [{ name: 'Hack Squat' }, { name: 'Plank' }] })).body
+    await call(page, 'PUT', '/api/settings', { gymId: await gymId('keila-keskus') })
+    const fromVault = (await call(page, 'POST', '/api/session', { vaultId: saved.id })).body
+    ok(fromVault?.exercises?.map((x) => x.exerciseName).join() === 'Hack Squat,Plank', t('gymworkouts: a routine with Hack Squat, saved at Vesiveski, starts unchanged at Keskus'), fromVault?.exercises?.map((x) => x.exerciseName))
+
+    // Swap at Keskus: the route refuses a swap to what it lacks; the dice never offers one
+    const hack = fromVault.exercises.find((x) => x.exerciseName === 'Hack Squat')
+    const refused = await call(page, 'PATCH', `/api/session/${fromVault.id}/exercise/${hack.id}`, { swapTo: 'Smith Machine Squat' })
+    ok(refused.status === 400, t('gymworkouts: at Keskus a swap to Smith Machine Squat answers 400'), refused.status)
+    await page.goto(`${base}/workout`)
+    await page.getByRole('checkbox').first().waitFor()
+    const swappedTo = new Set()
+    for (let i = 0; i < 12; i++) {
+      const current = (await exerciseNames(page)).find((n) => n !== 'Plank') // the Hack Squat row, whatever it became
+      await page.getByRole('button', { name: `Swap ${current}`, exact: true }).click()
+      await until(async () => !(await exerciseNames(page)).includes(current), 2000)
+      swappedTo.add((await exerciseNames(page)).find((n) => n !== 'Plank'))
+    }
+    ok(swappedTo.size >= 3 && !lacking(swappedTo, KESKUS_LACKS).length, t('gymworkouts: Swap at Keskus never offers what it lacks'), [...swappedTo])
+
+    // The gym changes while a session runs: the session keeps its exercises
+    await page.waitForLoadState('networkidle') // every swap has reached the server
+    await until(async () => (await storedRows()).map((r) => r.name).join() === (await exerciseNames(page)).join())
+    const before = (await storedRows()).map((r) => r.name)
+    await call(page, 'PUT', '/api/settings', { gymId: await gymId('keila-vesiveski') })
+    await page.reload()
+    await page.getByRole('checkbox').first().waitFor()
+    ok((await exerciseNames(page)).join() === before.join() && (await storedRows()).map((r) => r.name).join() === before.join(), t('gymworkouts: a running session keeps its exercises when the gym changes'), { before, after: await exerciseNames(page) })
+    // At Vesiveski the swap rule is Vesiveski's: Leg Extensions refused, Leg Press allowed, on a fresh Hack day
+    await endSession(page)
+    await clearSessions()
+    const atV = (await call(page, 'POST', '/api/session', { vaultId: saved.id })).body
+    const hackV = atV.exercises.find((x) => x.exerciseName === 'Hack Squat')
+    const legExt = await call(page, 'PATCH', `/api/session/${atV.id}/exercise/${hackV.id}`, { swapTo: 'Leg Extensions' })
+    const legPress = await call(page, 'PATCH', `/api/session/${atV.id}/exercise/${hackV.id}`, { swapTo: 'Leg Press' })
+    ok(legExt.status === 400 && legPress.status === 200, t('gymworkouts: at Vesiveski a swap to Leg Extensions answers 400, to Leg Press 200'), [legExt.status, legPress.status])
+    await clearSessions()
+
+    // Without a gym, the routes that make a workout refuse (spec 4.4); the pages send to Where do you train?
+    await sql`UPDATE accounts SET gym_id = NULL WHERE id = ${A}`
+    const noGym = await call(page, 'POST', '/api/session', { minutes: 30 })
+    ok(noGym.status === 409 && (await storedRows()).length === 0, t('gymworkouts: without a gym, a timed start answers 409 and starts nothing'), noGym)
+    const asSaved = (await call(page, 'POST', '/api/session', { vaultId: saved.id })).body
+    const tick = await call(page, 'PATCH', `/api/session/${asSaved?.id}/exercise/${asSaved?.exercises?.[0]?.id}`, { completed: true })
+    const noGymSwap = await call(page, 'PATCH', `/api/session/${asSaved?.id}/exercise/${asSaved?.exercises?.[0]?.id}`, { swapTo: 'Leg Press' })
+    ok(asSaved?.exercises?.length === 2 && tick.status === 200 && noGymSwap.status === 409,
+      t('gymworkouts: without a gym a saved routine still starts and ticks, a swap answers 409'), [asSaved?.exercises?.length, tick.status, noGymSwap.status])
+    ok(page.errors.length === 0, t('gymworkouts: no page errors'), page.errors)
+    await ctx.close()
+    await cleanup()
   },
 
   /**

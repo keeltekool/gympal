@@ -2,18 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { SEED as seed, seededStations as seeded } from './seed-stations.test-util.ts'
 import { canDo, equipment, NEEDS, STATIONS, type Station } from './stations.ts'
 
 const catalog: { name: string }[] = JSON.parse(readFileSync(join(import.meta.dirname, '../exercise-catalog.json'), 'utf8'))
-const seed = readFileSync(join(import.meta.dirname, '../../../drizzle/migrations/0008_gyms.sql'), 'utf8')
-
-/** A gym's stations as migration 0008 seeds them: the last ARRAY of its INSERT. */
-function seeded(slug: string): Station[] {
-  const insert = seed.split('INSERT INTO gyms').find((s) => s.includes(`$t$${slug}$t$`))
-  assert.ok(insert, `0008 seeds ${slug}`)
-  const arrays = [...insert.matchAll(/ARRAY\[([^\]]*)\]::text\[\]/g)]
-  return arrays.at(-1)![1].split(',').map((s) => s.trim().replace(/^\$t\$|\$t\$$/g, '')) as Station[]
-}
 const cannot = (stations: Station[]) => catalog.map((x) => x.name).filter((name) => !canDo(stations, name)).sort()
 
 test('every library exercise names its stations, and only library exercises are named', () => {
@@ -23,7 +15,7 @@ test('every library exercise names its stations, and only library exercises are 
   for (const [name, needs] of Object.entries(NEEDS)) assert.ok(needs.every((s) => ids.includes(s)), name)
 })
 
-test("Keila Vesiveski's seeded stations reproduce what the club page said it lacks (today's NOT_AT_CLUB)", () => {
+test("Keila Vesiveski's seeded stations reproduce the five exercises its old club page said it lacks", () => {
   assert.deepEqual(cannot(seeded('keila-vesiveski')), ['Dips - Triceps Version', 'Hyperextensions (Back Extensions)', 'Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises'])
 })
 

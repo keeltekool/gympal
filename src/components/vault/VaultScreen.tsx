@@ -15,6 +15,7 @@ import { defaultId, rowLabel, type Sets } from '@/lib/routine'
 import { plural } from '@/lib/time'
 import { useOpenOnce } from '@/lib/use-open-once'
 import type { Origin, VaultWorkout } from '@/lib/vault'
+import type { Station } from '@/lib/gyms/stations'
 import { RoutineBuilder } from './RoutineBuilder'
 
 const ORIGINS: Origin[] = ['automatic', 'manual']
@@ -27,7 +28,7 @@ const HEADING: Record<Origin, string> = { automatic: 'Automatic', manual: 'Manua
  * On the phone a row opens under itself; from lg the lists sit left and the picked workout (the first on screen until
  * one is picked) right. NEW ROUTINE is the top bar's action; the one primary is the open row's START SESSION.
  */
-export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[]; defaultSets: Sets }) {
+export function VaultScreen({ workouts, defaultSets, stations }: { workouts: VaultWorkout[]; defaultSets: Sets; stations: readonly Station[] }) {
   const router = useRouter()
   const [openNew, openedNew] = useOpenOnce('open', 'new') // Train's BUILD A ROUTINE
   const [expandedId, setExpandedId] = useState<string | null>(null) // the phone: the row open under itself
@@ -159,6 +160,7 @@ export function VaultScreen({ workouts, defaultSets }: { workouts: VaultWorkout[
           key={builder.n}
           workout={builder.workout}
           defaultSets={defaultSets}
+          stations={stations}
           onClose={closeBuilder}
           onSaved={(saved) => {
             setSelectedId(saved.id)

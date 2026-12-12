@@ -19,6 +19,7 @@ import { Tile } from '@/components/ui/Tile'
 import { ValueChip } from '@/components/ui/ValueChip'
 import { api, OFFLINE } from '@/lib/api-client'
 import { createAutomatic } from '@/lib/automatic'
+import type { Station } from '@/lib/gyms/stations'
 import { cn } from '@/lib/cn'
 import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
 import { getExerciseByName, isCardio, type Exercise } from '@/lib/exercises'
@@ -82,10 +83,12 @@ function SortableRow({ name, index, disabled, children }: { name: string; index:
  * Manual. EDIT opens without the mode row and never changes a routine's list. The draft lives in the page only; nothing
  * is stored until SAVE. Back, Escape and a tap beside it ask before dropping changes, in a ConfirmSheet.
  */
-export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
+export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSaved }: {
   /** EDIT: the workout to change; NEW ROUTINE: none */
   workout?: VaultWorkout
   defaultSets: Sets
+  /** The selected gym's: Create automatically draws from them (the Add view is not filtered: spec 4.5) */
+  stations: readonly Station[]
   onClose: () => void
   onSaved: (saved: VaultWorkout) => void
 }) {
@@ -131,7 +134,7 @@ export function RoutineBuilder({ workout, defaultSets, onClose, onSaved }: {
   function create(next: Duration, previous?: Item[]) {
     setFailed(null)
     setLength(next)
-    setItems(createAutomatic(next, defaultSets, previous))
+    setItems(createAutomatic(next, defaultSets, stations, previous))
     if (name.trim() && name !== fullBody(length)) return
     setName(fullBody(next))
     setNameMissing(false)

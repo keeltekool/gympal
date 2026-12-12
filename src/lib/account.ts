@@ -6,9 +6,11 @@ import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import { asLogin, db } from '@/db'
 import { accounts, gyms } from '@/db/schema'
+import type { Station } from './gyms/stations'
 
-/** The selected gym as the account carries it: enough for Settings' tile, the list's mark and the old address. */
-export type AccountGym = { id: string; slug: string; name: string; rowLine: string | null }
+/** The selected gym as the account carries it: Settings' tile, the list's mark, the old address, and the stations
+ *  Train's generator, Swap and Create automatically pick from (tenet 28). */
+export type AccountGym = { id: string; slug: string; name: string; rowLine: string | null; stations: Station[] }
 /** The account and its selected gym (none yet on a first sign-in, or after a gym was removed centrally). */
 export type Account = { id: string; gym: AccountGym | null }
 
@@ -21,7 +23,7 @@ export async function ensureAccount(clerkUserId: string): Promise<Account> {
   const [, [row]] = await asLogin(clerkUserId, [
     db.insert(accounts).values({ clerkUserId }).onConflictDoNothing({ target: accounts.clerkUserId }),
     db
-      .select({ id: accounts.id, gym: { id: gyms.id, slug: gyms.slug, name: gyms.name, rowLine: gyms.rowLine } })
+      .select({ id: accounts.id, gym: { id: gyms.id, slug: gyms.slug, name: gyms.name, rowLine: gyms.rowLine, stations: gyms.stations } })
       .from(accounts)
       .leftJoin(gyms, eq(gyms.id, accounts.gymId))
       .where(eq(accounts.clerkUserId, clerkUserId)),

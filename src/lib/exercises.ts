@@ -121,7 +121,7 @@ const libraryOnly: Array<{ name: string; group: Group }> = [
 const PATTERN_GROUP: Record<MovementPattern, Group> = { push: 'upper', pull: 'upper', squat: 'lower', hinge: 'lower', lunge: 'lower', core: 'core' }
 
 // Load and merge with full exercise data
-import rawCatalog from './exercise-catalog.json'
+import rawCatalog from './exercise-catalog.json' with { type: 'json' }
 
 const rawMap = new Map((rawCatalog as Array<Omit<Exercise, 'localImages' | 'group'>>).map(e => [e.name, e]))
 

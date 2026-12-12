@@ -6,7 +6,7 @@ export const metadata = { title: 'Vault · GymPal 24/7' }
 
 /** Read on the server, so the Vault shows at once. `?open=new` (read by the screen) opens the builder. */
 export default async function VaultPage() {
-  const { id: accountId } = await pageAccount()
-  const { workouts, sets } = await readVault(accountId)
-  return <VaultScreen workouts={workouts} defaultSets={sets} />
+  const account = await pageAccount()
+  const { workouts, sets } = await readVault(account.id)
+  return <VaultScreen workouts={workouts} defaultSets={sets} stations={account.gym.stations} />
 }

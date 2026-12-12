@@ -1,5 +1,6 @@
-import { exercises, getExerciseByName, getExercisesByPattern, getPatternExercise, isCardio, TIER_ORDER, type Exercise, type MovementPattern, type PatternExercise } from './exercises'
-import type { Duration } from './durations'
+import { exercises, getExerciseByName, getExercisesByPattern, getPatternExercise, isCardio, TIER_ORDER, type Exercise, type MovementPattern, type PatternExercise } from './exercises.ts'
+import type { Duration } from './durations.ts'
+import { canDo, type Station } from './gyms/stations.ts'
 
 export interface GeneratedExercise {
   name: string
@@ -10,8 +11,8 @@ export interface GeneratedExercise {
 }
 
 
-// Movement pattern slots per duration
-function getSlots(duration: Duration): MovementPattern[] {
+/** The movement pattern slots per duration. */
+export function getSlots(duration: Duration): MovementPattern[] {
   switch (duration) {
     case 30:
       return ['squat', 'hinge', 'push', 'pull', 'core']
@@ -34,16 +35,17 @@ function getSetsReps(duration: Duration): { sets: number; reps: number } {
   }
 }
 
-// Pick best exercise for a pattern, avoiding recently used ones
+// Pick best exercise for a pattern the gym can do, avoiding recently used ones; none it can do: null
 function pickExercise(
   pattern: MovementPattern,
   recentExercises: string[],
-  alreadyPicked: string[]
-): PatternExercise {
-  const candidates = getExercisesByPattern(pattern)
+  alreadyPicked: string[],
+  stations: readonly Station[],
+): PatternExercise | null {
+  const candidates = getExercisesByPattern(pattern).filter((e) => canDo(stations, e.name))
 
   // Sort by tier: A first, then B, then C
-  const sorted = [...candidates].sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier])
+  const sorted = candidates.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier])
 
   // Try to find one not recently used and not already picked this session
   const fresh = sorted.find(
@@ -55,53 +57,49 @@ function pickExercise(
   const notPicked = sorted.find(e => !alreadyPicked.includes(e.name))
   if (notPicked) return notPicked
 
-  // Fallback: just return first (shouldn't happen with 36 exercises)
-  return sorted[0]
+  // The gym can do none, or every one it can is already in this session (60 min's second push): left out
+  return null
 }
 
+/** Train's workout for the selected gym (spec 4.5): one exercise per movement slot from what its stations allow; a
+ *  slot it cannot fill is left out, so the workout is shorter. */
 export function generateWorkout(params: {
   duration: Duration
   recentExercises: string[]
+  stations: readonly Station[]
 }): GeneratedExercise[] {
-  const { duration, recentExercises } = params
-  const slots = getSlots(duration)
+  const { duration, recentExercises, stations } = params
   const { sets, reps } = getSetsReps(duration)
   const alreadyPicked: string[] = []
 
-  return slots.map((pattern) => {
-    const exercise = pickExercise(pattern, recentExercises, alreadyPicked)
+  return getSlots(duration).flatMap((pattern) => {
+    const exercise = pickExercise(pattern, recentExercises, alreadyPicked, stations)
+    if (!exercise) return []
     alreadyPicked.push(exercise.name)
-
-    return {
-      name: exercise.name,
-      movementPattern: exercise.movementPattern,
-      tier: exercise.tier,
-      sets,
-      reps,
-    }
+    return [{ name: exercise.name, movementPattern: exercise.movementPattern, tier: exercise.tier, sets, reps }]
   })
 }
 
 /**
- * The exercises one could swap in (spec A1.4.6), never the current one or one already in the session: for one of the
- * 36, the same movement pattern among the 36; for cardio, the other cardio; for any other, a library exercise with
- * the same first primary muscle, cardio excluded.
+ * The exercises one could swap in (spec A1.4.6), never the current one or one already in the session, and only ones
+ * the selected gym can do (spec 4.5): for one of the 36, the same movement pattern among the 36; for cardio, the other
+ * cardio; for any other, a library exercise with the same first primary muscle, cardio excluded.
  */
-export function swapCandidates(currentName: string, sessionNames: string[]): Exercise[] {
+export function swapCandidates(currentName: string, sessionNames: string[], stations: readonly Station[]): Exercise[] {
   const current = getExerciseByName(currentName)
   if (!current) return []
   const pattern = getPatternExercise(currentName)?.movementPattern
   const pool = pattern ? getExercisesByPattern(pattern)
     : isCardio(current) ? exercises.filter(isCardio)
       : exercises.filter((e) => !isCardio(e) && e.primaryMuscles[0] === current.primaryMuscles[0])
-  return pool.filter((e) => e.name !== currentName && !sessionNames.includes(e.name))
+  return pool.filter((e) => e.name !== currentName && !sessionNames.includes(e.name) && canDo(stations, e.name))
 }
 
 /**
  * A replacement for one exercise, picked at random from swapCandidates. Only the exercise is chosen; the row keeps its
  * own sets × reps or minutes (spec 4.3, A1.4.6, finding C10).
  */
-export function pickSwapExercise(currentName: string, sessionNames: string[]): Exercise | null {
-  const candidates = swapCandidates(currentName, sessionNames)
+export function pickSwapExercise(currentName: string, sessionNames: string[], stations: readonly Station[]): Exercise | null {
+  const candidates = swapCandidates(currentName, sessionNames, stations)
   return candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : null
 }

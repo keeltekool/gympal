@@ -1,4 +1,4 @@
-import { badRequest, body, isId, json, notFound, requireAccount } from '@/lib/api'
+import { badRequest, body, isId, json, noGym, notFound, requireAccount, requireSignedIn } from '@/lib/api'
 import { isDuration } from '@/lib/durations'
 import { getRunning, startSession } from '@/lib/sessions'
 
@@ -9,16 +9,18 @@ export async function GET() {
   return json(await getRunning(accountId))
 }
 
-/** Start: `{ minutes: 30 | 45 | 60 }` or `{ vaultId }`. A running session is returned instead of a second one. */
+/** Start: `{ minutes: 30 | 45 | 60 }` (drawn from the selected gym's stations) or `{ vaultId }` (as saved). A running
+ *  session is returned instead of a second one. */
 export async function POST(req: Request) {
-  const accountId = await requireAccount()
-  if (typeof accountId !== 'string') return accountId
+  const account = await requireSignedIn()
+  if (account instanceof Response) return account
   const b = await body(req)
   if (b && isId(b.vaultId)) {
-    const session = await startSession(accountId, { vaultId: b.vaultId })
+    const session = await startSession(account.id, { vaultId: b.vaultId })
     return session ? json(session) : notFound()
   }
   const minutes = b?.minutes
   if (!isDuration(minutes)) return badRequest('minutes must be 30, 45 or 60')
-  return json(await startSession(accountId, { minutes }))
+  if (!account.gym) return noGym()
+  return json(await startSession(account.id, { minutes, stations: account.gym.stations }))
 }

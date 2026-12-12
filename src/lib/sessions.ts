@@ -7,6 +7,7 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { asAccount, db, oneAs } from '@/db'
 import { workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import type { Duration } from './durations'
+import type { Station } from './gyms/stations'
 import { patternOf } from './exercises'
 import { MAX_TOTAL, type Row } from './routine'
 import { MIN_SECONDS } from './session-clock'
@@ -37,7 +38,8 @@ export type Session = {
   actualDuration: number | null
   exercises: SessionExercise[]
 }
-export type StartInput = { minutes: Duration } | { vaultId: string }
+/** A generated workout draws from the selected gym's stations; a Vault routine starts as saved ("a routine is a routine"). */
+export type StartInput = { minutes: Duration; stations: readonly Station[] } | { vaultId: string }
 type Planned = { name: string; movementPattern: string | null; tier: string | null; sets: number | null; reps: number | null; minutes?: number | null }
 
 const EXERCISE = {
@@ -87,7 +89,7 @@ async function recentNames(accountId: string) {
 /** What a session starts with: the vault workout (the user's own, catalog exercises only) or a generated one. */
 async function plan(accountId: string, input: StartInput): Promise<{ duration: number; title: string | null; list: Planned[] } | null> {
   if ('minutes' in input) {
-    return { duration: input.minutes, title: null, list: generateWorkout({ duration: input.minutes, recentExercises: await recentNames(accountId) }) }
+    return { duration: input.minutes, title: null, list: generateWorkout({ duration: input.minutes, recentExercises: await recentNames(accountId), stations: input.stations }) }
   }
   // Read through the catalog (vault.ts) as shown at this moment: a workout that is not the user's, or holds no usable
   // exercise, starts nothing; a built routine's length is its total (A1.5, "Starting a session from the Vault"), at most
@@ -146,10 +148,11 @@ export type ExerciseChange = { completed: boolean } | { swapTo: string }
 
 /**
  * Ticks or swaps one exercise of the user's running session. A swap names its replacement (the phone picks it, so a
- * swap made offline shows at once); it must be one of swapCandidates, and the row keeps its sets × reps or minutes.
+ * swap made offline shows at once); it must be one of swapCandidates at the selected gym, and the row keeps its
+ * sets × reps or minutes.
  * Returns 'invalid' for a bad swap, null when the session or row is not the user's running one.
  */
-export async function changeExercise(accountId: string, sessionId: string, exerciseId: string, change: ExerciseChange): Promise<SessionExercise | 'invalid' | null> {
+export async function changeExercise(accountId: string, sessionId: string, exerciseId: string, change: ExerciseChange, stations: readonly Station[]): Promise<SessionExercise | 'invalid' | null> {
   let set: PgUpdateSetSource<typeof e>
   if ('completed' in change) set = { completed: change.completed, completedAt: change.completed ? sql`now()` : null }
   else {
@@ -160,7 +163,7 @@ export async function changeExercise(accountId: string, sessionId: string, exerc
       .where(and(eq(e.sessionId, sessionId), running(accountId))))
     const current = rows.find((r) => r.id === exerciseId)
     if (!current) return null
-    const to = swapCandidates(current.name, rows.map((r) => r.name)).find((c) => c.name === change.swapTo)
+    const to = swapCandidates(current.name, rows.map((r) => r.name), stations).find((c) => c.name === change.swapTo)
     if (!to) return 'invalid'
     set = { exerciseName: to.name, ...patternOf(to.name), completed: false, completedAt: null }
   }
@@ -172,15 +175,16 @@ export async function changeExercise(accountId: string, sessionId: string, exerc
   return updated ?? null
 }
 
-/** New exercises for the same length; ticks reset (spec 4.3). Null when the session is not the user's running one. */
-export async function shuffleSession(accountId: string, sessionId: string): Promise<SessionExercise[] | null> {
+/** New exercises for the same length from the selected gym's stations; ticks reset (spec 4.3). Null when the session
+ *  is not the user's running one. */
+export async function shuffleSession(accountId: string, sessionId: string, stations: readonly Station[]): Promise<SessionExercise[] | null> {
   const [[session], recent] = await Promise.all([
     oneAs(accountId, db.select({ duration: s.duration }).from(s).where(and(mine(accountId, sessionId), isNull(s.completedAt)))),
     recentNames(accountId),
   ])
   if (!session) return null
   const duration: Duration = session.duration <= 30 ? 30 : session.duration <= 45 ? 45 : 60
-  const list = generateWorkout({ duration, recentExercises: recent })
+  const list = generateWorkout({ duration, recentExercises: recent, stations })
   const [, exercises] = await asAccount(accountId, [
     db.delete(e).where(eq(e.sessionId, sessionId)),
     db.insert(e).values(rowsOf(sessionId, list)).returning(EXERCISE),

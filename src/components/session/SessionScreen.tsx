@@ -13,6 +13,7 @@ import { getExerciseByName } from '@/lib/exercises'
 import { api, OFFLINE } from '@/lib/api-client'
 import { VAULT_FULL } from '@/lib/routine'
 import type { Session, SessionExercise } from '@/lib/sessions'
+import type { Station } from '@/lib/gyms/stations'
 import { pickSwapExercise, swapCandidates } from '@/lib/workout-generator'
 import { EndSheet } from './EndSheet'
 import { SessionClock } from './SessionClock'
@@ -20,8 +21,9 @@ import { ExerciseCard } from './ExerciseCard'
 
 const allDone = (s: Session) => s.exercises.every((x) => x.completed)
 
-/** The running visit (spec 4.3): clock, workout, End. Every change shows at once, is kept on the phone and sent. */
-export function SessionScreen({ initial }: { initial: Session }) {
+/** The running visit (spec 4.3): clock, workout, End. Every change shows at once, is kept on the phone and sent. Swap
+ *  draws from the selected gym's `stations` (Spec update 5, 4.5). */
+export function SessionScreen({ initial, stations }: { initial: Session; stations: readonly Station[] }) {
   const router = useRouter()
   const [session, setSession] = useState(initial)
   const current = useRef(initial)
@@ -116,9 +118,9 @@ export function SessionScreen({ initial }: { initial: Session }) {
   }
 
   const names = session.exercises.map((x) => x.exerciseName)
-  const canSwap = (x: SessionExercise) => swapCandidates(x.exerciseName, names).length > 0
+  const canSwap = (x: SessionExercise) => swapCandidates(x.exerciseName, names, stations).length > 0
   function swap(x: SessionExercise) {
-    const to = pickSwapExercise(x.exerciseName, names)
+    const to = pickSwapExercise(x.exerciseName, names, stations)
     if (to) change({ exerciseId: x.id, swapTo: to.name })
   }
 

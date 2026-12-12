@@ -1,14 +1,15 @@
-// Create automatically (Spec update 3, U3.9 and U3.10): a full-body routine for Keila Vesiveski. 5 min of cardio, then
-// strength places in a fixed order, as many as the length holds at Settings' sets. Pure and used by the builder only:
-// Train's generator is not touched (tenet 13). Nothing here imports exercises.ts (the unit runner cannot load its JSON).
+// Create automatically (Spec update 3, U3.9 and U3.10; Spec update 5, 4.5): a full-body routine for the selected gym.
+// 5 min of cardio, then strength places in a fixed order, as many as the length holds at Settings' sets; only what the
+// gym's stations allow, and a place it cannot fill is left out. Pure and used by the builder only.
 import type { Duration } from './durations.ts'
+import { canDo, type Station } from './gyms/stations.ts'
 import { MIN_PER_SET, type Item, type Sets } from './routine.ts'
 
 export type Place = 'legs' | 'back of the legs' | 'chest' | 'back' | 'shoulders' | 'core' | 'arms'
 
 /**
- * Every library exercise the club can do and its place (U3.10): from its first primary muscle, Mountain Climbers as
- * core. The five NOT_AT_CLUB exercises are left out; a unit test holds this map to the catalog.
+ * Every library exercise and its place (U3.10): from its first primary muscle, Mountain Climbers as core. A unit test
+ * holds this map to the catalog; the gym's stations decide which of a place can be drawn.
  */
 export const PLACE_OF: Record<string, Place | 'cardio'> = {
   'Barbell Squat': 'legs',
@@ -21,6 +22,8 @@ export const PLACE_OF: Record<string, Place | 'cardio'> = {
   'Dumbbell Lunges': 'legs',
   'Barbell Step Ups': 'legs',
   'Dumbbell Step Ups': 'legs',
+  'Leg Extensions': 'legs',
+  'Standing Calf Raises': 'legs',
 
   'Barbell Deadlift': 'back of the legs',
   'Romanian Deadlift': 'back of the legs',
@@ -29,6 +32,8 @@ export const PLACE_OF: Record<string, Place | 'cardio'> = {
   'Barbell Glute Bridge': 'back of the legs',
   'One-Arm Kettlebell Swings': 'back of the legs',
   'Pull Through': 'back of the legs',
+  'Lying Leg Curls': 'back of the legs',
+  'Hyperextensions (Back Extensions)': 'back of the legs',
 
   'Barbell Bench Press - Medium Grip': 'chest',
   'Dumbbell Bench Press': 'chest',
@@ -77,6 +82,7 @@ export const PLACE_OF: Record<string, Place | 'cardio'> = {
   'Standing Dumbbell Triceps Extension': 'arms',
   'Bench Dips': 'arms',
   'Push-Ups - Close Triceps Position': 'arms',
+  'Dips - Triceps Version': 'arms',
 
   'Rowing, Stationary': 'cardio',
   'Running, Treadmill': 'cardio',
@@ -97,21 +103,30 @@ const OPENER_MINUTES = 5
 export const poolOf = (place: Place | 'cardio') => Object.keys(PLACE_OF).filter((name) => PLACE_OF[name] === place)
 
 /**
- * A fresh automatic routine of Train's 30, 45 or 60 min as builder items: cardio at 5 min, then one exercise per place,
- * none twice. With `previous` (ROLL AGAIN) each draw avoids the exercises the list held, while its pool has another
- * unused one.
+ * A fresh automatic routine of Train's 30, 45 or 60 min as builder items for a gym with these stations: cardio at
+ * 5 min, then one exercise per place, none twice. A place (or the cardio) the gym has nothing left for is left out, so
+ * the routine is shorter. With `previous` (ROLL AGAIN) each draw avoids the exercises the list held, while its pool has
+ * another unused one.
  */
-export function createAutomatic(length: Duration, sets: Sets, previous: Item[] = [], random = Math.random): Item[] {
+export function createAutomatic(length: Duration, sets: Sets, stations: readonly Station[], previous: Item[] = [], random = Math.random): Item[] {
   const n = Math.min(PLACE_ORDER.length, Math.floor((length - OPENER_MINUTES) / (MIN_PER_SET * sets)))
   const before = new Set(previous.map((x) => x.name))
   const used = new Set<string>()
-  const draw = (place: Place | 'cardio') => {
-    const open = poolOf(place).filter((name) => !used.has(name))
+  const draw = (place: Place | 'cardio'): string | undefined => {
+    const open = poolOf(place).filter((name) => canDo(stations, name) && !used.has(name))
+    if (!open.length) return undefined
     const fresh = open.filter((name) => !before.has(name))
     const from = fresh.length ? fresh : open
     const name = from[Math.floor(random() * from.length)]
     used.add(name)
     return name
   }
-  return [{ name: draw('cardio'), minutes: OPENER_MINUTES }, ...PLACE_ORDER.slice(0, n).map((place) => ({ name: draw(place) }))]
+  const items: Item[] = []
+  const cardio = draw('cardio')
+  if (cardio) items.push({ name: cardio, minutes: OPENER_MINUTES })
+  for (const place of PLACE_ORDER.slice(0, n)) {
+    const name = draw(place)
+    if (name) items.push({ name })
+  }
+  return items
 }
