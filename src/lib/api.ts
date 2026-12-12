@@ -10,11 +10,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** An id from the URL or body: anything that is not a uuid is simply not found. */
 export const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 
-/** The signed-in person's account with its gym (made on their first request), or a 401 response to return. The proxy
- *  leaves API routes to answer for themselves; this keeps every route honest. */
+/** The signed-in person's account with its gym (made on their first request), or a 401 response to return (signed out,
+ *  or a session of a deleted user). The proxy leaves API routes to answer for themselves; this keeps every route honest. */
 export async function requireSignedIn(): Promise<Account | NextResponse> {
   const { userId } = await auth()
-  return userId ? ensureAccount(userId) : json({ error: 'Unauthorized' }, { status: 401 })
+  return (userId && (await ensureAccount(userId))) || json({ error: 'Unauthorized' }, { status: 401 })
 }
 
 /** The signed-in person's account id, or a 401 response to return. */

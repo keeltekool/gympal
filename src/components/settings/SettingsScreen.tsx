@@ -7,9 +7,11 @@ import { useClerk } from '@clerk/nextjs'
 import { ChevronRight } from 'lucide-react'
 import { Screen } from '@/components/shell/Screen'
 import { Button } from '@/components/ui/Button'
+import { ConfirmSheet } from '@/components/ui/ConfirmSheet'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Segmented } from '@/components/ui/Segmented'
 import { Tile, tileClass } from '@/components/ui/Tile'
+import { clearLocal } from '@/lib/active-session'
 import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
 import { DURATION_OPTIONS } from '@/lib/durations'
@@ -17,20 +19,25 @@ import { formatEuros, membershipPeriod } from '@/lib/membership'
 import { SETS_OPTIONS } from '@/lib/routine'
 import type { Settings } from '@/lib/settings'
 import { formatDate, plural } from '@/lib/time'
-import { useOpenOnce } from '@/lib/use-open-once'
+import { DELETED, useOpenOnce } from '@/lib/use-open-once'
 import { MembershipSheet } from './MembershipSheet'
 
 const heading = 'text-small font-bold text-muted'
 const SETS = SETS_OPTIONS.map((value) => ({ value, label: String(value) }))
 /** The settings saved on tap. */
 type Choice = 'defaultDuration' | 'defaultSets'
+/** The Delete account sheet: the Clerk user it deletes, whether the delete runs, its failed answer's line. */
+type Leave = { open: boolean; expected: string; working: boolean; error?: string }
+/** A sign-in that came back as another account (plan Task 2.2; the owner's yes, 12 Dec 2026). */
+const OTHER_ACCOUNT = 'That was another account. Nothing was deleted.'
 
 /** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the gym tile (Spec update 5,
- *  4.1: the selected gym, opening the gym list), the account. */
-export function SettingsScreen({ settings: initial, gym, email }: {
+ *  4.1: the selected gym, opening the gym list), the account (4.6: sign out, delete). */
+export function SettingsScreen({ settings: initial, gym, email, userId }: {
   settings: Settings
   gym: { name: string; rowLine: string | null }
   email: string | null
+  userId: string
 }) {
   const { signOut } = useClerk()
   const router = useRouter()
@@ -38,6 +45,10 @@ export function SettingsScreen({ settings: initial, gym, email }: {
   const [status, setStatus] = useState<{ key: Choice; saved: boolean } | null>(null)
   const [openMembership, openedMembership] = useOpenOnce('open', 'membership') // the Summary's ADD MEMBERSHIP
   const [sheet, setSheet] = useState({ open: openMembership, n: 0 })
+  // Back from signing in again to delete (`?delete=<Clerk user>`): the sheet opens again for the account the person
+  // asked to delete, whoever came back
+  const [, closedTrip, tripUser] = useOpenOnce('delete')
+  const [leave, setLeave] = useState<Leave>({ open: tripUser !== null, expected: tripUser ?? userId, working: false })
   const hideSaved = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   /** A choice saved on tap: shown at once, "Saved" briefly; on failure it goes back and says so (spec 4.10, A1.4.7). */
@@ -74,6 +85,40 @@ export function SettingsScreen({ settings: initial, gym, email }: {
   function closeSheet() {
     setSheet((s) => ({ ...s, open: false }))
     openedMembership()
+  }
+
+  /** Signing out leaves nothing of the running session on the phone (spec §5.5). */
+  function leaveTo(redirectUrl: string) {
+    clearLocal()
+    return signOut({ redirectUrl }).catch(() => location.assign(redirectUrl)) // a Clerk user deleted a moment ago
+  }
+
+  function closeLeave() {
+    setLeave((l) => ({ ...l, open: false, error: undefined }))
+    closedTrip()
+  }
+
+  /** Spec 4.6 and plan Task 2.2: deleted → sign-in with the line; 403, the sign-in is older than 5 minutes → sign in
+   *  again with Google and come back to this sheet; 409 → the sign-in came back as another account. */
+  async function confirmLeave() {
+    const { expected } = leave
+    setLeave((l) => ({ ...l, working: true, error: undefined }))
+    let error = OFFLINE.delete
+    try {
+      const res = await api('/api/account/delete', 'POST', { expectedUserId: expected })
+      if (res.ok) {
+        try {
+          sessionStorage.setItem(DELETED, '1')
+        } catch {} // no storage: sign-in without the line
+        return await leaveTo('/sign-in')
+      }
+      if (res.status === 403) {
+        const back = `${location.origin}/settings?delete=${encodeURIComponent(expected)}`
+        return await leaveTo(`/sign-in?again=delete&redirect_url=${encodeURIComponent(back)}`)
+      }
+      if (res.status === 409) error = OTHER_ACCOUNT
+    } catch {}
+    setLeave((l) => ({ ...l, working: false, error }))
   }
 
   const { membershipStart: start, membershipMonths: months, membershipPriceCents: price } = settings
@@ -115,10 +160,23 @@ export function SettingsScreen({ settings: initial, gym, email }: {
       <Tile>
         <h2 className={heading}>Account</h2>
         {email && <p className="mt-2 text-body-lg wrap-anywhere">{email}</p>}
-        <div className="mt-4">
-          <Button variant="secondary" onClick={() => signOut({ redirectUrl: '/sign-in' })}>Sign out</Button>
+        <div className="mt-4 flex items-center justify-between gap-2">
+          <Button variant="secondary" onClick={() => leaveTo('/sign-in')}>Sign out</Button>
+          <Button variant="danger" bleed="end" onClick={() => setLeave({ open: true, expected: userId, working: false })}>Delete account</Button>
         </div>
       </Tile>
+
+      <ConfirmSheet
+        open={leave.open}
+        title="Delete your account?"
+        line="Your visits, routines, membership and settings are deleted. This can't be undone."
+        confirm="Delete account"
+        cancel="Keep my account"
+        working={leave.working ? 'Deleting…' : undefined}
+        error={leave.error}
+        onConfirm={confirmLeave}
+        onCancel={closeLeave}
+      />
 
       <MembershipSheet
         key={sheet.n}

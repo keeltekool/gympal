@@ -29,4 +29,5 @@ export const OFFLINE = {
   shuffle: "Couldn't shuffle. Check your connection.",
   save: "Couldn't save. Check your connection.",
   load: "Couldn't load. Check your connection.",
+  delete: "Couldn't delete. Check your connection.",
 }

@@ -39,12 +39,22 @@ export async function testUserId(which = 'a') {
   return (cachedIds[which] = user.id)
 }
 
-/** Signs the page in as the given Clerk user (one with an email address). */
-export async function signInAs(page, base, userId) {
+/**
+ * Signs the page in as the given Clerk user (one with an email address). With a sign-in address (`path`, one carrying
+ * a `redirect_url`), through Clerk's sign-in component as the Google return goes: it redeems the ticket from the
+ * address, then follows the address's redirect_url (measured at Gate 6).
+ */
+export async function signInAs(page, base, userId, path) {
   const { token } = await clerkApi('/sign_in_tokens', {
     method: 'POST',
     body: JSON.stringify({ user_id: userId, expires_in_seconds: 300 }),
   })
+  if (path) {
+    await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}__clerk_ticket=${token}`)
+    await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'), { timeout: 20000 })
+    await page.waitForLoadState('load')
+    return
+  }
   await page.goto(`${base}/sign-in`)
   await page.waitForFunction(() => window.Clerk?.loaded && window.Clerk.client)
   // setActive makes Clerk navigate once more after it resolves (a handshake on /sign-in, sometimes on to /train): return
@@ -91,40 +101,49 @@ function patchConfig(patch) {
  * that crashed in between, or someone changed the instance): that needs a person, not an automatic undo.
  */
 export async function createThrowaway() {
-  return createWithEmail(`${THROWAWAY}${Date.now()}`)
+  return (await createThrowaways(1))[0]
+}
+
+/** `n` throwaways made in one email-on window (the delete flow needs several per run). */
+export async function createThrowaways(n) {
+  const at = Date.now()
+  return createWithEmail(Array.from({ length: n }, (_, i) => `${THROWAWAY}${at}-${i}`))
 }
 
 /** Test account B, made once (Task 3.5); a second call finds it. */
 export async function createSecondTestUser() {
   const [user] = await clerkApi(`/users?external_id=${EXTERNAL_IDS.b}`)
-  return user ? user.id : createWithEmail(EXTERNAL_IDS.b)
+  return user ? user.id : (await createWithEmail([EXTERNAL_IDS.b]))[0]
 }
 
-async function createWithEmail(externalId) {
+async function createWithEmail(externalIds) {
   const before = clerkConfig()
   if (!isDeepStrictEqual(before.auth_email, EMAIL_OFF)) {
     throw new Error(`Clerk auth_email is not the recorded Google-only state: ${JSON.stringify(before.auth_email)}. If a run crashed, restore it with clerk config patch --app ${APP} --file <{"auth_email": ${JSON.stringify(EMAIL_OFF)}}>`)
   }
-  let id
+  const ids = []
   patchConfig({ auth_email: EMAIL_ON })
   try {
-    id = (await clerkApi('/users', { method: 'POST', body: JSON.stringify({ external_id: externalId }) })).id
-    await clerkApi('/email_addresses', {
-      method: 'POST',
-      body: JSON.stringify({ user_id: id, email_address: `${externalId}+clerk_test@example.com`, verified: true, primary: true }),
-    })
+    for (const externalId of externalIds) {
+      const { id } = await clerkApi('/users', { method: 'POST', body: JSON.stringify({ external_id: externalId }) })
+      ids.push(id)
+      await clerkApi('/email_addresses', {
+        method: 'POST',
+        body: JSON.stringify({ user_id: id, email_address: `${externalId}+clerk_test@example.com`, verified: true, primary: true }),
+      })
+    }
   } catch (e) {
-    if (id) await clerkApi(`/users/${id}`, { method: 'DELETE' }).catch(() => {}) // half-made: never leave it
+    for (const id of ids) await clerkApi(`/users/${id}`, { method: 'DELETE' }).catch(() => {}) // half-made: never leave them
     throw e
   } finally {
     patchConfig({ auth_email: EMAIL_OFF })
     const after = clerkConfig()
     if (!isDeepStrictEqual(after, before)) {
       const changed = Object.keys({ ...before, ...after }).filter((k) => !isDeepStrictEqual(before[k], after[k]))
-      throw new Error(`The Clerk instance config changed while making ${externalId}: ${changed.join(', ')}`)
+      throw new Error(`The Clerk instance config changed while making ${externalIds.join(', ')}: ${changed.join(', ')}`)
     }
   }
-  return id
+  return ids
 }
 
 /** Deletes a user createThrowaway made; refuses any other. Already gone counts as done. */

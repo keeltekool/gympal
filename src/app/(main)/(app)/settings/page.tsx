@@ -10,5 +10,5 @@ export const metadata = { title: 'Settings · GymPal 24/7' }
 export default async function SettingsPage() {
   // pageAccount is read once per request (React cache); Clerk's read runs beside the account's
   const [account, settings, user] = await Promise.all([pageAccount(), pageAccount().then((a) => getSettings(a.id)), currentUser()])
-  return <SettingsScreen settings={settings} gym={account.gym} email={user?.primaryEmailAddress?.emailAddress ?? null} />
+  return <SettingsScreen settings={settings} gym={account.gym} email={user?.primaryEmailAddress?.emailAddress ?? null} userId={user?.id ?? ''} />
 }
