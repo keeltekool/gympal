@@ -69,10 +69,12 @@ const KESKUS_LACKS = ['Hack Squat', 'Smith Machine Squat', 'Smith Machine Inclin
 
 /** Throwaway users made for this run outside the delete flow (the stale sign-ins, the journey's), removed at its end. */
 const throwaways = []
-/** A throwaway's account (the owner role: whatever the app left) and its Clerk user; already gone is fine. */
+/** A throwaway's Clerk user (deleteThrowaway refuses any other id, so first) and its account (the owner role: whatever
+ *  the app left); already gone is fine. */
 async function dropThrowaway(id) {
+  const result = await deleteThrowaway(id)
   await sql`DELETE FROM accounts WHERE clerk_user_id = ${id}`
-  return deleteThrowaway(id)
+  return result
 }
 
 const clearSessions = () => sql`DELETE FROM workout_sessions WHERE account_id IN (${A}, ${O})`
@@ -124,6 +126,9 @@ async function backOnline(ctx, page) {
   await ctx.setOffline(false)
   await page.evaluate(() => window.Clerk?.session?.getToken({ skipCache: true }).catch(() => null))
 }
+
+/** Equal as JSON. */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Polls `fn` until it is true or `ms` pass. */
 async function until(fn, ms = 8000) {
@@ -269,9 +274,9 @@ async function confirmDelete(page, allowed) {
 const dayCell = (page, day, visit = false) => page.getByRole('button', { name: `${formatDay(day, true)}${visit ? ', visit' : ''}`, exact: true })
 /** A Summary tile's text, label to caption: "Visits 2 in this membership". */
 const tileText = async (region, label) => (await region.getByText(label, { exact: true }).locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim()
-/** The running session's rows as the server has them. */
-const storedRows = () => sql`SELECT e.exercise_name AS name, e.completed FROM workout_exercises e JOIN workout_sessions s ON s.id = e.session_id
-                             WHERE s.account_id = ${A} AND s.completed_at IS NULL ORDER BY e.order_index`
+/** The running session's rows as the server has them (test account A's, or the account given). */
+const storedRows = (id = A) => sql`SELECT e.exercise_name AS name, e.completed FROM workout_exercises e JOIN workout_sessions s ON s.id = e.session_id
+                             WHERE s.account_id = ${id} AND s.completed_at IS NULL ORDER BY e.order_index`
 
 /** END SESSION, then the sheet's END SESSION or END AND DISCARD; back on Train. */
 async function endSession(page) {
@@ -2189,6 +2194,14 @@ const flows = {
     })
     ok(fits, t('sign-in: the card fits the screen'))
     await snap(page, `w${width}-sign-in.png`)
+    // Signing in again before a delete (plan Task 2.2; Gate 6 review I1): there Clerk never turns a sign-in with a Google
+    // account new to it into a sign-up (no stray account; nothing deleted), on the trip's page and on Clerk's OAuth
+    // callback, which keeps only redirect_url (measured); the plain sign-in still lets new people in
+    const refusesSignUp = async (path) => /transferable\\?":false/.test(await (await page.request.get(`${base}${path}`)).text())
+    const back = encodeURIComponent(`${base}/settings?delete=user_x`)
+    const refused = await Promise.all([`/sign-in?again=delete&redirect_url=${back}`, `/sign-in/sso-callback?redirect_url=${back}`,
+      '/sign-in', `/sign-in/sso-callback?redirect_url=${encodeURIComponent(`${base}/train`)}`].map(refusesSignUp))
+    ok(same(refused, [true, true, false, false]), t('sign-in: the trip before a delete signs up nobody, its callback too; plain sign-in as before'), refused)
     await page.goto(`${base}/sign-up`)
     ok(await seen(page.getByRole('img', { name: 'GymPal 24/7' })) && await seen(page.getByRole('button', { name: /Continue with Google/ }), 15000), t('sign-up: the same frame'))
     await snap(page, `w${width}-sign-up.png`)
@@ -2466,8 +2479,8 @@ const flows = {
     await page.getByRole('button', { name: 'Save to Vault' }).click()
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('journey: the workout is saved to the Vault'))
     const kept = await exerciseNames(page)
-    await until(async () => (await storedRows())[1]?.name === kept[1] && (await storedRows())[0]?.completed === true)
-    await sql`UPDATE workout_sessions SET started_at = now() - interval '47 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
+    await until(async () => (await storedRows(J))[1]?.name === kept[1] && (await storedRows(J))[0]?.completed === true)
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '47 minutes' WHERE account_id = ${J} AND completed_at IS NULL`
     await page.reload()
     await tickButton(page, 0).waitFor()
     const over = await clockText(page).innerText()
@@ -3069,7 +3082,6 @@ const flows = {
     const tileDelete = (page) => page.getByRole('button', { name: 'Delete account', exact: true })
     const confirm = (page) => confirmDelete(page, mine)
     const backOnSheet = async (page) => await until(() => /\/settings\?delete=/.test(page.url()), 15000) && await seen(deleteSheet(page))
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
     const rowsOf = async (id) => (await sql`SELECT (SELECT count(*)::int FROM accounts WHERE id = ${id}) AS accounts,
       (SELECT count(*)::int FROM workout_sessions WHERE account_id = ${id}) AS sessions,
       (SELECT count(*)::int FROM workout_exercises e JOIN workout_sessions s ON s.id = e.session_id WHERE s.account_id = ${id}) AS exercises,
@@ -3167,6 +3179,10 @@ const flows = {
         t('offline: DELETE ACCOUNT says it could not delete; the sheet and every row stay'))
       await backOnline(m.ctx, m.page)
 
+      // The session as it stands just before the delete, a fresh token in it: its last minute is checked after
+      await m.page.evaluate(() => window.Clerk.session?.getToken({ skipCache: true }))
+      const lastCookies = await m.ctx.cookies()
+
       // Deleting… (the answer held back 2 s to see it), then sign-in with the line
       await m.page.route('**/api/account/delete', async (route) => {
         await new Promise((r) => setTimeout(r, 2000))
@@ -3187,6 +3203,18 @@ const flows = {
       const left = await leftovers(mainId, main, mainSessions)
       ok(same(left, {}), t('deleted: no table holds a row of the account'), left)
       ok((await deleteThrowaway(main)) === 'gone', t('deleted: Clerk answers 404 for the user'))
+      // The deleted person's session token lives up to a minute more (Gate 6 review M1, M5): with it, Settings goes to
+      // sign-in, the API answers 401, a second delete answers 200, and nothing makes the account again
+      const late = await browser.newContext()
+      await late.addCookies(lastCookies)
+      const lateSettings = await late.request.get(`${base}/settings`, { maxRedirects: 0 })
+      const lateApi = (await late.request.get(`${base}/api/settings`)).status()
+      const secondDelete = (await late.request.post(`${base}/api/account/delete`, { data: { expectedUserId: main } })).status()
+      const [{ n: remadeMain }] = await sql`SELECT count(*)::int AS n FROM accounts WHERE clerk_user_id = ${main}`
+      await late.close()
+      ok(lateSettings.status() === 307 && /\/sign-in/.test(lateSettings.headers().location ?? '') && lateApi === 401 && secondDelete === 200 && remadeMain === 0,
+        t("deleted: in the session's last minute Settings goes to sign-in, the API answers 401, a second delete 200, no account again"),
+        { settings: [lateSettings.status(), lateSettings.headers().location], lateApi, secondDelete, remadeMain })
       ok((await everyoneElse()) === before, t("deleted: every other account (the owner's, A's) has the same rows"))
 
       // Stopped halfway (review focus 4): the account row is gone already; DELETE ACCOUNT again removes the Clerk user

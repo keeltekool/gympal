@@ -49,7 +49,7 @@ export function SettingsScreen({ settings: initial, gym, email, userId }: {
   // Back from signing in again to delete (`?delete=<Clerk user>`): the sheet opens again for the account the person
   // asked to delete, whoever came back; else it deletes the signed-in account
   const [tripOpen, closedTrip, tripUser] = useOpenOnce('delete')
-  const expected = tripUser ?? userId
+  const expected = tripUser || userId // an empty `?delete=` is no trip
   const [deleteSheet, setDeleteSheet] = useState<DeleteSheet>({ open: tripOpen, working: false })
   const hideSaved = useRef<ReturnType<typeof setTimeout>>(undefined)
 
