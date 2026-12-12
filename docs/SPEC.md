@@ -12,7 +12,7 @@
 | Spec update 2 | 7 Dec 2026: drag to reorder in the routine builder |
 | Spec update 3 | 8 Dec 2026: the home club page, 10 exercises for its floor, automatic routines and the Vault in two lists |
 | Spec update 4 | 9 Dec 2026: the UI repair and the design system rulebook (DESIGN.md) |
-| Spec update 5 | 11 Dec 2026, confirmed: one GymPal per person (accounts, central gyms, deletion). Feature spec `docs/specs/accounts-and-gyms.md` while it is built; its principles below; the as-built is folded in here at the Finish |
+| Spec update 5 | 11 Dec 2026, confirmed; built 12 Dec 2026: one GymPal per person (accounts, central gyms, deletion). Full text `docs/specs/accounts-and-gyms.md`; its principles and the as-built differences (U5.3) at the end of this file |
 
 This document is self-contained. Read top to bottom; every decision is captured here. Reference screenshots live in `docs/reference/`.
 
@@ -1404,12 +1404,12 @@ The routines work of 7 to 9 Dec hand-built the Vault's rows and the builder's ba
 
 ---
 
-# Spec update 5 (11 Dec 2026): one GymPal per person (principles, confirmed)
+# Spec update 5 (11 Dec 2026): one GymPal per person (principles, confirmed; built 12 Dec 2026)
 
 | | |
 |---|---|
-| Status | Confirmed by the owner on 11 Dec 2026 (grill in two rounds, review page). Being built from `docs/plans/2026-12-11-accounts-and-gyms.md` |
-| Full spec | `docs/specs/accounts-and-gyms.md` (screens, data model, stations, flows, routes, exclusions, spikes, proof). Where it differs from the sections above, it wins |
+| Status | Confirmed by the owner on 11 Dec 2026 (grill in two rounds, review page); design mock v1 approved ("I approve the design!!!"); built and live 12 Dec 2026 (`docs/plans/2026-12-11-accounts-and-gyms.md`: every gate and the Finish) |
+| Full spec | `docs/specs/accounts-and-gyms.md` (screens, data model, stations, flows, routes, exclusions, spikes, proof). Where it differs from the sections above, it wins; where the build differs from it, U5.3 says how and why |
 
 ## U5.1 Design tenets (added)
 
@@ -1426,3 +1426,25 @@ The routines work of 7 to 9 Dec hand-built the Vault's rows and the builder's ba
 - Tenet 13 (the generator stays at its 36) holds, but the generator, Swap and Create automatically now draw only from exercises the selected gym can do (tenet 28).
 - The home club of Spec update 3 is no longer one hard-coded club: gyms are central records (Keila Vesiveski, Keila Keskus, Other gym with the Medium equipment), and each account selects one.
 - Every table holding a person's data links to their account and cascades on delete (global STACK, S1).
+
+## U5.3 As built (12 Dec 2026): where the build differs from the full spec, and why
+
+**Accounts and isolation**
+- Row-level security is plain Postgres: the app connects as its own role without BYPASSRLS and sets the verified account in every transaction (spike S1, way (b)). Neon's Clerk-token way works but sits on a feature Neon is retiring.
+- An account is made on a person's first request, except for a login whose Clerk user is gone: a Clerk session token lives up to a minute after its user is deleted, and a request in that minute must not make the account again.
+- Every account that existed before the gyms migration was set to Keila Vesiveski, not the owner's alone (the app had Vesiveski written in for everyone).
+
+**Gyms**
+- `gyms` has a `phone_hours` column the spec's table lacks: the approved mock shows Vesiveski's phone hours.
+- §5.3's "12 bodyweight exercises need nothing" is 9 in the catalog: Bench Dips needs a bench; Pullups, Chin-Up and Hanging Leg Raise a pull-up bar; Dips a dip bar, as the spec's own table says.
+- §4.2's offline state: an offline tap on the gym list shows the browser's own offline page, as every screen does. `LoadFailed` shows only when the server read fails (Gate 4; finish review R8).
+- A gym removed while Session is open: a swap the phone had queued is refused and the screen reads the server again. A tick is still stored. Create automatically's cardio row appears only when the gym has a treadmill, a bike or a rower.
+
+**Deleting (§4.6, §4.7)**
+- Confirming identity (spike S2): Clerk's reverification has no factor for a Google-only account, so a Google sign-in from the last 5 minutes is the proof. With an older one, DELETE ACCOUNT signs the person out to sign-in with `Sign in again to delete your account.` After Google, they return to Settings with the sheet open again.
+- If another account comes back, the sheet says `That was another account. Nothing was deleted.` and nothing is deleted. Both lines are the owner's yes, 12 Dec 2026.
+- On that trip nobody new is signed up: a Google account new to GymPal is refused, and the card's Sign up link is hidden.
+- The server also refuses a delete that names another account (409) or comes with a stale sign-in (403).
+- `Your account is deleted.` shows once after a delete. It comes from a flag in the browser tab, not the address, because Clerk puts its sign-in address back after a sign-out; a reload shows the card alone.
+- If the session is gone by the time DELETE ACCOUNT answers, the person goes to sign-in without the line: the app cannot prove the delete there.
+- The Clerk `user.deleted` webhook deletes the account. The delete route also deletes the rows once more after removing the Clerk user.

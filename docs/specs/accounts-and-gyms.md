@@ -4,7 +4,7 @@
 |---|---|
 | Project | GymPal 24/7 (repo `keeltekool/gympal`) |
 | One line | Every person gets their own GymPal: their own account, settings, routines, membership, selected gym and history, fully separated, on a foundation built to production SaaS standard |
-| Status | SPEC: complete (grilled in two rounds and confirmed on the review page by the owner, 11 Dec 2026) |
+| Status | SPEC: complete (grilled in two rounds and confirmed on the review page by the owner, 11 Dec 2026). Built and live 12 Dec 2026; where the build differs, `docs/SPEC.md` U5.3 |
 | Owner | egertv@gmail.com |
 | URL | https://gym-app-eight-phi.vercel.app |
 | Builds on | `docs/SPEC.md` (the rebuild, Addendum 1, Spec updates 2 to 4), `DESIGN.md` 2.1.0 |
@@ -83,7 +83,7 @@ All new copy below is proposed; the owner approves it on the review page and, fo
 - **Purpose:** every gym in the app, which one is selected, and the way to select another.
 - **Sections** by brand: `24/7 Fitness` (Keila Vesiveski, Keila Keskus); later gyms of other brands under their own heading, gyms without a brand after them; **Other gym** always last, on its own.
 - **Rows:** name, row line (street, or town and country); the selected gym is marked. A tap opens the gym view (§4.3).
-- **States:** a normal page load; offline: the app's load error (`LoadFailed`).
+- **States:** a normal page load; a failed server read: the app's load error (`LoadFailed`); offline: the browser's own offline page, as on every screen (as built; finish review R8).
 
 ### 4.3 Gym view (rebuilt from the ground up; replaces `/settings/club`)
 - **Purpose:** one view that shows any gym from its record. Every section shows only when the gym has data for it.
