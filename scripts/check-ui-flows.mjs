@@ -2941,6 +2941,26 @@ const flows = {
       && await until(async () => (await exerciseNames(page))[0] === first),
       t('gymworkouts: a gym removed mid-session: the queued swap is refused, the tick behind it is stored, the screen shows the server'),
       { stored: await storedRows(), shown: await exerciseNames(page) })
+    // A change made while Session reads the server after a refusal (Finish ship, 1440): the read is stale, but the screen
+    // must still end on the server's state. Session's reads are held 1.5 s; the tick lands during the first one
+    await clearSessions()
+    await resetSettings()
+    await startSession(page, 30)
+    const [firstAgain] = await exerciseNames(page)
+    await sql`UPDATE accounts SET gym_id = NULL WHERE id = ${A}`
+    await page.route('**/api/session', async (route) => {
+      if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500))
+      await route.continue()
+    })
+    const refusedSwap = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.status() === 409)
+    await page.getByRole('button', { name: `Swap ${firstAgain}`, exact: true }).click()
+    await refusedSwap
+    await page.waitForTimeout(300) // the read after the refusal is under way
+    await tickButton(page, 2).click()
+    ok(await until(async () => (await storedRows())[2]?.completed === true, 12000) && await until(async () => (await exerciseNames(page))[0] === firstAgain, 12000),
+      t('gymworkouts: a tick made while Session reads the server after a refusal: stored, and the screen ends on the server'),
+      { stored: await storedRows(), shown: await exerciseNames(page) })
+    await page.unroute('**/api/session')
     ok(page.errors.length === 0, t('gymworkouts: no page errors'), page.errors)
     await ctx.close()
     await cleanup()
@@ -3241,13 +3261,16 @@ const flows = {
       ok((await everyoneElse()) === before, t("deleted: every other account (the owner's, A's) has the same rows"))
 
       // Stopped halfway (review focus 4): the account row is gone already; DELETE ACCOUNT again removes the Clerk user.
-      // Opened by an empty `?delete=` (finish review R7): the sheet deletes the signed-in account, not a 409
+      // On an empty `?delete=` (finish review R7): no trip, so the sheet stays shut until tapped (Vercel drops an empty
+      // parameter from the server's read, so opening it from the address broke hydration, Finish ship), and it deletes
+      // the signed-in account, not a 409
       const h = await open(halfway)
       const halfId = await accountOf(halfway)
       await resetSettings(halfId)
       await h.page.goto(`${base}/settings?delete=`)
-      await deleteSheet(h.page).waitFor()
+      await h.page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor()
       await sql`DELETE FROM accounts WHERE id = ${halfId}`
+      await tileDelete(h.page).click()
       const answer = h.page.waitForResponse((r) => r.url().endsWith('/api/account/delete')).catch(() => null) // never an unhandled rejection
       await confirm(h.page)
       const status = (await answer)?.status()

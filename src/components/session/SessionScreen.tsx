@@ -46,27 +46,35 @@ export function SessionScreen({ initial, stations }: { initial: Session; station
 
   /** The server's state with this phone's unsent changes on top; ended or closed elsewhere → Train. */
   const reconcile = useCallback(async () => {
-    const before = changes.current
-    let server: Session | null
-    try {
-      const res = await api('/api/session')
-      if (!res.ok) return
-      server = await res.json()
-    } catch {
-      return // offline: keep showing what this phone has
-    }
-    if (server?.id !== initial.id) {
-      clearLocal()
-      if (server) router.refresh()
-      else router.replace('/train')
+    for (;;) {
+      const before = changes.current
+      let server: Session | null
+      try {
+        const res = await api('/api/session')
+        if (!res.ok) return
+        server = await res.json()
+      } catch {
+        return // offline: keep showing what this phone has
+      }
+      if (server?.id !== initial.id) {
+        clearLocal()
+        if (server) router.refresh()
+        else router.replace('/train')
+        return
+      }
+      // A change made during the read is newer than the read: send it, then read again, so the screen still ends on the
+      // server's state (a refused swap undone; Finish ship, 12 Dec 2026)
+      if (changes.current !== before) {
+        await flush()
+        continue
+      }
+      const local = readLocal()
+      const mine = local?.session.id === server.id
+      const pending = mine ? local.pending : []
+      show(pending.reduce(applyOp, server), pending, mine ? local.saved : false)
+      flush()
       return
     }
-    if (changes.current !== before) return flush() // a change made during the read is newer than the read
-    const local = readLocal()
-    const mine = local?.session.id === server.id
-    const pending = mine ? local.pending : []
-    show(pending.reduce(applyOp, server), pending, mine ? local.saved : false)
-    flush()
   }, [initial.id, router, show])
 
   useEffect(() => {

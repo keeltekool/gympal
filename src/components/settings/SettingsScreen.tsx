@@ -48,9 +48,10 @@ export function SettingsScreen({ settings: initial, gym, email, userId }: {
   const [sheet, setSheet] = useState({ open: openMembership, n: 0 })
   // Back from signing in again to delete (`?delete=<Clerk user>`): the sheet opens again for the account the person
   // asked to delete, whoever came back; else it deletes the signed-in account
-  const [tripOpen, closedTrip, tripUser] = useOpenOnce('delete')
-  const expected = tripUser || userId // an empty `?delete=` is no trip
-  const [deleteSheet, setDeleteSheet] = useState<DeleteSheet>({ open: tripOpen, working: false })
+  // An empty `?delete=` is no trip: Vercel drops it from the server's read, so opening on it broke hydration (Finish ship)
+  const [, closedTrip, tripUser] = useOpenOnce('delete')
+  const expected = tripUser || userId
+  const [deleteSheet, setDeleteSheet] = useState<DeleteSheet>({ open: Boolean(tripUser), working: false })
   const hideSaved = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   /** A choice saved on tap: shown at once, "Saved" briefly; on failure it goes back and says so (spec 4.10, A1.4.7). */
