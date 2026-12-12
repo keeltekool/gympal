@@ -4,7 +4,7 @@
 // Clerk redeems a token only for a user with an identification (measured 11 Dec 2026: a user with only an
 // external_id gets `sign_in_no_identification_for_user`, through a sign-in token and an Agent Task alike), and this
 // instance has email switched off (Google only), so adding an address needs email on for a moment:
-// the fixed test user was set up once by hand (STACK.md, "Test user"); createThrowaway does it per run.
+// the fixed test user was set up once by hand (STACK.md, "Test user"); createThrowaways does it per run.
 import { execSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,22 +39,14 @@ export async function testUserId(which = 'a') {
   return (cachedIds[which] = user.id)
 }
 
-/**
- * Signs the page in as the given Clerk user (one with an email address). With a sign-in address (`path`, one carrying
- * a `redirect_url`), through Clerk's sign-in component as the Google return goes: it redeems the ticket from the
- * address, then follows the address's redirect_url (measured at Gate 6).
- */
-export async function signInAs(page, base, userId, path) {
-  const { token } = await clerkApi('/sign_in_tokens', {
-    method: 'POST',
-    body: JSON.stringify({ user_id: userId, expires_in_seconds: 300 }),
-  })
-  if (path) {
-    await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}__clerk_ticket=${token}`)
-    await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'), { timeout: 20000 })
-    await page.waitForLoadState('load')
-    return
-  }
+const signInToken = async (userId) => (await clerkApi('/sign_in_tokens', {
+  method: 'POST',
+  body: JSON.stringify({ user_id: userId, expires_in_seconds: 300 }),
+})).token
+
+/** Signs the page in as the given Clerk user (one with an email address). */
+export async function signInAs(page, base, userId) {
+  const token = await signInToken(userId)
   await page.goto(`${base}/sign-in`)
   await page.waitForFunction(() => window.Clerk?.loaded && window.Clerk.client)
   // setActive makes Clerk navigate once more after it resolves (a handshake on /sign-in, sometimes on to /train): return
@@ -77,6 +69,16 @@ export async function signInAs(page, base, userId, path) {
   }
 }
 
+/**
+ * Signs the page in on a sign-in address carrying a `redirect_url`, through Clerk's sign-in component as the Google
+ * return goes: the component redeems the ticket in the address, then follows its redirect_url (measured at Gate 6).
+ */
+export async function signInThrough(page, base, userId, path) {
+  await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}__clerk_ticket=${await signInToken(userId)}`)
+  await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'), { timeout: 20000 })
+  await page.waitForLoadState('load')
+}
+
 /** Signs the page in as test account A, or B. */
 export async function signIn(page, base, which = 'a') {
   await signInAs(page, base, await testUserId(which))
@@ -95,16 +97,11 @@ function patchConfig(patch) {
 }
 
 /**
- * A new Clerk user for one run of a destructive flow (the delete flow), with a +clerk_test address so a sign-in
- * token works. Email is on only while the address is added, then set back; the instance's whole config must read
+ * `n` new Clerk users for one run of a destructive flow (delete, journey, a first request), each with a +clerk_test
+ * address so a sign-in token works. Email is on only while the addresses are added (one window for all), then set back; the instance's whole config must read
  * the same afterwards, or this throws. Refuses to start when email is not in its recorded Google-only state (a run
  * that crashed in between, or someone changed the instance): that needs a person, not an automatic undo.
  */
-export async function createThrowaway() {
-  return (await createThrowaways(1))[0]
-}
-
-/** `n` throwaways made in one email-on window (the delete flow needs several per run). */
 export async function createThrowaways(n) {
   const at = Date.now()
   return createWithEmail(Array.from({ length: n }, (_, i) => `${THROWAWAY}${at}-${i}`))
@@ -146,7 +143,7 @@ async function createWithEmail(externalIds) {
   return ids
 }
 
-/** Deletes a user createThrowaway made; refuses any other. Already gone counts as done. */
+/** Deletes a user createThrowaways made; refuses any other. Already gone counts as done. */
 export async function deleteThrowaway(id) {
   let user
   try {

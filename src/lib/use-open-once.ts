@@ -1,8 +1,5 @@
 import { useSearchParams } from 'next/navigation'
 
-/** The tab's one-time flag from a delete to the sign-in page's line (spec 4.7). */
-export const DELETED = 'gympal.deleted'
-
 /**
  * A sheet a link opens once through the address (`/vault?open=new`, `/progress?day=…`): whether the address asks for
  * it (any value when `value` is left out), `done`, which takes the parameter out of the address when it closes, and

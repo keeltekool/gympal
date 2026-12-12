@@ -39,13 +39,25 @@ export async function ensureAccount(clerkUserId: string): Promise<Account | null
   return row
 }
 
+/** Clerk's answer for a user that does not exist (any more). */
+const gone = (e: unknown) => isClerkAPIResponseError(e) && e.status === 404
+
 async function clerkUserExists(clerkUserId: string) {
   try {
     await (await clerkClient()).users.getUser(clerkUserId)
     return true
   } catch (e) {
-    if (isClerkAPIResponseError(e) && e.status === 404) return false
+    if (gone(e)) return false
     throw e
+  }
+}
+
+/** Deletes the person's Clerk user, their login; one already gone counts as done (tenet 29). */
+export async function deleteClerkUser(clerkUserId: string) {
+  try {
+    await (await clerkClient()).users.deleteUser(clerkUserId)
+  } catch (e) {
+    if (!gone(e)) throw e
   }
 }
 

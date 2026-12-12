@@ -1,6 +1,5 @@
-import { auth, clerkClient, reverificationErrorResponse } from '@clerk/nextjs/server'
-import { isClerkAPIResponseError } from '@clerk/nextjs/errors'
-import { deleteAccount } from '@/lib/account'
+import { auth, reverificationErrorResponse } from '@clerk/nextjs/server'
+import { deleteAccount, deleteClerkUser } from '@/lib/account'
 import { badRequest, body, json } from '@/lib/api'
 
 /** A Google sign-in this recent counts as "it's you" (plan Task 2.2, S2: Clerk's reverification UI has no factor for a
@@ -21,11 +20,7 @@ export async function POST(req: Request) {
   if (!has({ reverification: FRESH })) return reverificationErrorResponse(FRESH)
 
   await deleteAccount(userId)
-  try {
-    await (await clerkClient()).users.deleteUser(userId)
-  } catch (e) {
-    if (!(isClerkAPIResponseError(e) && e.status === 404)) throw e // gone already: done
-  }
+  await deleteClerkUser(userId)
   // Once more: a request of this person's that made the account again before their Clerk user was gone (ensureAccount
   // refuses only after)
   await deleteAccount(userId)
