@@ -1,6 +1,6 @@
 # GymPal 24/7: STACK.md
 
-**Last updated:** 2026-12-12 (Spec update 5: one GymPal per person: accounts with row-level security, central gyms, account deletion)
+**Last updated:** 2026-12-19 (Spec update 6: one generator with a focus, Full body | Upper | Lower | Kettlebell; a Kettlebell tab of 14; migrations 0009 and 0010)
 
 ## Stack
 - **Framework:** Next.js 16.5.0 (App Router), React 19.2, TypeScript; `src/proxy.ts` (Clerk), functions in `fra1` (`vercel.json`)
