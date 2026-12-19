@@ -157,7 +157,9 @@ const segment = (group, text) => group.locator('label').filter({ hasText: text }
 const fitsOneRow = (group) => group.evaluate((g) => {
   const r = g.getBoundingClientRect()
   const labels = [...g.querySelectorAll('label')].map((l) => l.getBoundingClientRect())
+  const words = [...g.querySelectorAll('label > span')]
   return g.scrollWidth <= g.clientWidth && r.right <= innerWidth && labels.every((l) => l.top === labels[0].top && l.right <= r.right + 0.5)
+    && words.every((w) => w.scrollWidth <= w.clientWidth)
 })
 /** The exercise detail's facts: behind the Info tab on the phone, beside the photos from 1024 px. */
 const openInfo = async (detail, width) => { if (width < 1024) await segment(detail.getByRole('radiogroup', { name: 'Show' }), 'Info').click() }
@@ -2379,6 +2381,10 @@ const flows = {
     const grip = page.getByRole('button', { name: 'Move Hack Squat', exact: true })
     const target = await grip.evaluate((el) => { const r = getComputedStyle(el, '::after'); return { inset: r.inset, drawn: el.getBoundingClientRect().height } })
     ok(target.drawn === 36 && /-4px/.test(target.inset), t('system: a row IconButton draws 36 px with a 44 px target'), target)
+    // Spec update 6 (Task 1.1): Segmented fit holds the five tabs and the focus row on a tile in one row, nothing sideways
+    for (const name of ['Five tabs, fit', 'Focus on a tile, fit'])
+      ok(await fitsOneRow(page.getByRole('radiogroup', { name, exact: true })), t(`system: Segmented fit "${name}" fits one row`))
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t('system: the page has no sideways scroll'))
     await snap(page, `w${width}-system.png`, { fullPage: true })
     // A question is a sheet
     await page.getByRole('button', { name: 'Open question', exact: true }).click()

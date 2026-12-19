@@ -19,7 +19,7 @@
 - Viewports 375 and 1440 for every flow. Exercises tab overflow is checked at 375 (no sideways scroll).
 
 ## Phase 1 — The Kettlebell tab
-- [ ] **Task 1.1 — `Segmented fit` in the system first.**
+- [x] **Task 1.1 — `Segmented fit` in the system first.**
   - Files: `src/components/ui/Segmented.tsx` (prop `fit?: boolean`: cells `flex-auto`, `px-1.5`), `src/components/system/SystemScreen.tsx` (specimen: the five tabs and the builder's focus row), `DESIGN.md` 2.3.0 (§5 Segmented: "2 to 5 values; `fit` sizes cells to their labels where equal cells cannot hold them").
   - Proof: `system` flow step: the specimen at 375 has no sideways overflow. Visual baseline updated (`check-design-visual --update`), the owner saw the form in mock v1.
   - Done when: `npm test` passes; `check-design-visual` 0.000 % after the update. Own commit (DESIGN.md rule).

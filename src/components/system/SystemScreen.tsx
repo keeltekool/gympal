@@ -30,6 +30,8 @@ import { MODE_OPTIONS } from '@/lib/routine'
 const BENCH = getExerciseByName('Barbell Bench Press - Medium Grip')!.localImages[0]
 const AREA = ['Barbell Bench Press - Medium Grip', 'Hack Squat', 'Rowing, Stationary'].map((name) => ({ file: getExerciseByName(name)!.localImages[0], alt: name }))
 const PHOTO = 'size-14 shrink-0 rounded-photo bg-sunken object-cover'
+const TABS = ['Upper', 'Lower', 'Core', 'Cardio', 'Kettlebell'].map((label) => ({ value: label, label }))
+const FOCUS = ['Full body', 'Upper', 'Lower', 'Kettlebell'].map((label) => ({ value: label, label }))
 
 /** A specimen: the piece's name, then the piece in its states. */
 function Specimen({ name, note, children }: { name: string; note?: string; children: React.ReactNode }) {
@@ -52,6 +54,8 @@ function Specimen({ name, note, children }: { name: string; note?: string; child
 export function SystemScreen() {
   const [length, setLength] = useState<number | null>(45)
   const [mode, setMode] = useState('automatic')
+  const [tab, setTab] = useState('Kettlebell')
+  const [focus, setFocus] = useState('Full body')
   const [minutes, setMinutes] = useState(10)
   const [checked, setChecked] = useState(true)
   const [sheet, setSheet] = useState(false)
@@ -91,10 +95,14 @@ export function SystemScreen() {
         </div>
       </Specimen>
 
-      <Specimen name="Segmented" note="2 to 4 values; the track follows the surface. null: nothing chosen yet.">
+      <Specimen name="Segmented" note="2 to 5 values; the track follows the surface. null: nothing chosen yet. fit sizes cells to their labels where equal cells cannot hold them.">
         <Segmented label="Length" name="system-length" options={DURATION_OPTIONS} value={length} onChange={setLength} />
         <Tile>
           <Segmented label="Length on a tile" name="system-length-tile" options={DURATION_OPTIONS} value={null} onChange={() => {}} />
+        </Tile>
+        <Segmented label="Five tabs, fit" name="system-tabs" options={TABS} value={tab} onChange={setTab} fit />
+        <Tile>
+          <Segmented label="Focus on a tile, fit" name="system-focus" options={FOCUS} value={focus} onChange={setFocus} fit />
         </Tile>
       </Specimen>
 

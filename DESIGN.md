@@ -1,6 +1,6 @@
 ---
-version: 2.2.0
-updated: 2026-12-11
+version: 2.3.0
+updated: 2026-12-19
 ---
 
 # GymPal 24/7 design system
@@ -63,7 +63,7 @@ One `primary` per view. Labels are written in sentence case and shown in capital
 
 - **Button** `primary` (the view's action), `secondary` (beside it, or a tile's lesser action: EDIT, ADD MEMBERSHIP), `text` (low stakes: Save to Vault, Shuffle, the TopBar's action), `danger` (text, red: REMOVE VISIT, DELETE). A link that must look like one takes `buttonClass`. At a tile's or bar's edge a text Button or an IconButton takes `bleed="start" | "end"`: an IconButton's icon lines up with the content edge; a Button cancels 16 px of its side room, so its label sits 4 px in from the edge and its box never leaves a tile or the phone's 16 px gutter (a 20 px bleed put Session's Shuffle past the screen, 10 Dec 2026). Screens never write a negative margin for that.
 - **IconButton** for an icon-only action; its label is required. **Check** for a session row's tick; **CheckMark** alone for a drawn tick (a library row already in the routine).
-- **Segmented** picks one of 2 to 4 values (length, sets, Month | Summary, the builder's Automatic | Manual, the library's tabs); it names its own radio group, so two copies on one page never clash.
+- **Segmented** picks one of 2 to 5 values (length, sets, Month | Summary, the builder's Automatic | Manual, the library's tabs); it names its own radio group, so two copies on one page never clash. Cells are equal; `fit` sizes cells to their labels where equal cells cannot hold them (the library's five tabs, the builder's focus row). Train's rows stay equal.
 - **Row** is a tile that opens, picks or navigates: photo, an optional small label above the name (Train's "Last session"), the name (wraps when long: a library name is never cut), meta line, trailing chevron or tick or Tag; `selected` for the one shown in a desktop panel; `flat` inside a tile (the Vault's open row). Settings' Gym tile keeps its own heading line and stays a Link on `tileClass`. The builder's rows are `RoutineRow` (grip from the sortable list, 40 px photo, one-line name, meta with the ValueChip, ✕), the same piece the system page shows. **Tag** is the red mark on a row (DEFAULT in the Vault, SELECTED in the gym list), before the chevron.
 - **Field** is a labelled input with its error line; inputs are the one place with a border. **ValueChip** is a value picked inside a row.
 - **Tile**, **HeroTile** (navy), **Stat** (a number tile). Never a tile inside a tile: inside a white surface use `bg-sunken`.
