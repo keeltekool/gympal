@@ -2771,7 +2771,7 @@ const flows = {
     ok(await seen(page.getByRole('heading', { name: 'Kettlebell · 45 min' })) && bells.length === 7 && CARDIO.includes(bells[0])
       && bells.slice(1).every((n) => getExerciseByName(n)?.tab === 'kettlebell'), t('journey: a Kettlebell 45 visit: cardio, then 6 kettlebell exercises'), bells)
     await snap(page, `w${width}-journey-7b-kettlebell.png`)
-    await sql`UPDATE workout_sessions SET started_at = now() - interval '46 minutes' WHERE account_id = ${J} AND completed_at IS NULL`
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE account_id = ${J} AND completed_at IS NULL`
     await page.reload()
     await tickButton(page, 0).waitFor()
     await endSession(page)
