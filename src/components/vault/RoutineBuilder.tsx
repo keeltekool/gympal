@@ -6,7 +6,7 @@ import { DragDropProvider } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { arrayMove } from '@dnd-kit/helpers'
 import { GripVertical, Plus, RefreshCw, X } from 'lucide-react'
-import { ExerciseList, ExerciseTabs, useGroup } from '@/components/exercises/ExerciseList'
+import { ExerciseList, ExerciseTabs, useTab } from '@/components/exercises/ExerciseList'
 import { BarText } from '@/components/shell/ActionBar'
 import { Button } from '@/components/ui/Button'
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet'
@@ -96,7 +96,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
   const [name, setName] = useState(workout?.name ?? '')
   const [items, setItems] = useState<Item[]>(() => workout?.exercises.map(toItem) ?? [])
   const [view, setView] = useState<'routine' | 'add'>('routine')
-  const [group, setGroup] = useGroup()
+  const [tab, setTab] = useTab()
   const [mode, setMode] = useState<Mode>('automatic')
   const [length, setLength] = useState<Duration | null>(null)
   const [nameMissing, setNameMissing] = useState(false)
@@ -167,7 +167,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
     <Overlay
       ref={overlay}
       title={view === 'add' ? 'Add exercises' : workout ? 'Edit routine' : 'New routine'}
-      bar={view === 'add' ? <ExerciseTabs group={group} onChange={setGroup} /> : !workout ? <Segmented className="lg:w-xs" label="Mode" name="routine-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} /> : undefined}
+      bar={view === 'add' ? <ExerciseTabs tab={tab} onChange={setTab} /> : !workout ? <Segmented className="lg:w-xs" label="Mode" name="routine-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} /> : undefined}
       barOn={view === 'add' ? 'phone' : 'all'}
       footer={
         <div className="grid flex-1 gap-2">
@@ -251,8 +251,8 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
           </OverlayBody>
 
           {/* From lg the tabs sit above the library's scroller, so they stay while it scrolls (finish review R6) */}
-          <OverlayBody role="region" aria-label="Library" className={pane(view === 'add')} head={<div className="mb-4 hidden lg:block"><ExerciseTabs group={group} onChange={setGroup} /></div>}>
-            <ExerciseList group={group} onPick={toggle} marked={names} full={items.length >= MAX_EXERCISES} className="lg:grid-cols-2" />
+          <OverlayBody role="region" aria-label="Library" className={pane(view === 'add')} head={<div className="mb-4 hidden lg:block"><ExerciseTabs tab={tab} onChange={setTab} /></div>}>
+            <ExerciseList tab={tab} onPick={toggle} marked={names} full={items.length >= MAX_EXERCISES} className="lg:grid-cols-2" />
           </OverlayBody>
         </div>
       </fieldset>

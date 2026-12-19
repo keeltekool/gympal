@@ -73,13 +73,18 @@ test('a gym that lacks a place or the cardio: it is left out, the routine is sho
   assert.deepEqual(createAutomatic(60, 3, [], [], seeded(1)).map((x) => x.name).filter((n) => !canDo([], n)), [], 'no stations: bodyweight only')
 })
 
+// Spec update 6 Phase 1: the 10 new kettlebell exercises stay out of this generator until Phase 2 replaces it
+const KETTLEBELL_NEW = ['Two-Arm Kettlebell Swings', 'Kettlebell One-Legged Deadlift', 'Front Squats With Two Kettlebells', 'Two-Arm Kettlebell Military Press',
+  'One-Arm Kettlebell Push Press', 'One-Arm Kettlebell Row', 'Kettlebell Turkish Get-Up (Lunge style)', 'One-Arm Kettlebell Clean', 'One-Arm Kettlebell Snatch',
+  'Two-Arm Kettlebell Clean and Press']
+
 test('PLACE_OF covers exactly the library, each by its first primary muscle (U3.10)', () => {
-  assert.deepEqual(Object.keys(PLACE_OF).sort(), catalog.map((x) => x.name).sort())
+  assert.deepEqual(Object.keys(PLACE_OF).sort(), catalog.map((x) => x.name).filter((n) => !KETTLEBELL_NEW.includes(n)).sort())
   const BY_MUSCLE: Record<string, Place> = {
     quadriceps: 'legs', calves: 'legs', hamstrings: 'back of the legs', glutes: 'back of the legs', 'lower back': 'back of the legs', chest: 'chest',
     lats: 'back', 'middle back': 'back', shoulders: 'shoulders', traps: 'shoulders', abdominals: 'core', biceps: 'arms', triceps: 'arms',
   }
-  for (const x of catalog) {
+  for (const x of catalog.filter((x) => !KETTLEBELL_NEW.includes(x.name))) {
     const want = CARDIO.includes(x.name) ? 'cardio' : x.name === 'Mountain Climbers' ? 'core' : BY_MUSCLE[x.primaryMuscles[0]]
     assert.equal(PLACE_OF[x.name], want, x.name)
   }

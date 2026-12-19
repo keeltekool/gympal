@@ -1477,9 +1477,9 @@ const flows = {
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/exercises`)
-    ok(width >= 1024 ? await seen(page.getByText('68 exercises in the library')) : !(await page.getByText('68 exercises in the library').isVisible()), t('exercises: the count line shows from lg only (UI repair Q3)'))
+    ok(width >= 1024 ? await seen(page.getByText('78 exercises in the library')) : !(await page.getByText('78 exercises in the library').isVisible()), t('exercises: the count line shows from lg only (UI repair Q3)'))
     if (width < 1024) {
-      // UI repair F4: the tabs sit in the top bar and stay while the 36 rows scroll
+      // UI repair F4: the tabs sit in the top bar and stay while the rows scroll
       const tabsBefore = await page.getByRole('radiogroup', { name: 'Body group' }).boundingBox()
       await page.evaluate(() => window.scrollTo(0, 900))
       await page.waitForTimeout(200)
@@ -1492,19 +1492,27 @@ const flows = {
     ok(font === 'Lato', t('the app is painted in Lato'), font)
 
     const tabs = page.getByRole('radiogroup', { name: 'Body group' })
-    // Four tabs fit one row at every width (Addendum 1 A1.4.1)
-    ok(await fitsOneRow(tabs), t('exercises: the four tabs fit one row'))
+    // Five tabs fit one row at every width, nothing sideways (Spec update 6, D8)
+    ok(await fitsOneRow(tabs) && await noSideways(page), t('exercises: the five tabs fit one row, no sideways scroll'))
+    const KETTLEBELL = ['Two-Arm Kettlebell Swings', 'One-Arm Kettlebell Swings', 'Kettlebell One-Legged Deadlift', 'Goblet Squat', 'Front Squats With Two Kettlebells',
+      'Two-Arm Kettlebell Military Press', 'One-Arm Kettlebell Push Press', 'One-Arm Kettlebell Row', 'Alternating Renegade Row', 'Kettlebell Turkish Get-Up (Lunge style)',
+      'One-Arm Kettlebell Clean', 'One-Arm Kettlebell Snatch', 'Kettlebell Thruster', 'Two-Arm Kettlebell Clean and Press']
     const rows = exerciseRows(page)
     for (const [tab, count, first, last] of [
-      ['Upper', 36, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row'], 'Cable Rope Rear-Delt Rows'],
-      ['Lower', 21, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift'], 'Pull Through'],
+      ['Upper', 34, ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row'], 'Cable Rope Rear-Delt Rows'],
+      ['Lower', 19, ['Barbell Squat', 'Barbell Deadlift', 'Romanian Deadlift'], 'Pull Through'],
       ['Core', 8, ['Plank', 'Russian Twist', 'Mountain Climbers'], 'Standing Cable Wood Chop'],
+      ['Kettlebell', 14, KETTLEBELL.slice(0, 3), KETTLEBELL.at(-1)],
       ['Cardio', 3, CARDIO, 'Bicycling, Stationary'],
     ]) {
       await segment(tabs, tab).click()
-      ok(await tabs.getByRole('radio', { name: new RegExp(`^${tab}\\s*${count}$`) }).isChecked(), t(`exercises: the ${tab} tab shows its count, ${count}`))
+      // The phone's tabs carry no counts (D8); from lg each shows its count
+      const phoneTab = width < 1024
+      ok(await tabs.getByRole('radio', { name: new RegExp(phoneTab ? `^${tab}$` : `^${tab}\\s*${count}$`) }).isChecked(), t(`exercises: the ${tab} tab ${phoneTab ? 'has no count on the phone' : `shows its count, ${count}`}`))
       const names = await rows.evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0]))
-      ok(names.length === count && names.slice(0, 3).join() === first.join() && names.at(-1) === last, t(`exercises: ${tab} lists ${count}, A tier first, the new ones last`), [...names.slice(0, 3), names.at(-1)])
+      ok(names.length === count && names.slice(0, 3).join() === first.join() && names.at(-1) === last, t(`exercises: ${tab} lists ${count} in the library's order`), [...names.slice(0, 3), names.at(-1)])
+      if (tab === 'Kettlebell') ok(names.join() === KETTLEBELL.join(), t('exercises: Kettlebell lists the 14 in spec §5.3 order'), names)
+      if (tab === 'Upper') ok(!names.includes('Kettlebell Thruster') && !names.includes('Alternating Renegade Row'), t('exercises: Upper no longer holds the thruster or the renegade row'))
       // Both photo files of every row are served (the row's image carries the first; the second sits beside it)
       if (width === widths[0]) {
         const srcs = await rows.locator('img').evaluateAll((els) => els.map((e) => new URL(e.src).searchParams.get('url') ?? new URL(e.src).pathname))
@@ -1522,12 +1530,15 @@ const flows = {
     // A new strength exercise and a cardio one open like the old ones; cardio has no effort guidance (A1.4.2). Two of the 10 of U3.5 too
     const detail = sheet(page)
     const drawn = (name, which) => detail.getByRole('img', { name: `${name}, ${which} position` }).evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false)
-    for (const [tab, name, effort] of [['Upper', 'Barbell Curl', true], ['Lower', 'Hack Squat', true], ['Core', 'Pallof Press', true], ['Cardio', 'Rowing, Stationary', false]]) {
+    for (const [tab, name, effort, steps] of [['Upper', 'Barbell Curl', true], ['Lower', 'Hack Squat', true], ['Core', 'Pallof Press', true], ['Cardio', 'Rowing, Stationary', false],
+      // Spec update 6 (Task 1.2): the two own entries; their steps say both hands
+      ['Kettlebell', 'Two-Arm Kettlebell Swings', true, /grab the handle with both hands/], ['Kettlebell', 'Two-Arm Kettlebell Clean and Press', true, /Place two kettlebells[\s\S]*press both straight overhead/]]) {
       await segment(tabs, tab).click()
       await rows.filter({ hasText: name }).first().click()
       ok(await seen(detail.getByRole('heading', { name })), t(`detail: ${name} opens with its name`))
       ok(await until(async () => (await drawn(name, 'start')) && (await drawn(name, 'end'))), t(`detail: ${name} draws both photos`))
       ok((await detail.locator('ol > li').count()) >= 2, t(`detail: ${name} has numbered steps`))
+      if (steps) ok(steps.test(await detail.locator('ol').innerText()), t(`detail: ${name}'s steps say both hands`))
       await openInfo(detail, width)
       ok(await seen(detail.getByText('Primary muscles', { exact: true })) && (await detail.getByText('Effort guidance', { exact: true }).count()) === (effort ? 1 : 0),
         t(`detail: ${name} ${effort ? 'shows' : 'has no'} effort guidance`))
@@ -1705,6 +1716,11 @@ const flows = {
     await eb.getByRole('button', { name: 'Remove Pull Through', exact: true }).click()
     await eb.getByLabel('Minutes of Running, Treadmill').selectOption('10')
     if (!desktop) await eb.getByRole('button', { name: 'Add exercises' }).click()
+    // Spec update 6 (Task 1.3): ADD EXERCISES has the library's five tabs in one row, nothing sideways
+    const addTabs = eb.getByRole('radiogroup', { name: 'Body group' }).filter({ visible: true })
+    const addTabNames = await addTabs.locator('label').evaluateAll((els) => els.map((e) => e.innerText.trim().split(/\s+/)[0]))
+    ok(addTabNames.join() === 'Upper,Lower,Core,Cardio,Kettlebell' && await fitsOneRow(addTabs) && await noSideways(page),
+      t('vault: ADD EXERCISES shows the five tabs in one row, no sideways scroll'), addTabNames)
     await tapLibrary(eb, 'Upper', 'Hammer Curls')
     if (!desktop) await eb.getByRole('button', { name: 'Done' }).click()
     await drag(page, editRoutine.getByRole('button', { name: 'Move Hack Squat', exact: true }), editRoutine.locator('li').filter({ hasText: 'Running, Treadmill' }), { touch: width < 768 })
@@ -2286,7 +2302,7 @@ const flows = {
     const [r0, r1, r2, r3] = await Promise.all([0, 1, 2, 3].map((i) => box(rows.nth(i))))
     ok(leftOf(r0, r1) && leftOf(r1, r2) && below(r3, r0), t('desktop: Exercises is a three-column grid'), { r0, r1, r2, r3 })
     const tabRow = await box(page.getByRole('radiogroup', { name: 'Body group' }))
-    ok(leftOf(await box(page.getByText('68 exercises in the library')), tabRow) && tabRow.y + tabRow.height < r0.y, t('desktop: the four tabs sit in the header row, right of the title'), tabRow)
+    ok(leftOf(await box(page.getByText('78 exercises in the library')), tabRow) && tabRow.y + tabRow.height < r0.y, t('desktop: the five tabs sit in the header row, right of the title'), tabRow)
     await frame('Exercises')
     await rows.first().click()
     const detail = sheet(page)
@@ -2384,7 +2400,7 @@ const flows = {
     // Spec update 6 (Task 1.1): Segmented fit holds the five tabs and the focus row on a tile in one row, nothing sideways
     for (const name of ['Five tabs, fit', 'Focus on a tile, fit'])
       ok(await fitsOneRow(page.getByRole('radiogroup', { name, exact: true })), t(`system: Segmented fit "${name}" fits one row`))
-    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t('system: the page has no sideways scroll'))
+    ok(await noSideways(page), t('system: the page has no sideways scroll'))
     await snap(page, `w${width}-system.png`, { fullPage: true })
     // A question is a sheet
     await page.getByRole('button', { name: 'Open question', exact: true }).click()

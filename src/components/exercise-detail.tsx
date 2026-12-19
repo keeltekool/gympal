@@ -6,7 +6,7 @@ import { Overlay, OverlayBody } from './ui/Overlay'
 import { Segmented } from './ui/Segmented'
 import { Tile } from './ui/Tile'
 import { cn } from '@/lib/cn'
-import { isCardio, type Group } from '@/lib/exercises'
+import { isCardio, type Tab } from '@/lib/exercises'
 
 type ExerciseDetailData = {
   name: string
@@ -17,7 +17,7 @@ type ExerciseDetailData = {
   equipment: string
   level: string
   /** Cardio has no sets, so no effort guidance */
-  group: Group
+  tab: Tab
   /** From a session only: the library has no sets × reps */
   sets?: number
   reps?: number
@@ -31,13 +31,13 @@ const TABS = [{ value: 'howto', label: 'How to' }, { value: 'info', label: 'Info
  * phone; from lg a centred dialog with the two side by side (spec §10). Back, Escape and a tap beside it close it.
  */
 export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetailData; onClose: () => void }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]['value']>('howto')
+  const [view, setView] = useState<(typeof TABS)[number]['value']>('howto')
 
   return (
-    <Overlay title={exercise.name} bar={<Segmented label="Show" name="exercise-detail" options={TABS} value={tab} onChange={setTab} />} barOn="phone" onClosed={onClose}>
+    <Overlay title={exercise.name} bar={<Segmented label="Show" name="exercise-detail" options={TABS} value={view} onChange={setView} />} barOn="phone" onClosed={onClose}>
       <OverlayBody role="region" aria-label="Exercise" className="selectable">
         <div className="safe-bottom mx-auto max-w-3xl px-4 pt-3 lg:grid lg:max-w-none lg:grid-cols-[3fr_2fr] lg:items-start lg:gap-4 lg:px-8 lg:pb-6">
-          <div className={cn(tab === 'howto' ? 'grid' : 'hidden', 'gap-3 lg:grid')}>
+          <div className={cn(view === 'howto' ? 'grid' : 'hidden', 'gap-3 lg:grid')}>
             <div className="grid gap-3 sm:grid-cols-2">
               {exercise.localImages.map((src, i) => (
                 <figure key={src} className="overflow-hidden rounded-tile bg-surface">
@@ -59,7 +59,7 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
               </ol>
             </Tile>
           </div>
-          <Tile className={cn(tab === 'info' ? 'grid' : 'hidden', 'gap-5 lg:grid')}>
+          <Tile className={cn(view === 'info' ? 'grid' : 'hidden', 'gap-5 lg:grid')}>
             <Muscles label="Primary muscles" list={exercise.primaryMuscles} />
             <Muscles label="Secondary muscles" list={exercise.secondaryMuscles} />
             <dl className="flex flex-wrap gap-x-10 gap-y-3">

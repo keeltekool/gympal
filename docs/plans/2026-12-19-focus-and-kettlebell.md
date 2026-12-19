@@ -23,10 +23,10 @@
   - Files: `src/components/ui/Segmented.tsx` (prop `fit?: boolean`: cells `flex-auto`, `px-1.5`), `src/components/system/SystemScreen.tsx` (specimen: the five tabs and the builder's focus row), `DESIGN.md` 2.3.0 (§5 Segmented: "2 to 5 values; `fit` sizes cells to their labels where equal cells cannot hold them").
   - Proof: `system` flow step: the specimen at 375 has no sideways overflow. Visual baseline updated (`check-design-visual --update`), the owner saw the form in mock v1.
   - Done when: `npm test` passes; `check-design-visual` 0.000 % after the update. Own commit (DESIGN.md rule).
-- [ ] **Task 1.2 — The 12 exercises and their photos.**
+- [x] **Task 1.2 — The 12 exercises and their photos.**
   - Files: `src/lib/exercise-catalog.json` and root `exercise-catalog.json` (byte-identical, sorted by name): the 8 source entries of spec §5.3 copied from free-exercise-db, plus the two own entries with spec §5.8's fields and instructions; `public/exercises/<Folder>/0.jpg, 1.jpg` (Two-Arm Kettlebell Swings = One-Arm Kettlebell Swings' two photos; Clean and Press = `Two-Arm_Kettlebell_Clean/0.jpg` + `Two-Arm_Kettlebell_Military_Press/1.jpg`); `src/lib/gyms/stations.ts` `NEEDS` (each `['kettlebells']`).
   - Proof: the `exercises` flow opens both new details: two photos load (natural width > 0), the steps say both hands.
-- [ ] **Task 1.3 — One classification; tabs derived.**
+- [x] **Task 1.3 — One classification; tabs derived.**
   - Files: `src/lib/exercises.ts`: `Pattern`, `PATTERN_OF: Record<string, Pattern>` (all 78), `Tab` adds `kettlebell`, `tabOf(x)`; `catalogData` and `libraryOnly` replaced by one list in tab order (Kettlebell in spec §5.3's order). Keep `patternExercises`, tiers and `getPatternExercise` working for the old generators until Phase 2 removes them (Phase 2 deletes them). `src/components/exercises/ExerciseList.tsx`: five `GROUPS`, `Segmented fit`, the count `max-lg:hidden`.
   - Unit test `src/lib/exercises.test.ts`: every catalog name has exactly one pattern; tab counts 34/19/8/3/14; every kettlebell-equipment exercise is in Kettlebell.
   - Proof: `exercises` flow: five tabs at 375 (no overflow) and 1440 (counts shown), Kettlebell lists 14 in spec order, Upper no longer holds Kettlebell Thruster or Alternating Renegade Row; the builder's ADD EXERCISES shows the same five tabs (`vault` flow).

@@ -6,28 +6,29 @@ import { CheckMark } from '@/components/ui/Check'
 import { Row } from '@/components/ui/Row'
 import { Segmented } from '@/components/ui/Segmented'
 import { cn } from '@/lib/cn'
-import { exercises, type Exercise, type Group } from '@/lib/exercises'
+import { exercises, type Exercise, type Tab } from '@/lib/exercises'
 
-// Four tabs fit a phone only with one-word labels
-const GROUPS: { value: Group; label: string }[] = [
+// Five tabs fit a phone only with one-word labels, sized to their words and without their counts (Spec update 6, D8)
+const GROUPS: { value: Tab; label: string }[] = [
   { value: 'upper', label: 'Upper' },
   { value: 'lower', label: 'Lower' },
   { value: 'core', label: 'Core' },
   { value: 'cardio', label: 'Cardio' },
+  { value: 'kettlebell', label: 'Kettlebell' },
 ]
-/** Each group's exercises in the library's order: A tier first, the library-only ones last. */
-const LISTS = Object.fromEntries(GROUPS.map((g) => [g.value, exercises.filter((x) => x.group === g.value)])) as Record<Group, Exercise[]>
+/** Each tab's exercises in the library's order (PATTERN_OF). */
+const LISTS = Object.fromEntries(GROUPS.map((g) => [g.value, exercises.filter((x) => x.tab === g.value)])) as Record<Tab, Exercise[]>
 const TABS = GROUPS.map((g) => ({
   value: g.value,
-  label: <>{g.label}<span className="font-normal tabular-nums">{LISTS[g.value].length}</span></>,
+  label: <>{g.label}<span className="font-normal tabular-nums max-lg:hidden">{LISTS[g.value].length}</span></>,
 }))
 
 /** The library's tab: its own state, so the tabs can sit in a TopBar away from the list. */
-export const useGroup = () => useState<Group>('upper')
+export const useTab = () => useState<Tab>('upper')
 
-/** The four tabs with their counts (spec A1.4.1). In a TopBar's second row on the phone; beside the title from lg. */
-export function ExerciseTabs({ group, onChange }: { group: Group; onChange: (g: Group) => void }) {
-  return <Segmented className="lg:w-md" label="Body group" options={TABS} value={group} onChange={onChange} />
+/** The five tabs, their counts from lg (spec A1.4.1, Spec update 6). In a TopBar's second row on the phone; beside the title from lg. */
+export function ExerciseTabs({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
+  return <Segmented className="lg:w-xl" label="Body group" options={TABS} value={tab} onChange={onChange} fit />
 }
 
 /**
@@ -35,8 +36,8 @@ export function ExerciseTabs({ group, onChange }: { group: Group; onChange: (g: 
  * builder passes `marked` (the routine's names: a tick on each, a tap adds or removes) and `full` (20 reached:
  * nothing more is added).
  */
-export function ExerciseList({ group, onPick, marked, full = false, className }: {
-  group: Group
+export function ExerciseList({ tab, onPick, marked, full = false, className }: {
+  tab: Tab
   onPick: (exercise: Exercise) => void
   marked?: string[]
   full?: boolean
@@ -45,7 +46,7 @@ export function ExerciseList({ group, onPick, marked, full = false, className }:
 }) {
   return (
     <ul className={cn('grid gap-2 lg:gap-3', className)}>
-      {LISTS[group].map((x) => {
+      {LISTS[tab].map((x) => {
         const added = marked?.includes(x.name)
         return (
           <li key={x.name}>

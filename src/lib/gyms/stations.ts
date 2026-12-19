@@ -34,7 +34,7 @@ export const STATIONS: readonly { id: Station; label: string; group: (typeof GRO
   { id: 'rower', label: 'Rowing machine', group: 'Cardio' },
 ]
 
-/** What each of the 68 library exercises needs; [] needs nothing (bodyweight). */
+/** What each of the 78 library exercises needs; [] needs nothing (bodyweight). */
 export const NEEDS: Readonly<Record<string, readonly Station[]>> = {
   // Free weights
   'Barbell Bench Press - Medium Grip': ['barbell', 'bench'],
@@ -66,6 +66,16 @@ export const NEEDS: Readonly<Record<string, readonly Station[]>> = {
   'Goblet Squat': ['kettlebells'],
   'Kettlebell Thruster': ['kettlebells'],
   'One-Arm Kettlebell Swings': ['kettlebells'],
+  'Two-Arm Kettlebell Swings': ['kettlebells'],
+  'Kettlebell One-Legged Deadlift': ['kettlebells'],
+  'Front Squats With Two Kettlebells': ['kettlebells'],
+  'Two-Arm Kettlebell Military Press': ['kettlebells'],
+  'One-Arm Kettlebell Push Press': ['kettlebells'],
+  'One-Arm Kettlebell Row': ['kettlebells'],
+  'Kettlebell Turkish Get-Up (Lunge style)': ['kettlebells'],
+  'One-Arm Kettlebell Clean': ['kettlebells'],
+  'One-Arm Kettlebell Snatch': ['kettlebells'],
+  'Two-Arm Kettlebell Clean and Press': ['kettlebells'],
   // Bars and benches
   'Bench Dips': ['bench'],
   'Chin-Up': ['pullup-bar'],
