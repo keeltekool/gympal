@@ -18,7 +18,7 @@ import { Segmented } from '@/components/ui/Segmented'
 import { Tile } from '@/components/ui/Tile'
 import { ValueChip } from '@/components/ui/ValueChip'
 import { api, OFFLINE } from '@/lib/api-client'
-import { titleOf } from '@/lib/focus'
+import { FOCUS_OPTIONS, focusesAt, titleOf, type Focus } from '@/lib/focus'
 import { generate } from '@/lib/generator'
 import type { Station } from '@/lib/gyms/stations'
 import { cn } from '@/lib/cn'
@@ -29,7 +29,7 @@ import { plural } from '@/lib/time'
 import type { VaultWorkout } from '@/lib/vault'
 
 /** The name Create automatically fills in (the way Save to Vault names a session's workout). */
-const fullBody = (length: number | null) => (length ? titleOf('full-body', length) : '')
+const filledName = (focus: Focus, length: number | null) => (length ? titleOf(focus, length) : '')
 const toItem = (row: Row): Item => ('minutes' in row ? { name: row.name, minutes: row.minutes } : { name: row.name })
 
 /**
@@ -79,7 +79,7 @@ function SortableRow({ name, index, disabled, children }: { name: string; index:
 /**
  * The routine builder (spec A1.4.4, U2, U3.4, U4.3): an Overlay over the Vault. A new routine opens in a mode,
  * `Automatic | Manual` in the bar's second row, and the mode is the Vault list it lands in. Automatic: Name, the Length
- * tile (30 | 45 | 60 fills the list, ROLL AGAIN draws again), the list. Manual: Name, the list with ADD EXERCISES as its
+ * tile (Focus, then 30 | 45 | 60 fills the list, ROLL AGAIN draws again in the focus), the list. Manual: Name, the list with ADD EXERCISES as its
  * last row. Switching never discards: only a length tap replaces the list; a hand-picked exercise turns the mode to
  * Manual. EDIT opens without the mode row and never changes a routine's list. The draft lives in the page only; nothing
  * is stored until SAVE. Back, Escape and a tap beside it ask before dropping changes, in a ConfirmSheet.
@@ -99,6 +99,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
   const [view, setView] = useState<'routine' | 'add'>('routine')
   const [tab, setTab] = useTab()
   const [mode, setMode] = useState<Mode>('automatic')
+  const [focus, setFocus] = useState<Focus>('full-body')
   const [length, setLength] = useState<Duration | null>(null)
   const [nameMissing, setNameMissing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -119,6 +120,8 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
   const total = totalMinutes(toRows(items, defaultSets))
   const over = total > MAX_TOTAL
   const names = items.map((x) => x.name)
+  const focusesHere = focusesAt(stations)
+  const focusOptions = FOCUS_OPTIONS.filter((o) => focusesHere.includes(o.value)) // Kettlebell only where the gym has kettlebells, as on Train
 
   /** A tap in the library adds or removes. Adding by hand makes a new routine Manual (from lg the library is always
    *  beside the routine), so the mode row always says the list the routine lands in. */
@@ -130,14 +133,15 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
     if (!workout) setMode('manual')
   }
 
-  /** A fresh automatic routine of that length, replacing the list; ROLL AGAIN passes the list to draw away from. A name
-   *  he typed stays; an empty one, or the one filled last, becomes "Full body · 45 min". */
-  function create(next: Duration, previous?: Item[]) {
+  /** A fresh automatic routine of that focus and length, replacing the list; ROLL AGAIN passes the list to draw away
+   *  from. A name he typed stays; an empty one, or the one filled last, becomes "Kettlebell · 45 min" (spec §4.4). */
+  function create(nextFocus: Focus, next: Duration, previous?: Item[]) {
     setFailed(null)
+    setFocus(nextFocus)
     setLength(next)
-    setItems(generate('full-body', next, defaultSets, stations, previous?.map((x) => x.name)))
-    if (name.trim() && name !== fullBody(length)) return
-    setName(fullBody(next))
+    setItems(generate(nextFocus, next, defaultSets, stations, previous?.map((x) => x.name)))
+    if (name.trim() && name !== filledName(focus, length)) return
+    setName(filledName(nextFocus, next))
     setNameMissing(false)
   }
 
@@ -205,11 +209,13 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
             />
             {automatic && (
               <Tile className="mt-4">
-                <h3 className="text-small font-bold text-muted">Length</h3>
-                <Segmented className="mt-3" label="Length" name="automatic-length" options={DURATION_OPTIONS} value={length} onChange={(v) => create(v)} />
+                <h3 className="text-small font-bold text-muted">Focus</h3>
+                <Segmented fit className="mt-3" label="Focus" name="automatic-focus" options={focusOptions} value={focus} onChange={(v) => (length ? create(v, length) : setFocus(v))} />
+                <h3 className="mt-4 text-small font-bold text-muted">Length</h3>
+                <Segmented className="mt-3" label="Length" name="automatic-length" options={DURATION_OPTIONS} value={length} onChange={(v) => create(focus, v)} />
                 {length && (
                   <div className="mt-2 flex justify-end">
-                    <Button variant="text" bleed="end" onClick={() => create(length, items)}><RefreshCw />Roll again</Button>
+                    <Button variant="text" bleed="end" onClick={() => create(focus, length, items)}><RefreshCw />Roll again</Button>
                   </div>
                 )}
               </Tile>

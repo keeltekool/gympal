@@ -51,11 +51,12 @@
 **Gate 2:** lint; `next build` + `next start` on the Neon branch with 0009; the whole suite at 375 and 1440 (sessions are a shared mechanism); `/design-audit` (Train, Train with Custom, Session, Settings against mock v1); `/simplify`; `code-reviewer` (Opus, high) on the phase diff, inputs only. Ship: owner counts, 0009 on production, `ship.mjs --flows api,train,session,progress,settings,journey /train /workout /progress /settings`. The owner sees: Train → Kettlebell → START SESSION.
 
 ## Phase 3 — The Vault's Automatic with a focus
-- [ ] **Task 3.1 — Focus in the builder.**
+- [x] **Task 3.1 — Focus in the builder.**
   - Files: `src/components/vault/RoutineBuilder.tsx`: `focus` state (starts `full-body`); in the Length tile, heading `Focus` and `Segmented fit` above `Length`; `create(next, previous, focus)` calls `generate(focus, next, defaultSets, stations, names(previous))`; a focus tap with a length refills; the name `<Focus> · <length> min` (a typed name stays); ROLL AGAIN keeps the focus.
   - Proof: `routines` flow: NEW ROUTINE → Kettlebell → 45: 7 rows, name `Kettlebell · 45 min`; ROLL AGAIN changes rows and keeps the focus; Upper with 45 picked refills; SAVE lands under Automatic; MAKE DEFAULT; Train Custom START → session focus `kettlebell` (the dice stays kettlebell). 375 and 1440, the builder's focus row without overflow.
 
 **Gate 3:** lint; build + start; flows `vault, routines, train, desktop` at 375 and 1440; `/design-audit` (the builder against mock v1); `/simplify`. Ship: `ship.mjs --flows vault,routines,train,desktop /vault /train`. The owner sees: Vault → NEW ROUTINE → Kettlebell.
+- **As run, 19 Dec 2026:** the builder offers Kettlebell only where the gym has kettlebells (`focusesAt`, as on Train; the spec is silent). Local gate on port 3100: lint, build, `vault, routines, train, desktop` at 375 and 1440 all green (`train` at 375 crashed once on a Clerk dev handshake sign-out, green on its solo rerun). Design audit: one fix (the Length heading 4 px low, `mt-5` → `mt-4`), then PASS at both widths. `/simplify`: the focus options computed once; the suite's new check folded into `automaticOk(names, focus)`.
 
 ## Phase 4 — Contract and Finish
 - [ ] **Task 4.1 — Migration 0010.** `drizzle/migrations/0010_drop_unused.sql` drops `workout_exercises.movement_pattern`, `workout_exercises.tier`, `accounts.default_duration`; `schema.ts`; suite steps that planted or asserted those columns rewritten (`check-ui-flows.mjs` lines 324-670, 1322, 1505 as of 19 Dec 2026). Neon branch first, owner counts before/after, then production.
