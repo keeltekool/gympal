@@ -41,7 +41,6 @@ export const accounts = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     clerkUserId: text('clerk_user_id').notNull().unique(),
-    defaultDuration: integer('default_duration').notNull().default(45),
     membershipStart: date('membership_start', { mode: 'string' }),
     membershipMonths: integer('membership_months'),
     membershipPriceCents: integer('membership_price_cents'),
@@ -92,8 +91,6 @@ export const workoutExercises = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     sessionId: uuid('session_id').notNull().references(() => workoutSessions.id, { onDelete: 'cascade' }),
     exerciseName: text('exercise_name').notNull(),
-    movementPattern: text('movement_pattern'),
-    tier: text('tier'),
     sets: integer('sets'),
     reps: integer('reps'),
     minutes: integer('minutes'),

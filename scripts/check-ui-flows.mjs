@@ -64,7 +64,7 @@ const A = await accountOf(uid)
 const O = await accountOf(OTHER)
 /** The test account's settings back to the defaults, at Keila Vesiveski (or the gym given), the row kept: deleting it
  *  would delete its visits and routines. */
-const resetSettings = (id = A, gym = 'keila-vesiveski') => sql`UPDATE accounts SET default_duration = 45, default_sets = 3, default_vault_id = NULL, membership_start = NULL,
+const resetSettings = (id = A, gym = 'keila-vesiveski') => sql`UPDATE accounts SET default_sets = 3, default_vault_id = NULL, membership_start = NULL,
   membership_months = NULL, membership_price_cents = NULL, gym_id = (SELECT id FROM gyms WHERE slug = ${gym}), updated_at = now() WHERE id = ${id}`
 /** An account's selected gym, by slug (null: none). */
 const gymOf = async (id) => (await sql`SELECT g.slug FROM accounts a LEFT JOIN gyms g ON g.id = a.gym_id WHERE a.id = ${id}`)[0].slug
@@ -2763,6 +2763,20 @@ const flows = {
     await snap(page, `w${width}-journey-7-day-routine.png`)
     await page.keyboard.press('Escape')
     await sheetClosed(page)
+
+    // A Kettlebell visit (Spec update 6, the Finish): Train → 45 → Kettlebell → START; Train then opens on 45 and Kettlebell
+    await go(page, 'Train')
+    await startSession(page, 45, false, 'Kettlebell')
+    const bells = await exerciseNames(page)
+    ok(await seen(page.getByRole('heading', { name: 'Kettlebell · 45 min' })) && bells.length === 7 && CARDIO.includes(bells[0])
+      && bells.slice(1).every((n) => getExerciseByName(n)?.tab === 'kettlebell'), t('journey: a Kettlebell 45 visit: cardio, then 6 kettlebell exercises'), bells)
+    await snap(page, `w${width}-journey-7b-kettlebell.png`)
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '46 minutes' WHERE account_id = ${J} AND completed_at IS NULL`
+    await page.reload()
+    await tickButton(page, 0).waitFor()
+    await endSession(page)
+    ok(await lengthPicker(page).getByRole('radio', { name: '45 min' }).isChecked() && await focusPicker(page).getByRole('radio', { name: 'Kettlebell' }).isChecked(),
+      t('journey: after the Kettlebell visit Train opens on 45 min, Kettlebell'))
 
     // Housekeeping: the Vault is emptied, then sign out
     await go(page, 'Vault')
