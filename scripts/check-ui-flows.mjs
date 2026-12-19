@@ -13,8 +13,9 @@ import { neon } from '@neondatabase/serverless'
 import { createThrowaways, deleteThrowaway, signIn, signInAs, signInThrough, testUserId } from './test-user.mjs'
 import { addDays, addMonths, dayOf, formatDate, formatDay, formatDuration, formatMonth, today as todayIn } from '../src/lib/time.ts'
 import { equipment } from '../src/lib/gyms/stations.ts'
-import { PLACE_OF } from '../src/lib/automatic.ts'
-// The library's names (exercises.ts imports its JSON without an attribute, which plain Node refuses)
+import { getExerciseByName } from '../src/lib/exercises.ts'
+import { FOCUS_IDS, FOCUSES } from '../src/lib/focus.ts'
+// The library's names, read as JSON
 const CATALOG = JSON.parse(readFileSync(join(import.meta.dirname, '../src/lib/exercise-catalog.json'), 'utf8'))
 
 const { chromium } = createRequire('C:/Users/Kasutaja/.claude/scripts/')('playwright')
@@ -31,6 +32,10 @@ mkdirSync(shots, { recursive: true })
 // The owner role: the suite plants and counts rows across accounts, which row-level security would hide from the app role
 const sql = neon(process.env.DATABASE_OWNER_URL)
 const uid = await testUserId()
+// This PC's clock behind the database's, in whole seconds (Windows here keeps no time sync: 1.5 s on 19 Dec 2026). The
+// clock steps add it, so they test the app and not the PC
+const [{ ms: dbNow }] = await sql`SELECT extract(epoch FROM now()) * 1000 AS ms`
+const SKEW = Math.max(0, Math.round((Number(dbNow) - Date.now()) / 1000))
 let passed = 0
 let failed = 0
 // Clerk's handshakes and errors and the app's redirects to sign-in, from every page: a failure prints the last
@@ -82,6 +87,7 @@ const clearVault = () => sql`DELETE FROM vault_workouts WHERE account_id IN (${A
 const vaultCount = async () => (await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${A}`)[0].n
 
 async function cleanup() {
+  await sql`DELETE FROM gyms WHERE slug = 'suite-no-kettlebells'`
   await clearSessions()
   await clearVault()
   await resetSettings()
@@ -237,6 +243,7 @@ async function shownElapsed(page, plannedMin) {
 }
 
 const lengthPicker = (page) => page.getByRole('radiogroup', { name: 'Workout length' })
+const focusPicker = (page) => page.getByRole('radiogroup', { name: 'Workout focus' })
 
 /** A tab of the app (a tap, not a load: the app keeps the pages already visited for Back). */
 async function go(page, name) {
@@ -245,10 +252,11 @@ async function go(page, name) {
 }
 const tapTrain = (page) => go(page, 'Train')
 
-/** START SESSION at 30, 45 or 60 min, or on 'Custom' (the default workout); waits for the Session's first row. */
-async function startSession(page, minutes = 30, load = true) {
+/** START SESSION at 30, 45 or 60 min in a focus, or on 'Custom' (the default workout); waits for the Session's first row. */
+async function startSession(page, minutes = 30, load = true, focus = 'Full body') {
   if (load) await page.goto(`${base}/train`)
   await lengthPicker(page).getByText(minutes === 'Custom' ? minutes : `${minutes} min`, { exact: true }).click()
+  if (minutes !== 'Custom') await segment(focusPicker(page), focus).click()
   await page.getByRole('button', { name: 'Start session' }).click()
   await page.waitForURL(/\/workout/)
   await page.getByRole('checkbox').first().waitFor()
@@ -303,13 +311,6 @@ const noSideways = (page) => page.evaluate(() => document.documentElement.scroll
 
 const SQUATS = ['Barbell Squat', 'Goblet Squat', 'Leg Press']
 const CARDIO = ['Rowing, Stationary', 'Running, Treadmill', 'Bicycling, Stationary']
-/** The 22 exercises of Addendum 1 (A1.14): in the library, never in a generated workout. */
-const NEW22 = ['Pullups', 'Chin-Up', 'One-Arm Dumbbell Row', 'Incline Dumbbell Press', 'Butterfly', 'Side Lateral Raise', 'Reverse Flyes',
-  'Dumbbell Shrug', 'Barbell Curl', 'Hammer Curls', 'Triceps Pushdown', 'Standing Dumbbell Triceps Extension', 'Hyperextensions (Back Extensions)',
-  'Leg Extensions', 'Lying Leg Curls', 'Standing Calf Raises', 'Cable Crunch', 'Hanging Leg Raise', 'Air Bike', ...CARDIO]
-/** The 10 of Spec update 3 (U3.5), for Keila Vesiveski: in the library, never in a generated workout either. */
-const NEW10 = ['Hack Squat', 'Smith Machine Squat', 'Pull Through', 'Smith Machine Incline Bench Press', 'Cable Crossover', 'Leverage High Row',
-  'Straight-Arm Pulldown', 'Cable Rope Rear-Delt Rows', 'Pallof Press', 'Standing Cable Wood Chop']
 /** Every strength exercise of the library, by name (for routines of any length). */
 const STRENGTH = JSON.parse(readFileSync(join(import.meta.dirname, '../src/lib/exercise-catalog.json'), 'utf8')).map((x) => x.name).filter((n) => !CARDIO.includes(n))
 /** The routine of spec A1.3: 39 min at 3 sets, 31 at 2. */
@@ -323,8 +324,8 @@ async function seedWorkoutDay(day) {
   const at = `${day} 10:00`
   const [real] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration)
     VALUES (${A}, 45, 2, 1, ${at}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '47 minutes', 2820) RETURNING id`
-  await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
-    VALUES (${real.id}, 'Barbell Squat', 'squat', 'A', 3, 12, 0, true), (${real.id}, 'Plank', 'core', 'B', 3, 12, 1, false)`
+  await sql`INSERT INTO workout_exercises (session_id, exercise_name, sets, reps, order_index, completed)
+    VALUES (${real.id}, 'Barbell Squat', 3, 12, 0, true), (${real.id}, 'Plank', 3, 12, 1, false)`
   return real
 }
 
@@ -355,7 +356,7 @@ async function capShown(browser, width, t, B) {
   await builder.getByLabel('Name').fill('One too many')
   await builder.getByRole('button', { name: 'Save' }).click()
   ok(await seen(builder.getByText(LINE, { exact: true })) && await builder.isVisible(), t(`accounts: at 50 the builder says "${LINE}" and stays open`))
-  await call(page, 'POST', '/api/session', { minutes: 30 })
+  await call(page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })
   await page.goto(`${base}/workout`)
   await page.getByRole('button', { name: 'Save to Vault' }).click()
   const [{ n }] = await sql`SELECT count(*)::int AS n FROM vault_workouts WHERE account_id = ${B}`
@@ -375,36 +376,37 @@ const flows = {
 
     let r = await call(page, 'GET', '/api/session')
     ok(r.status === 200 && r.body === null, t('api: GET with nothing running → null'), r)
-    ok((await call(page, 'POST', '/api/session', { minutes: 50 })).status === 400, t('api: minutes other than 30, 45, 60 → 400'))
-    r = await call(page, 'POST', '/api/session', { minutes: 60 })
+    ok((await call(page, 'POST', '/api/session', { minutes: 50, focus: 'full-body' })).status === 400, t('api: minutes other than 30, 45, 60 → 400'))
+    r = await call(page, 'POST', '/api/session', { minutes: 60, focus: 'full-body' })
     const s1 = r.body
-    ok(r.status === 200 && s1?.duration === 60 && s1.exercises.length === 7 && s1.exercises.every((x) => x.id && x.sets === 4 && x.reps === 10),
-      t('api: start 60 → 7 exercises at 4 × 10 with row ids'), r)
-    ok((await call(page, 'POST', '/api/session', { minutes: 30 })).body?.id === s1.id, t('api: a second start returns the running one'))
+    ok(r.status === 200 && s1?.duration === 60 && s1.focus === 'full-body' && s1.exercises.length === 10 && CARDIO.includes(s1.exercises[0].exerciseName) && s1.exercises[0].minutes === 5
+      && s1.exercises.slice(1).every((x) => x.id && x.sets === 3 && x.reps === 12) && s1.exercises.every((x) => !('movementPattern' in x) && !('tier' in x)),
+      t('api: start 60 Full body → cardio at 5 min, then 9 at 3 × 12 with row ids; no pattern or tier on a row (Spec update 6)'), r)
+    ok((await call(page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })).body?.id === s1.id, t('api: a second start returns the running one'))
     ok((await call(page, 'GET', '/api/session')).body?.id === s1.id, t('api: GET returns the running session'))
 
-    const [first] = s1.exercises
+    const [, first] = s1.exercises // the squat slot
     r = await call(page, 'PATCH', `/api/session/${s1.id}/exercise/${first.id}`, { completed: true })
     ok(r.body?.completed === true, t('api: PATCH tick'), r)
-    ok((await call(page, 'GET', '/api/session')).body?.exercises[0].completed === true, t('api: the tick reads back'))
+    ok((await call(page, 'GET', '/api/session')).body?.exercises[1].completed === true, t('api: the tick reads back'))
     const [{ completed_count }] = await sql`SELECT completed_count FROM workout_sessions WHERE id = ${s1.id}`
     ok(completed_count === 1, t('api: completed_count kept in step'), { completed_count })
 
     const to = SQUATS.find((n) => !s1.exercises.some((x) => x.exerciseName === n))
     r = await call(page, 'PATCH', `/api/session/${s1.id}/exercise/${first.id}`, { swapTo: to })
-    ok(r.body?.exerciseName === to && r.body.sets === 4 && r.body.reps === 10 && r.body.completed === false,
-      t('api: swap keeps the session\'s 4 × 10 and unticks (finding C10)'), r)
+    ok(r.body?.exerciseName === to && r.body.sets === 3 && r.body.reps === 12 && r.body.completed === false,
+      t('api: swap keeps the session\'s 3 × 12 and unticks (finding C10)'), r)
     ok((await call(page, 'PATCH', `/api/session/${s1.id}/exercise/${first.id}`, { swapTo: 'Plank' })).status === 400, t('api: swap to another movement → 400'))
 
     r = await call(page, 'POST', `/api/session/${s1.id}/shuffle`)
-    ok(r.status === 200 && r.body.length === 7 && r.body.every((x) => !x.completed && x.sets === 4), t('api: shuffle → 7 new unticked rows'), r)
+    ok(r.status === 200 && r.body.length === 10 && r.body.every((x) => !x.completed) && r.body.slice(1).every((x) => x.sets === 3), t('api: shuffle → 10 new unticked rows'), r)
     ok((await call(page, 'GET', '/api/session')).body?.exercises.map((x) => x.id).join() === r.body.map((x) => x.id).join(), t('api: shuffle is stored'))
 
     r = await call(page, 'POST', `/api/session/${s1.id}/end`)
     const [{ n: left }] = await sql`SELECT (SELECT count(*) FROM workout_sessions WHERE id = ${s1.id}) + (SELECT count(*) FROM workout_exercises WHERE session_id = ${s1.id}) AS n`
     ok(r.body?.saved === false && Number(left) === 0, t('api: End under 5 min → saved false, session and exercises gone'), { r, left })
 
-    const s2 = (await call(page, 'POST', '/api/session', { minutes: 30 })).body
+    const s2 = (await call(page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })).body
     await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE id = ${s2.id}`
     r = await call(page, 'POST', `/api/session/${s2.id}/end`)
     ok(r.body?.saved === true && r.body.seconds >= 360 && r.body.seconds < 400, t('api: End after 6 min → saved with its real seconds'), r)
@@ -417,8 +419,8 @@ const flows = {
     ok(closed.actual_duration === 1800 && closed.at_plan, t('api: 3-hour rule closed it at its planned 30 min'), closed)
 
     const [other] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count) VALUES (${O}, 30, 1) RETURNING id`
-    const [otherEx] = await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index)
-                                VALUES (${other.id}, 'Plank', 'core', 'B', 3, 12, 0) RETURNING id`
+    const [otherEx] = await sql`INSERT INTO workout_exercises (session_id, exercise_name, sets, reps, order_index)
+                                VALUES (${other.id}, 'Plank', 3, 12, 0) RETURNING id`
     const denied = [
       await call(page, 'PATCH', `/api/session/${other.id}/exercise/${otherEx.id}`, { completed: true }),
       await call(page, 'POST', `/api/session/${other.id}/shuffle`),
@@ -430,7 +432,7 @@ const flows = {
     ok(denied.every((s) => s === 404) && untouched?.ok, t('api: another user\'s session → 404 and unchanged'), { denied, untouched })
 
     // Vault ownership and content (Gate 1 review I4, I5): another user's row survives a delete; stored content is
-    // never trusted: a non-list is a 404, not a server error, and pattern, tier, sets and reps come from the catalog
+    // never trusted: a non-list is a 404, not a server error, and sets and reps come from the catalog
     await clearSessions()
     // Saved-from-session fixtures (custom false) sit under Automatic, as Save to Vault and migration 0004 put them (finish review R1)
     const [otherVault] = await sql`INSERT INTO vault_workouts (account_id, name, duration, exercises, origin) VALUES (${O}, 'Other', 30, '[]', 'automatic') RETURNING id`
@@ -444,8 +446,8 @@ const flows = {
                                 VALUES (${A}, 'Crafted', 30, '[{"name":"Plank","movementPattern":"squat","tier":"Z","sets":999,"reps":-1}, null]', 'automatic') RETURNING id`
     r = await call(page, 'POST', '/api/session', { vaultId: crafted.id })
     const plank = r.body?.exercises?.[0]
-    ok(r.body?.exercises?.length === 1 && plank.movementPattern === 'core' && plank.tier === 'B' && plank.sets === 3 && plank.reps === 12,
-      t('api: a vault start takes pattern and tier from the catalog and sane sets × reps'), r)
+    ok(r.body?.exercises?.length === 1 && plank.sets === 3 && plank.reps === 12 && !('movementPattern' in plank) && r.body.focus === 'lower',
+      t('api: a vault start takes sane sets × reps from the catalog; a core-only routine is Lower (spec §5.5)'), r)
     await clearSessions()
 
     // A save keeps a name, a length of 30, 45 or 60 and catalog exercises with sane sets × reps (plan Task 3.2).
@@ -483,7 +485,7 @@ const flows = {
     const fromVault = (await call(page, 'POST', '/api/session', { vaultId: listed?.id })).body
     await call(page, 'POST', `/api/session/${fromVault?.id}/shuffle`)
     r = await call(page, 'GET', '/api/session')
-    ok(fromVault?.title === 'Mine' && r.body?.id === fromVault.id && r.body.title === null && r.body.exercises.length === 6, t('api: a shuffled Vault session drops the Vault name (finish review R11)'), { before: fromVault?.title, after: r.body?.title })
+    ok(fromVault?.title === 'Mine' && r.body?.id === fromVault.id && r.body.title === null && r.body.focus === 'lower' && r.body.exercises.length === 7, t('api: a shuffled Vault session drops the Vault name, keeps its focus (finish review R11)'), { before: fromVault?.title, after: r.body?.title })
     await clearSessions()
     await clearVault()
 
@@ -596,10 +598,9 @@ const flows = {
     // Sessions holding cardio and library exercises (plan Task 2.4)
     const s3 = (await call(page, 'POST', '/api/session', { vaultId: legsId })).body
     const rowing = s3?.exercises?.[0]
-    ok(s3?.duration === 39 && s3.title === 'Row and legs' && rowing?.exerciseName === 'Rowing, Stationary' && rowing.minutes === 15 && rowing.sets === null && rowing.reps === null && rowing.movementPattern === null
+    ok(s3?.duration === 39 && s3.title === 'Row and legs' && rowing?.exerciseName === 'Rowing, Stationary' && rowing.minutes === 15 && rowing.sets === null && rowing.reps === null
       && s3.exercises.slice(1).every((x) => x.sets === 3 && x.reps === 12 && x.minutes === null), t('sessions: Row and legs starts at 39 min, rowing 15, strength 3 × 12'), s3)
-    ok(s3?.exercises[1].movementPattern === 'squat' && s3.exercises[1].tier === 'A' && s3.exercises[2].movementPattern === null && s3.exercises[2].tier === null,
-      t('sessions: one of the 36 keeps its pattern and tier, a library one has none'))
+    ok(s3?.focus === 'lower', t('sessions: a routine of legs starts with focus Lower (spec §5.5)'), s3?.focus)
     // The same rows saved from this session count as saved: the Vault already holds them under that name (A1.4.6)
     const routinesNow = await vaultCount()
     r = await call(page, 'POST', '/api/vault', { name: 'Row and legs', duration: 39, exercises: s3?.exercises.map((x) => (x.minutes ? { name: x.exerciseName, minutes: x.minutes } : { name: x.exerciseName, sets: x.sets, reps: x.reps })) })
@@ -625,9 +626,19 @@ const flows = {
     ok(r.body?.exerciseName === 'Hammer Curls' && r.body.sets === 3 && r.body.reps === 12, t('sessions: Barbell Curl swaps to Hammer Curls, 3 × 12 kept'), r.body)
     ok((await call(page, 'PATCH', `/api/session/${s4?.id}/exercise/${curl?.id}`, { swapTo: 'Barbell Squat' })).status === 400, t('sessions: a curl never swaps to a squat'))
     await clearSessions()
-    const gen = (await call(page, 'POST', '/api/session', { minutes: 30 })).body
-    const pull = gen?.exercises?.find((x) => x.movementPattern === 'pull')
-    ok((await call(page, 'PATCH', `/api/session/${gen?.id}/exercise/${pull?.id}`, { swapTo: 'Pullups' })).status === 400, t('sessions: in a generated workout a pull never swaps to Pullups (tenet 13)'))
+    const kb = (await call(page, 'POST', '/api/session', { minutes: 45, focus: 'kettlebell' })).body
+    const hinge = kb?.exercises?.find((x) => getExerciseByName(x.exerciseName)?.pattern === 'hinge')
+    const otherHinge = ['Two-Arm Kettlebell Swings', 'One-Arm Kettlebell Swings', 'Kettlebell One-Legged Deadlift'].find((n) => !kb?.exercises?.some((x) => x.exerciseName === n))
+    const toRdl = await call(page, 'PATCH', `/api/session/${kb?.id}/exercise/${hinge?.id}`, { swapTo: 'Romanian Deadlift' })
+    const toBell = await call(page, 'PATCH', `/api/session/${kb?.id}/exercise/${hinge?.id}`, { swapTo: otherHinge })
+    ok(toRdl.status === 400 && toBell.status === 200, t('sessions: in a Kettlebell session a hinge swaps to a kettlebell hinge, never Romanian Deadlift (tenet 34)'), [hinge?.exerciseName, otherHinge, toRdl.status, toBell.status])
+    await clearSessions()
+    const fb = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Swing day', exercises: [{ name: 'Two-Arm Kettlebell Swings' }, { name: 'Pullups' }] })).body
+    const fbStart = (await call(page, 'POST', '/api/session', { vaultId: fb?.id })).body
+    const swing = fbStart?.exercises?.[0]
+    ok(fbStart?.focus === 'full-body' && (await call(page, 'PATCH', `/api/session/${fbStart?.id}/exercise/${swing?.id}`, { swapTo: 'Romanian Deadlift' })).status === 200,
+      t('sessions: in a Full body session a swing swaps to Romanian Deadlift (tenet 34)'), fbStart?.focus)
+    await sql`DELETE FROM vault_workouts WHERE id = ${fb?.id ?? null}`
     await clearSessions()
     const long = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Long', exercises: [{ name: 'Rowing, Stationary', minutes: 45 }, { name: 'Running, Treadmill', minutes: 45 }, ...STRENGTH.slice(0, 15).map((name) => ({ name }))] })).body
     ok(long?.minutes === 180, t('routines: a total of exactly 180 min is allowed'), long?.minutes)
@@ -666,31 +677,61 @@ const flows = {
     await resetSettings()
 
     // Finish review R12: a hand-added visit has no exercises and is not one of the two workouts a new one rotates away from
-    for (const [daysAgo, name, tier] of [[3, 'Barbell Squat', 'A'], [2, 'Goblet Squat', 'B']]) {
+    for (const [daysAgo, name] of [[3, 'Barbell Squat'], [2, 'Goblet Squat']]) {
       const [w] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration)
         VALUES (${A}, 30, 1, now() - make_interval(days => ${daysAgo}), now() - make_interval(days => ${daysAgo}) + interval '30 minutes', 1800) RETURNING id`
-      await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index) VALUES (${w.id}, ${name}, 'squat', ${tier}, 3, 12, 0)`
+      await sql`INSERT INTO workout_exercises (session_id, exercise_name, sets, reps, order_index) VALUES (${w.id}, ${name}, 3, 12, 0)`
     }
     await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, started_at, completed_at, actual_duration, source)
       VALUES (${A}, 45, 0, now() - interval '1 day', now() - interval '1 day' + interval '45 minutes', 2700, 'manual')`
-    r = await call(page, 'POST', '/api/session', { minutes: 30 })
-    ok(r.body?.exercises?.[0]?.exerciseName === 'Leg Press', t('api: a new workout rotates away from the last two workouts, a hand-added visit between or not (finish review R12)'), r.body?.exercises?.[0]?.exerciseName)
+    r = await call(page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })
+    const squat = r.body?.exercises?.[1]?.exerciseName
+    ok(getExerciseByName(squat)?.pattern === 'squat' && !['Barbell Squat', 'Goblet Squat'].includes(squat), t('api: a new workout rotates away from the last two workouts, a hand-added visit between or not (finish review R12)'), squat)
     await clearSessions()
 
-    // Tenet 13 (Addendum 1): the generator hands out only the 36, at every length and after a shuffle
-    const handedOut = []
-    for (const minutes of [30, 45, 60]) {
-      const s = (await call(page, 'POST', '/api/session', { minutes })).body
+    // Spec update 6 (tenets 31 to 34): every focus at 45 and its shuffle hand out cardio, then compound exercises of the
+    // focus's tabs in its order; the session stores its focus and Shuffle keeps it
+    for (const focus of FOCUS_IDS) {
+      const s = (await call(page, 'POST', '/api/session', { minutes: 45, focus })).body
       const shuffled = (await call(page, 'POST', `/api/session/${s?.id}/shuffle`)).body
-      handedOut.push(...(s?.exercises ?? []).map((x) => x.exerciseName), ...(Array.isArray(shuffled) ? shuffled : []).map((x) => x.exerciseName))
+      const stored = (await call(page, 'GET', '/api/session')).body
+      for (const [when, rows] of [['start', s?.exercises], ['shuffle', shuffled]]) {
+        const names = (Array.isArray(rows) ? rows : []).map((x) => x.exerciseName)
+        const strength = names.slice(1).map(getExerciseByName)
+        ok(names.length === 7 && CARDIO.includes(names[0]) && strength.every((x) => x?.mechanic === 'compound' && FOCUSES[focus].tabs.includes(x.tab))
+          && strength.map((x) => x?.pattern).join() === FOCUSES[focus].order.slice(0, 6).join(), t(`api: ${focus} 45 (${when}) → cardio, then 6 compound exercises of its tabs in its order`), names)
+      }
+      ok(s?.focus === focus && stored?.focus === focus, t(`api: a ${focus} session stores its focus and Shuffle keeps it`), [s?.focus, stored?.focus])
       await call(page, 'POST', `/api/session/${s?.id}/end`)
     }
-    const libraryOnly = [...NEW22, ...NEW10]
-    ok(handedOut.length === 2 * (5 + 6 + 7) && !handedOut.some((n) => libraryOnly.includes(n)), t('api: starts at 30, 45, 60 and their shuffles never hand out one of the 32 library-only (tenet 13)'), handedOut.filter((n) => libraryOnly.includes(n)))
+    const refusedFocus = await call(page, 'POST', '/api/session', { minutes: 45, focus: 'nope' })
+    ok(refusedFocus.status === 400 && (await storedRows()).length === 0, t('api: a timed start with an unknown focus → 400, nothing started'), refusedFocus.status)
+    // Gate 2 review I1: a Train still on the old build sends no focus; it starts Full body
+    const noFocus = await call(page, 'POST', '/api/session', { minutes: 45 })
+    ok(noFocus.status === 200 && noFocus.body?.focus === 'full-body', t('api: a timed start without a focus (the old build) starts Full body (review I1)'), noFocus.body?.focus)
+    await clearSessions()
+    // A gym without kettlebells (review focus 1): a planted gym with Keila Vesiveski's stations but the kettlebells
+    const [bare] = await sql`INSERT INTO gyms (slug, kind, name, stations, sort) SELECT 'suite-no-kettlebells', 'generic', 'Suite gym', array_remove(stations, 'kettlebells'), 999
+      FROM gyms WHERE slug = 'keila-vesiveski' RETURNING id`
+    await sql`UPDATE accounts SET gym_id = ${bare.id} WHERE id = ${A}`
+    const noBells = await call(page, 'POST', '/api/session', { minutes: 45, focus: 'kettlebell' })
+    ok(noBells.status === 400 && (await storedRows()).length === 0, t('api: Kettlebell at a gym without kettlebells → 400, nothing started'), noBells)
+    await page.goto(`${base}/train`)
+    const focusNames = await focusPicker(page).locator('label').allInnerTexts()
+    ok(focusNames.join() === 'Full body,Upper,Lower', t('train: at a gym without kettlebells the focus row has three values'), focusNames)
+    await sql`UPDATE accounts SET gym_id = (SELECT id FROM gyms WHERE slug = 'keila-vesiveski') WHERE id = ${A}`
+    await sql`DELETE FROM gyms WHERE id = ${bare.id}`
+    // A routine of kettlebell exercises starts as Kettlebell; its shuffle stays in the tab
+    const bellsRoutine = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Bells', exercises: [{ name: 'Rowing, Stationary', minutes: 5 }, { name: 'Goblet Squat' }, { name: 'Kettlebell Thruster' }] })).body
+    const bells = (await call(page, 'POST', '/api/session', { vaultId: bellsRoutine?.id })).body
+    const bellsShuffled = (await call(page, 'POST', `/api/session/${bells?.id}/shuffle`)).body
+    ok(bells?.focus === 'kettlebell' && Array.isArray(bellsShuffled) && bellsShuffled.slice(1).every((x) => getExerciseByName(x.exerciseName)?.tab === 'kettlebell'),
+      t('api: a routine of kettlebell exercises starts with focus Kettlebell; its shuffle stays in Kettlebell'), { focus: bells?.focus, shuffled: bellsShuffled?.map?.((x) => x.exerciseName) })
+    await sql`DELETE FROM vault_workouts WHERE id = ${bellsRoutine?.id ?? null}`
     await clearSessions()
 
     // Two starts at once (a double tap, two devices): one session, both get it
-    const [a, b] = await Promise.all([call(page, 'POST', '/api/session', { minutes: 30 }), call(page, 'POST', '/api/session', { minutes: 45 })])
+    const [a, b] = await Promise.all([call(page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' }), call(page, 'POST', '/api/session', { minutes: 45, focus: 'full-body' })])
     const [{ n: runningNow }] = await sql`SELECT count(*)::int AS n FROM workout_sessions WHERE account_id = ${A} AND completed_at IS NULL`
     ok(a.status === 200 && b.status === 200 && a.body?.id === b.body?.id && runningNow === 1, t('api: two starts at once → one running session'), { a: a.status, b: b.status, runningNow })
 
@@ -772,7 +813,7 @@ const flows = {
     await page.clock.fastForward('02:00')
     await page.waitForTimeout(1500)
     const elapsed = await shownElapsed(page, 30)
-    ok(elapsed >= 120 && elapsed < 140, t('(a) clock shows the real time after the screen wakes'), { elapsed })
+    ok(elapsed + SKEW >= 120 && elapsed < 140, t('(a) clock shows the real time after the screen wakes'), { elapsed, SKEW })
 
     // (b) A tick is stored on the server.
     await tickButton(page, 0).click()
@@ -951,6 +992,50 @@ const flows = {
     await page.getByRole('button', { name: 'Start session' }).click()
     ok(await seen(page.getByText('Couldn\'t start. Check your connection.')) && await seen(page.getByText('No routine yet.', { exact: true })) && await seen(build),
       t('train: START on a default deleted elsewhere → the error, then "No routine yet."'), await pageText(page))
+
+    // Spec update 6 (§3, §4.1, flows 1 and 2): a Kettlebell visit, and Train opening on the last start
+    await clearSessions()
+    await clearVault()
+    await resetSettings()
+    await startSession(page, 45, true, 'Kettlebell')
+    const kbNames = await exerciseNames(page)
+    const tabOf = (n) => getExerciseByName(n)?.tab
+    ok(await seen(page.getByRole('heading', { name: 'Kettlebell · 45 min' })) && CARDIO.includes(kbNames[0]) && /^5 min · /.test(await cardLine(page, 0))
+      && kbNames.length === 7 && kbNames.slice(1).every((n) => tabOf(n) === 'kettlebell') && /^3 × 12 · /.test(await cardLine(page, 1)),
+      t('train: Kettlebell 45 START → Kettlebell · 45 min, cardio at 5 min, then 6 kettlebell exercises at 3 × 12'), kbNames)
+    await snap(page, `w${width}-session-kettlebell.png`)
+    const hingeAt = kbNames.findIndex((n) => getExerciseByName(n)?.pattern === 'hinge')
+    await page.getByRole('button', { name: `Swap ${kbNames[hingeAt]}`, exact: true }).click()
+    const swapped = (await exerciseNames(page))[hingeAt]
+    ok(swapped !== kbNames[hingeAt] && tabOf(swapped) === 'kettlebell' && getExerciseByName(swapped)?.pattern === 'hinge', t('train: the dice on a kettlebell hinge gives another kettlebell hinge'), [kbNames[hingeAt], swapped])
+    await page.getByRole('button', { name: 'Shuffle', exact: true }).click()
+    ok(await until(async () => (await exerciseNames(page)).join() !== [...kbNames.slice(0, hingeAt), swapped, ...kbNames.slice(hingeAt + 1)].join())
+      && (await exerciseNames(page)).slice(1).every((n) => tabOf(n) === 'kettlebell') && await seen(page.getByRole('heading', { name: 'Kettlebell · 45 min' })),
+      t('train: SHUFFLE draws a new Kettlebell workout'), await exerciseNames(page))
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
+    await endSession(page)
+    ok(await lengthPicker(page).getByRole('radio', { name: '45 min' }).isChecked() && await focusPicker(page).getByRole('radio', { name: 'Kettlebell' }).isChecked(),
+      t('train: after a Kettlebell 45 visit Train opens on 45 min and Kettlebell (D5)'))
+    await snap(page, `w${width}-train-last-start.png`)
+    await page.goto(`${base}/progress?day=${todayIn()}`)
+    ok(await seen(sheet(page).getByRole('heading', { name: 'Kettlebell · 45 min' })), t('progress: the day sheet names the visit Kettlebell · 45 min'))
+    // A Custom start → Train opens on Custom, with no focus row
+    const bells = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Bells', exercises: [{ name: 'Goblet Squat' }, { name: 'Kettlebell Thruster' }] })).body
+    await call(page, 'PUT', '/api/settings', { defaultVaultId: bells?.id })
+    await startSession(page, 'Custom')
+    await sql`UPDATE workout_sessions SET started_at = now() - interval '6 minutes' WHERE account_id = ${A} AND completed_at IS NULL`
+    await endSession(page)
+    ok(await lengthPicker(page).getByRole('radio', { name: 'Custom' }).isChecked() && (await focusPicker(page).count()) === 0 && await seen(page.getByText(/^Bells · \d+ min$/)),
+      t('train: after a Custom visit Train opens on Custom, the focus row gone'))
+    await snap(page, `w${width}-train-custom.png`)
+    // Review focus 5: the default deleted while the last start was Custom
+    await clearVault()
+    await page.reload()
+    ok(await lengthPicker(page).getByRole('radio', { name: 'Custom' }).isChecked() && await seen(page.getByText('No routine yet.', { exact: true })) && await seen(build),
+      t('train: last start Custom, default deleted → Custom with "No routine yet." and BUILD A ROUTINE'))
+    // Gate 2 review C1 (spec §4.1): back to a length, the focus row opens on the last generated session's focus, Kettlebell
+    await segment(lengthPicker(page), '30 min').click()
+    ok(await focusPicker(page).getByRole('radio', { name: 'Kettlebell' }).isChecked(), t('train: after a Custom visit the focus row still opens on the last generated focus (review C1)'))
     ok(page.errors.length === 0, t('train: no page errors'), page.errors)
     await ctx.close()
     await clearSessions()
@@ -993,10 +1078,10 @@ const flows = {
     await snap(page, `w${width}-session.png`)
 
     // A name opens the exercise detail (spec 4.3, 4.8) with this session's sets × reps; Back returns to the session
-    await page.getByRole('button', { name: names[0], exact: true }).click()
+    await page.getByRole('button', { name: names[1], exact: true }).click() // names[0] is the cardio
     const detail = sheet(page)
     await openInfo(detail, width)
-    ok(await seen(detail.getByRole('heading', { name: names[0] })) && await seen(detail.getByText('3 × 12', { exact: true })), t('session: a name opens the exercise detail with this session\'s 3 × 12'))
+    ok(await seen(detail.getByRole('heading', { name: names[1] })) && await seen(detail.getByText('3 × 12', { exact: true })), t('session: a name opens the exercise detail with this session\'s 3 × 12'))
     await detail.getByRole('button', { name: 'Back', exact: true }).click()
     ok(await until(async () => !(await detail.isVisible())) && await seen(clockText(page)), t('detail: Back returns to the running session'))
 
@@ -1060,7 +1145,8 @@ const flows = {
     await tickButton(page, 0).waitFor()
     const overText = await clockText(page).innerText()
     // +00:59 is fine: the PC's clock can trail the database's by a fraction of a second
-    ok(/^\+0(0:59|1:0\d)$/.test(overText) && await seen(page.getByText('over', { exact: true })), t('time over: about +01:00, "over"'), overText)
+    const overSecs = /^\+\d\d:\d\d$/.test(overText) ? toSeconds(overText.slice(1)) : -1
+    ok(overSecs + SKEW >= 59 && overSecs <= 69 && await seen(page.getByText('over', { exact: true })), t('time over: about +01:00, "over"'), { overText, SKEW })
     await snap(page, `w${width}-time-over.png`)
 
     // Back into a session that ended meanwhile (review focus 3): Train, not the old running state
@@ -1234,8 +1320,27 @@ const flows = {
     })), [running, last?.id, !last?.completed])
     await page.reload()
     await tickButton(page, 0).waitFor()
-    ok(await until(async () => (await storedRows()).at(-1)?.completed === !last?.completed) && /^3 × 12 · /.test(await cardLine(page, 0)),
+    ok(await until(async () => (await storedRows()).at(-1)?.completed === !last?.completed) && /^3 × 12 · /.test(await cardLine(page, 1)),
       t('a session copy from before cardio opens and sends its tick (review focus 1)'))
+
+    // Spec update 6 review focus 2 and 3: a session started before the update (no focus) shuffles and swaps as Full
+    // body; a phone copy from the old build (rows with pattern and tier, no focus) opens and swaps
+    await sql`UPDATE workout_sessions SET focus = NULL WHERE account_id = ${A} AND completed_at IS NULL`
+    const before6 = (await call(page, 'GET', '/api/session')).body
+    await page.evaluate((s) => localStorage.setItem('gympal.session', JSON.stringify({
+      session: { ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'focus')), exercises: s.exercises.map((x) => ({ ...x, movementPattern: 'squat', tier: 'A' })) }, pending: [], saved: false,
+    })), before6)
+    await page.reload()
+    await tickButton(page, 1).waitFor()
+    const oldName = (await exerciseNames(page))[1]
+    await page.getByRole('button', { name: `Swap ${oldName}`, exact: true }).click()
+    const newName = (await exerciseNames(page))[1]
+    ok(await until(async () => (await storedRows())[1]?.name === newName) && newName !== oldName && getExerciseByName(newName)?.pattern === getExerciseByName(oldName)?.pattern,
+      t('a copy from the old build (pattern fields, no focus) opens and swaps within the pattern (Spec update 6)'), [oldName, newName])
+    ok(await seen(page.getByRole('heading', { name: 'Full body · 30 min' })), t('a session without a focus is titled Full body'))
+    const reshuffled = await call(page, 'POST', `/api/session/${before6?.id}/shuffle`)
+    const [{ focus: afterFocus }] = await sql`SELECT focus FROM workout_sessions WHERE id = ${before6?.id ?? null}`
+    ok(reshuffled.status === 200 && afterFocus === 'full-body', t('a session without a focus shuffles as Full body and keeps it'), [reshuffled.status, afterFocus])
 
     ok(page.errors.length === 0, t('resilience: no page errors'), page.errors)
     await ctx.close()
@@ -1321,8 +1426,8 @@ const flows = {
     const at2 = `${day} 15:00`
     const [second] = await sql`INSERT INTO workout_sessions (account_id, duration, exercise_count, completed_count, started_at, completed_at, actual_duration, title)
       VALUES (${A}, 30, 1, 1, ${at2}::timestamp AT TIME ZONE 'Europe/Tallinn', (${at2}::timestamp AT TIME ZONE 'Europe/Tallinn') + interval '30 minutes', 1800, 'Leg day') RETURNING id`
-    await sql`INSERT INTO workout_exercises (session_id, exercise_name, movement_pattern, tier, sets, reps, order_index, completed)
-      VALUES (${second.id}, 'Goblet Squat', 'squat', 'B', 3, 12, 0, true)`
+    await sql`INSERT INTO workout_exercises (session_id, exercise_name, sets, reps, order_index, completed)
+      VALUES (${second.id}, 'Goblet Squat', 3, 12, 0, true)`
     await page.reload()
     await dayButton(day, true).click()
     ok(await seen(s.getByText(/^77 min$/)) && await seen(s.getByText('47 min · 1 of 2 done')) && await seen(s.getByText('Leg day'))
@@ -1599,7 +1704,7 @@ const flows = {
     await page.getByRole('button', { name: 'Save to Vault' }).click()
     ok(await seen(page.getByRole('button', { name: 'Saved' })), t('vault: Save to Vault turns into Saved'))
     const [stored] = await sql`SELECT name, duration, exercises FROM vault_workouts WHERE account_id = ${A}`
-    ok(stored?.name === 'Full body · 30 min' && stored.duration === 30 && JSON.stringify(stored.exercises) === JSON.stringify(names.map((name) => ({ name, sets: 3, reps: 12 }))),
+    ok(stored?.name === 'Full body · 30 min' && stored.duration === 30 && JSON.stringify(stored.exercises) === JSON.stringify(names.map((name, i) => (i === 0 ? { name, minutes: 5 } : { name, sets: 3, reps: 12 }))),
       t('vault: stored with its name, length and exercises'), stored)
     await endSession(page)
     // Gate 3 review I1: the Vault page kept for Back must show the workout just saved. Red on the build before the fix
@@ -1621,7 +1726,7 @@ const flows = {
       await row.click()
     }
     const lines = await opened.locator('ol > li').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
-    ok(JSON.stringify(lines) === JSON.stringify(names.map((n) => `${n} 3 × 12`)), t('vault: the opened workout lists its exercises with sets × reps'), lines)
+    ok(JSON.stringify(lines) === JSON.stringify(names.map((n, i) => (i === 0 ? `${n} 5 min` : `${n} 3 × 12`))), t('vault: the opened workout lists its exercises with sets × reps'), lines)
     // UI repair F5, F10 (red on 8baf37f: a pill, a pill and a red text of three widths): START SESSION full width at 44 px,
     // then EDIT · MAKE DEFAULT · DELETE in equal cells of one height
     const actionBoxes = async () => Promise.all(['Edit', 'Make default', 'Delete'].map((n) => opened.getByRole('button', { name: n, exact: true }).boundingBox()))
@@ -1970,7 +2075,8 @@ const flows = {
     const lengths = b.getByRole('radiogroup', { name: 'Length' })
     const roll = b.getByRole('button', { name: 'Roll again' })
     const nameField = b.getByLabel('Name')
-    const automaticOk = (names) => names.length > 1 && CARDIO.includes(names[0]) && names.slice(1).every((n) => PLACE_OF[n] && PLACE_OF[n] !== 'cardio' && !VESIVESKI_LACKS.includes(n))
+    const automaticOk = (names) => names.length > 1 && CARDIO.includes(names[0])
+      && names.slice(1).every((n) => getExerciseByName(n)?.mechanic === 'compound' && FOCUSES['full-body'].tabs.includes(getExerciseByName(n).tab) && !VESIVESKI_LACKS.includes(n))
     ok(await seen(b.getByRole('heading', { name: 'Length' })) && (await lengths.getByRole('radio', { checked: true }).count()) === 0 && (await roll.count()) === 0,
       t('automatic: a new routine opens in Automatic with the Length tile, no length chosen and no ROLL AGAIN'))
     await segment(lengths, '45 min').click()
@@ -2024,7 +2130,7 @@ const flows = {
     await segment(modes, 'Manual').click()
     ok((await b.getByRole('heading', { name: 'Length' }).count()) === 0 && (await listed()).join() === 'Barbell Squat', t('Automatic → Manual: the list stays, the Length tile goes'))
     await toLibrary()
-    await tap('Lower', 'Goblet Squat')
+    await tap('Kettlebell', 'Goblet Squat')
     await toRoutine()
     await nameField.fill('By hand')
     await save.click()
@@ -2047,7 +2153,7 @@ const flows = {
       await library.locator('ul').evaluate((ul) => { ul.closest('[class*="overflow-y-auto"]').scrollTop = 600 })
       const tabsAfter = await tabsY()
       ok(tabsAfter === tabsBefore, t('desktop: the library tabs stay put while the library scrolls (UI repair finish review R6)'), { tabsBefore, tabsAfter })
-      await tap('Lower', 'Goblet Squat')
+      await tap('Kettlebell', 'Goblet Squat')
       ok(await modes.getByRole('radio', { name: 'Manual' }).isChecked() && (await b.getByRole('heading', { name: 'Length' }).count()) === 0, t('desktop: a hand-picked exercise in Automatic turns the mode to Manual'))
       await b.getByRole('button', { name: 'Back', exact: true }).click()
       await discard(page)
@@ -2056,7 +2162,7 @@ const flows = {
     const longest = [...CATALOG].sort((a, b) => b.name.length - a.name.length).slice(0, 20)
     await page.getByRole('button', { name: 'New routine' }).click()
     await toLibrary()
-    for (const tabName of ['Upper', 'Lower', 'Core', 'Cardio']) { // each tab once: every longest name it lists
+    for (const tabName of ['Upper', 'Lower', 'Core', 'Cardio', 'Kettlebell']) { // each tab once: every longest name it lists
       await segment(tabs, tabName).click()
       const listedNames = await library.getByRole('button').evaluateAll((els) => els.map((e) => e.innerText.split('\n')[0].trim()))
       for (const x of longest) if (listedNames.includes(x.name)) await library.getByRole('button').filter({ hasText: x.name }).click()
@@ -2073,27 +2179,17 @@ const flows = {
     await clearSessions()
   },
 
-  /** Settings (spec 4.10, flow 10; plan Task 2.3): default length, the membership box, the account. */
+  /** Settings (spec 4.10, flow 10; plan Task 2.3): sets per exercise, the membership box, the account. */
   async settings(browser, width, t) {
     await resetSettings()
     const { ctx, page } = await newPage(browser, width)
     await signIn(page, base)
     await page.goto(`${base}/settings`)
-    const picker = page.getByRole('radiogroup', { name: 'Default length' })
-    ok(await picker.getByRole('radio', { name: '45 min' }).isChecked(), t('settings: a new account starts at 45 min'))
-    await picker.getByText('60 min', { exact: true }).click()
-    ok(await seen(page.getByRole('status').filter({ hasText: 'Saved' })), t('settings: Saved shows'))
-    await page.reload()
-    ok(await picker.getByRole('radio', { name: '60 min' }).isChecked(), t('settings: 60 min survives a reload (the first save creates the row)'))
-    await page.goto(`${base}/train`)
-    ok(await lengthPicker(page).getByRole('radio', { name: '60 min' }).isChecked(), t('settings: Train preselects 60 min'))
-    await page.goto(`${base}/settings`)
-    await ctx.setOffline(true)
-    await picker.getByText('30 min', { exact: true }).click()
-    ok(await seen(page.getByText('Couldn\'t save. Check your connection.')) && await picker.getByRole('radio', { name: '60 min' }).isChecked(), t('offline: a length that cannot save goes back to 60 min and says so'))
-    await backOnline(ctx, page)
+    // Spec update 6 (D5): no Default length tile; Train opens on the last start instead
+    ok(await seen(page.getByRole('heading', { name: 'Sets per exercise' })) && (await page.getByRole('heading', { name: 'Default length' }).count()) === 0,
+      t('settings: no Default length tile'))
 
-    // Sets per exercise (A1.4.7, plan Task 2.6): saved on tap like Default length; every built routine follows
+    // Sets per exercise (A1.4.7, plan Task 2.6): saved on tap; every built routine follows
     await clearVault()
     const built = await call(page, 'POST', '/api/vault', ROW_AND_LEGS)
     await go(page, 'Vault')
@@ -2143,9 +2239,8 @@ const flows = {
     ok(await tileReads(), t('settings: the tile reads 29 Nov 2026 · 6 months · €120.00, Ends 28 May 2027'))
     await page.reload()
     ok(await tileReads(), t('settings: the membership survives a reload'))
-    const [row] = await sql`SELECT to_char(membership_start, 'YYYY-MM-DD') AS start, membership_months AS months, membership_price_cents AS price,
-      default_duration AS minutes FROM accounts WHERE id = ${A}`
-    ok(row?.start === '2026-11-29' && row.months === 6 && row.price === 12000 && row.minutes === 60, t('settings: stored as typed, the default length kept'), row)
+    const [row] = await sql`SELECT to_char(membership_start, 'YYYY-MM-DD') AS start, membership_months AS months, membership_price_cents AS price FROM accounts WHERE id = ${A}`
+    ok(row?.start === '2026-11-29' && row.months === 6 && row.price === 12000, t('settings: stored as typed'), row)
 
     await page.getByRole('button', { name: 'Edit' }).click()
     ok((await s.getByLabel('Start date').inputValue()) === '2026-11-29' && (await s.getByLabel('Price (€)').inputValue()) === '120.00', t('EDIT: the sheet opens with the saved values'))
@@ -2154,21 +2249,21 @@ const flows = {
     ok(await until(async () => !(await s.isVisible())) && await tileReads(), t('Cancel: nothing changes'))
 
     const bad = await Promise.all([
-      call(page, 'PUT', '/api/settings', { defaultDuration: 50 }),
+      call(page, 'PUT', '/api/settings', { defaultDuration: 45 }), // Spec update 6: no such setting any more
       call(page, 'PUT', '/api/settings', { membershipStart: '2026-02-30', membershipMonths: 6 }),
       call(page, 'PUT', '/api/settings', { membershipStart: '2026-11-29', membershipMonths: 25 }),
       call(page, 'PUT', '/api/settings', { membershipStart: '2026-11-29', membershipMonths: 6, membershipPriceCents: -1 }),
       call(page, 'PUT', '/api/settings', { defaultSets: 4 }),
-      call(page, 'PUT', '/api/settings', { defaultSets: 2, defaultDuration: 30 }),
+      call(page, 'PUT', '/api/settings', { defaultSets: 2, defaultVaultId: '00000000-0000-0000-0000-000000000000' }),
     ])
-    bad.push(await call(page, 'PUT', '/api/settings', { defaultDuration: 30, membershipStart: '2026-11-29', membershipMonths: 6 }))
-    ok(bad.every((r) => r.status === 400), t('api: bad settings → 400 (a length and a membership at once too)'), bad.map((r) => r.status))
+    bad.push(await call(page, 'PUT', '/api/settings', { defaultSets: 2, membershipStart: '2026-11-29', membershipMonths: 6 }))
+    ok(bad.every((r) => r.status === 400), t('api: bad settings → 400 (Default length gone; sets and a membership at once too)'), bad.map((r) => r.status))
     await snap(page, `w${width}-settings.png`)
 
     // The gym tile (Spec update 5, 4.1; was Your club): after Membership, the selected gym's name and street, opening the
     // gym list; Settings stays the active tab
     const headings = await page.locator('main h2').allInnerTexts()
-    ok(headings.join() === 'Default length,Sets per exercise,Membership,Gym,Account', t('gym tile: it sits after Membership, before Account'), headings)
+    ok(headings.join() === 'Sets per exercise,Membership,Gym,Account', t('gym tile: it sits after Membership, before Account'), headings)
     const gymTile = page.getByRole('link', { name: /^Gym / })
     const gymTileText = (await gymTile.innerText().catch(() => '')).split('\n').map((s) => s.trim()).filter(Boolean).join(' | ')
     ok(gymTileText === 'Gym | Keila Vesiveski | Tallinna mnt 18', t('gym tile: it reads Gym, Keila Vesiveski, Tallinna mnt 18'), gymTileText)
@@ -2277,7 +2372,7 @@ const flows = {
     await frame('Train')
 
     // Session: no navigation, End at the top, the cards in two columns, the End sheet centred
-    await call(page, 'POST', '/api/session', { minutes: 45 })
+    await call(page, 'POST', '/api/session', { minutes: 45, focus: 'full-body' })
     await page.goto(`${base}/workout`)
     await tickButton(page, 0).waitFor()
     const [c0, c1, c2] = await Promise.all([0, 1, 2].map((i) => box(tickButton(page, i))))
@@ -2349,7 +2444,7 @@ const flows = {
 
     // Settings: two columns; the membership sheet centred
     await page.goto(`${base}/settings`)
-    ok(leftOf(await box(page.getByRole('heading', { name: 'Default length' })), await box(page.getByRole('heading', { name: 'Sets per exercise' }))), t('desktop: Settings is two columns (Sets per exercise beside Default length)'))
+    ok(leftOf(await box(page.getByRole('heading', { name: 'Sets per exercise' })), await box(page.getByRole('heading', { name: 'Membership' }))), t('desktop: Settings is two columns (Membership beside Sets per exercise)'))
     await frame('Settings')
     await page.getByRole('button', { name: /^(Add membership|Edit)$/ }).click()
     await centred('the membership sheet')
@@ -2491,12 +2586,11 @@ const flows = {
     await sheet(page).getByRole('button', { name: 'Save' }).click()
     await sheetClosed(page)
     ok(await seen(page.getByText(`${formatDate(start)} · 6 months · €120.00`)), t('journey: the membership is saved in Settings'))
-    await page.getByRole('radiogroup', { name: 'Default length' }).getByText('30 min', { exact: true }).click()
-    ok(await seen(page.getByRole('status').filter({ hasText: 'Saved' })), t('journey: the default length is saved'))
 
     // The gym visit: Start, tick, swap, read an exercise, save to the Vault; 47 minutes later the app is reopened
     await go(page, 'Train')
-    ok(await lengthPicker(page).getByRole('radio', { name: '30 min' }).isChecked(), t('journey: Train preselects 30 min'))
+    ok(await lengthPicker(page).getByRole('radio', { name: '45 min' }).isChecked() && await focusPicker(page).getByRole('radio', { name: 'Full body' }).isChecked(),
+      t('journey: a new account\'s Train opens on 45 min, Full body (spec §4.1)'))
     await startSession(page, 30, false)
     const names = await exerciseNames(page)
     ok(names.length === 5 && /^(30:00|29:5\d)$/.test(await clockText(page).innerText()), t('journey: START SESSION opens Session at 30:00 with 5 exercises'))
@@ -2869,7 +2963,7 @@ const flows = {
     await clearSessions()
     const drawn = new Set()
     for (let i = 0; i < 20; i++) {
-      const started = await call(page, 'POST', '/api/session', { minutes: [30, 45, 60][i % 3] })
+      const started = await call(page, 'POST', '/api/session', { minutes: [30, 45, 60][i % 3], focus: 'full-body' })
       for (const x of started.body?.exercises ?? []) drawn.add(x.exerciseName)
       const shuffled = await call(page, 'POST', `/api/session/${started.body?.id}/shuffle`)
       for (const x of Array.isArray(shuffled.body) ? shuffled.body : []) drawn.add(x.exerciseName)
@@ -2942,7 +3036,7 @@ const flows = {
 
     // Without a gym, the routes that make a workout refuse (spec 4.4); the pages send to Where do you train?
     await sql`UPDATE accounts SET gym_id = NULL WHERE id = ${A}`
-    const noGym = await call(page, 'POST', '/api/session', { minutes: 30 })
+    const noGym = await call(page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })
     ok(noGym.status === 409 && (await storedRows()).length === 0, t('gymworkouts: without a gym, a timed start answers 409 and starts nothing'), noGym)
     const asSaved = (await call(page, 'POST', '/api/session', { vaultId: saved.id })).body
     const tick = await call(page, 'PATCH', `/api/session/${asSaved?.id}/exercise/${asSaved?.exercises?.[0]?.id}`, { completed: true })
@@ -3014,7 +3108,7 @@ const flows = {
     await call(a.page, 'PUT', '/api/settings', { defaultVaultId: routine.id })
     await call(a.page, 'PUT', '/api/settings', { membershipStart: `${day.slice(0, 7)}-01`, membershipMonths: 6, membershipPriceCents: 12000 })
     await call(a.page, 'POST', `/api/visits/${visitDay}`)
-    const session = (await call(a.page, 'POST', '/api/session', { minutes: 30 })).body
+    const session = (await call(a.page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })).body
     ok(Boolean(routine.id && session.id && session.exercises?.length), t('accounts: A has a routine, a default, a membership, a visit and a running session'), [routine.id, session.id])
 
     const b = await newPage(browser, width)
@@ -3177,7 +3271,7 @@ const flows = {
       const copyOf = (page) => page.evaluate(() => localStorage.getItem('gympal.session'))
       /** A session copy on the phone: a session opened on Session, then dropped elsewhere (deleted here). */
       const strandCopy = async (page, accountId) => {
-        const { body: s } = await call(page, 'POST', '/api/session', { minutes: 30 })
+        const { body: s } = await call(page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })
         await page.goto(`${base}/workout`)
         const held = await until(async () => (await copyOf(page)) !== null)
         await page.goto('about:blank') // off Session first: it reacts to its session going
@@ -3208,7 +3302,7 @@ const flows = {
       const mainCopy = await strandCopy(m.page, mainId)
       await m.page.goto(`${base}/settings`)
       await m.page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor()
-      seeded.push((await call(m.page, 'POST', '/api/session', { minutes: 30 })).status)
+      seeded.push((await call(m.page, 'POST', '/api/session', { minutes: 30, focus: 'full-body' })).status)
       const owned = await rowsOf(mainId)
       const mainSessions = (await sql`SELECT id FROM workout_sessions WHERE account_id = ${mainId}`).map((r) => r.id)
       const [{ running }] = await sql`SELECT count(*)::int AS running FROM workout_sessions WHERE account_id = ${mainId} AND completed_at IS NULL`

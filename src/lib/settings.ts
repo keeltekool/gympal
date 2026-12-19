@@ -1,11 +1,9 @@
 import { eq, sql } from 'drizzle-orm'
 import { asAccount, db, oneAs } from '@/db'
 import { accounts } from '@/db/schema'
-import { isDuration, type Duration } from './durations'
 import { isSets, type Sets } from './routine'
 
 export type Settings = {
-  defaultDuration: Duration
   /** Sets of every strength exercise in a built routine (A1.4.7) */
   defaultSets: Sets
   /** The workout the owner made default; may be stale (deleted), which the Vault's default rule handles */
@@ -17,17 +15,14 @@ export type Settings = {
   gymId: string | null
 }
 export type SettingsChange =
-  | { defaultDuration: Duration }
   | { defaultSets: Sets }
   | { defaultVaultId: string }
   | { membershipStart: string; membershipMonths: number; membershipPriceCents: number | null }
 
-/** The account's row as the app reads it; out-of-range values read as the defaults (45 min, 3 sets). */
+/** The account's row as the app reads it; an out-of-range sets value reads as the default (3). */
 function fromRow(row?: typeof accounts.$inferSelect): Settings {
-  const minutes = row?.defaultDuration
   const sets = row?.defaultSets
   return {
-    defaultDuration: isDuration(minutes) ? minutes : 45,
     defaultSets: isSets(sets) ? sets : 3,
     defaultVaultId: row?.defaultVaultId ?? null,
     membershipStart: row?.membershipStart ?? null,

@@ -2,25 +2,23 @@
 // as it (row-level security, src/db);
 // ids from the phone are never trusted alone. Times come from the database (now()), never from a JS Date.
 // Each call is one or two round trips to Neon: dependent statements go in one asAccount batch (one transaction, in order).
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { asAccount, db, oneAs } from '@/db'
 import { workoutExercises as e, workoutSessions as s } from '@/db/schema'
-import type { Duration } from './durations'
+import { toDuration, type Duration } from './durations'
+import type { Focus } from './focus'
+import { focusOf, generate, swapCandidates } from './generator'
 import type { Station } from './gyms/stations'
-import { patternOf } from './exercises'
-import { MAX_TOTAL, type Row } from './routine'
+import { MAX_TOTAL, toRows, type Row } from './routine'
 import { MIN_SECONDS } from './session-clock'
+import { getSettings } from './settings'
 import { getVaultWorkout } from './vault'
 import { closeStale } from './visits'
-import { generateWorkout, swapCandidates } from './workout-generator'
 
 export type SessionExercise = {
   id: string
   exerciseName: string
-  /** The generator's pattern and tier: null for an exercise outside its 36 */
-  movementPattern: string | null
-  tier: string | null
   /** Strength: sets × reps; cardio: minutes. Never both */
   sets: number | null
   reps: number | null
@@ -33,29 +31,25 @@ export type Session = {
   duration: number
   source: 'workout' | 'manual'
   title: string | null
+  /** What Shuffle and Swap draw from (spec §5.5); null for a session from before Spec update 6: Full body */
+  focus: Focus | null
   startedAt: string
   completedAt: string | null
   actualDuration: number | null
   exercises: SessionExercise[]
 }
-/** A generated workout draws from the selected gym's stations; a Vault routine starts as saved ("a routine is a routine"). */
-export type StartInput = { minutes: Duration; stations: readonly Station[] } | { vaultId: string }
-type Planned = { name: string; movementPattern: string | null; tier: string | null; sets: number | null; reps: number | null; minutes?: number | null }
+/** A generated workout draws its focus from the selected gym's stations; a Vault routine starts as saved ("a routine
+ *  is a routine"). */
+export type StartInput = { minutes: Duration; focus: Focus; stations: readonly Station[] } | { vaultId: string }
 
 const EXERCISE = {
-  id: e.id, exerciseName: e.exerciseName, movementPattern: e.movementPattern, tier: e.tier,
-  sets: e.sets, reps: e.reps, minutes: e.minutes, orderIndex: e.orderIndex, completed: e.completed,
+  id: e.id, exerciseName: e.exerciseName, sets: e.sets, reps: e.reps, minutes: e.minutes, orderIndex: e.orderIndex, completed: e.completed,
 }
 const mine = (accountId: string, id: string) => and(eq(s.id, id), eq(s.accountId, accountId))
 const running = (accountId: string) => and(eq(s.accountId, accountId), isNull(s.completedAt))
 const byOrder = (rows: SessionExercise[]) => rows.sort((a, b) => a.orderIndex - b.orderIndex)
-const rowsOf = (sessionId: string, list: Planned[]) =>
-  list.map((x, i) => ({ sessionId, exerciseName: x.name, movementPattern: x.movementPattern, tier: x.tier, sets: x.sets, reps: x.reps, minutes: x.minutes ?? null, orderIndex: i }))
-/** A Vault row as a session row: the pattern and tier the generator would give it, if it is one of the 36. */
-function fromVault(row: Row): Planned {
-  const amount = 'minutes' in row ? { sets: null, reps: null, minutes: row.minutes } : { sets: row.sets, reps: row.reps }
-  return { name: row.name, ...patternOf(row.name), ...amount }
-}
+const rowsOf = (sessionId: string, list: Row[]) =>
+  list.map((x, i) => ({ sessionId, exerciseName: x.name, ...('minutes' in x ? { minutes: x.minutes } : { sets: x.sets, reps: x.reps }), orderIndex: i }))
 /** Keeps completed_count in step with the rows (spec §5). */
 const syncCount = (accountId: string, sessionId: string) =>
   db.update(s)
@@ -64,7 +58,7 @@ const syncCount = (accountId: string, sessionId: string) =>
 
 function toSession(row: typeof s.$inferSelect, exercises: SessionExercise[]): Session {
   return {
-    id: row.id, duration: row.duration, source: row.source, title: row.title,
+    id: row.id, duration: row.duration, source: row.source, title: row.title, focus: row.focus,
     startedAt: row.startedAt.toISOString(), completedAt: null, actualDuration: null,
     exercises: byOrder(exercises),
   }
@@ -80,37 +74,43 @@ export async function getRunning(accountId: string): Promise<Session | null> {
   return row ? toSession(row, exercises) : null
 }
 
-/** Exercise names of the last two workouts (a hand-added visit has none), so a new workout rotates (the generator's own rule). */
+/** Exercise names of the last two workouts (a hand-added visit has none), so a new workout rotates (spec §5.4 rule 5). */
 async function recentNames(accountId: string) {
-  const last = db.select({ id: s.id }).from(s).where(and(eq(s.accountId, accountId), eq(s.source, 'workout'))).orderBy(sql`${s.startedAt} DESC`).limit(2)
+  const last = db.select({ id: s.id }).from(s).where(and(eq(s.accountId, accountId), eq(s.source, 'workout'))).orderBy(desc(s.startedAt)).limit(2)
   return (await oneAs(accountId, db.select({ name: e.exerciseName }).from(e).where(inArray(e.sessionId, last)))).map((r) => r.name)
 }
 
-/** What a session starts with: the vault workout (the user's own, catalog exercises only) or a generated one. */
-async function plan(accountId: string, input: StartInput): Promise<{ duration: number; title: string | null; list: Planned[] } | null> {
+type Planned = { duration: number; title: string | null; focus: Focus; list: Row[] }
+/** What a session starts with: the vault workout (the user's own, catalog exercises only) or a generated one (the
+ *  focus at this length, Settings' sets × 12, away from the last two workouts). */
+async function plan(accountId: string, input: StartInput): Promise<Planned | null> {
   if ('minutes' in input) {
-    return { duration: input.minutes, title: null, list: generateWorkout({ duration: input.minutes, recentExercises: await recentNames(accountId), stations: input.stations }) }
+    const [{ defaultSets }, recent] = await Promise.all([getSettings(accountId), recentNames(accountId)])
+    const list = toRows(generate(input.focus, input.minutes, defaultSets, input.stations, recent), defaultSets)
+    return { duration: input.minutes, title: null, focus: input.focus, list }
   }
   // Read through the catalog (vault.ts) as shown at this moment: a workout that is not the user's, or holds no usable
   // exercise, starts nothing; a built routine's length is its total (A1.5, "Starting a session from the Vault"), at most
   // 3 hours: a routine saved within the limit can read past it once Sets per exercise goes up, and the forgotten-End
-  // rule must still close the session 3 hours in (Gate 2 review I1)
+  // rule must still close the session 3 hours in (Gate 2 review I1). Its focus comes from its exercises (§5.5)
   const vault = await getVaultWorkout(accountId, input.vaultId)
-  return vault?.exercises.length ? { duration: Math.min(vault.minutes, MAX_TOTAL), title: vault.name, list: vault.exercises.map(fromVault) } : null
+  if (!vault?.exercises.length) return null
+  return { duration: Math.min(vault.minutes, MAX_TOTAL), title: vault.name, focus: focusOf(vault.exercises.map((x) => x.name)), list: vault.exercises }
 }
 
 /**
  * Starts a session (the check-in). A running one is returned instead of starting a second; the one-running index
- * settles a double tap or two devices. Returns null for a vault workout that is not the user's.
+ * settles a double tap or two devices. Returns null for a vault workout that is not the user's, or a workout the gym
+ * can draw nothing for.
  */
 export async function startSession(accountId: string, input: StartInput): Promise<Session | null> {
   const [current, planned] = await Promise.all([getRunning(accountId), plan(accountId, input)])
   if (current) return current
-  if (!planned) return null
+  if (!planned?.list.length) return null // nothing the gym can do: start nothing (an empty insert would fail)
   const id = crypto.randomUUID()
   try {
     const [[row], exercises] = await asAccount(accountId, [
-      db.insert(s).values({ id, accountId, duration: planned.duration, title: planned.title, exerciseCount: planned.list.length }).returning(),
+      db.insert(s).values({ id, accountId, duration: planned.duration, title: planned.title, focus: planned.focus, exerciseCount: planned.list.length }).returning(),
       db.insert(e).values(rowsOf(id, planned.list)).returning(EXERCISE),
     ])
     return toSession(row, exercises)
@@ -120,6 +120,21 @@ export async function startSession(accountId: string, input: StartInput): Promis
     if ((cause?.code ?? code) !== '23505') throw err
     return getRunning(accountId)
   }
+}
+
+/** What Train opens on (spec §4.1, tenet 36): the last session started (a hand-added visit is not one); a routine's
+ *  (it has a title) → Custom; a generated one → its length. The focus row opens on the last generated session's focus,
+ *  also after a Custom visit (Gate 2 review C1). A new account: 45, Full body. One round trip. */
+export type LastStart = { kind: 'custom'; focus: Focus } | { kind: 'length'; minutes: Duration; focus: Focus }
+export async function lastStart(accountId: string): Promise<LastStart> {
+  const started = and(eq(s.accountId, accountId), eq(s.source, 'workout'))
+  const [[last], [generatedLast]] = await asAccount(accountId, [
+    db.select({ title: s.title, duration: s.duration }).from(s).where(started).orderBy(desc(s.startedAt)).limit(1),
+    db.select({ focus: s.focus }).from(s).where(and(started, isNull(s.title))).orderBy(desc(s.startedAt)).limit(1),
+  ])
+  const focus = generatedLast?.focus ?? 'full-body'
+  if (last?.title) return { kind: 'custom', focus }
+  return { kind: 'length', minutes: last ? toDuration(last.duration) : 45, focus }
 }
 
 /**
@@ -148,8 +163,8 @@ export type ExerciseChange = { completed: boolean } | { swapTo: string }
 
 /**
  * Ticks or swaps one exercise of the user's running session. A swap names its replacement (the phone picks it, so a
- * swap made offline shows at once); it must be one of swapCandidates at the selected gym, and the row keeps its
- * sets × reps or minutes.
+ * swap made offline shows at once); it must be one of swapCandidates in the session's focus at the selected gym, and
+ * the row keeps its sets × reps or minutes.
  * Returns 'invalid' for a bad swap, null when the session or row is not the user's running one.
  */
 export async function changeExercise(accountId: string, sessionId: string, exerciseId: string, change: ExerciseChange, stations: readonly Station[]): Promise<SessionExercise | 'invalid' | null> {
@@ -157,15 +172,15 @@ export async function changeExercise(accountId: string, sessionId: string, exerc
   if ('completed' in change) set = { completed: change.completed, completedAt: change.completed ? sql`now()` : null }
   else {
     const rows = await oneAs(accountId, db
-      .select({ id: e.id, name: e.exerciseName })
+      .select({ id: e.id, name: e.exerciseName, focus: s.focus })
       .from(e)
       .innerJoin(s, eq(s.id, e.sessionId))
       .where(and(eq(e.sessionId, sessionId), running(accountId))))
     const current = rows.find((r) => r.id === exerciseId)
     if (!current) return null
-    const to = swapCandidates(current.name, rows.map((r) => r.name), stations).find((c) => c.name === change.swapTo)
+    const to = swapCandidates(current.name, rows.map((r) => r.name), current.focus, stations).find((c) => c.name === change.swapTo)
     if (!to) return 'invalid'
-    set = { exerciseName: to.name, ...patternOf(to.name), completed: false, completedAt: null }
+    set = { exerciseName: to.name, completed: false, completedAt: null }
   }
   const owned = sql`EXISTS (SELECT 1 FROM ${s} WHERE ${s.id} = ${sessionId} AND ${s.accountId} = ${accountId} AND ${s.completedAt} IS NULL)`
   const [[updated]] = await asAccount(accountId, [
@@ -175,20 +190,23 @@ export async function changeExercise(accountId: string, sessionId: string, exerc
   return updated ?? null
 }
 
-/** New exercises for the same length from the selected gym's stations; ticks reset (spec 4.3). Null when the session
- *  is not the user's running one. */
+/** A new workout in the session's focus (Full body before Spec update 6) and length from the selected gym's stations;
+ *  ticks reset (spec 4.3, §5.5). Null when the session is not the user's running one. */
 export async function shuffleSession(accountId: string, sessionId: string, stations: readonly Station[]): Promise<SessionExercise[] | null> {
-  const [[session], recent] = await Promise.all([
-    oneAs(accountId, db.select({ duration: s.duration }).from(s).where(and(mine(accountId, sessionId), isNull(s.completedAt)))),
+  const [[session], { defaultSets }, recent] = await Promise.all([
+    oneAs(accountId, db.select({ duration: s.duration, focus: s.focus }).from(s).where(and(mine(accountId, sessionId), isNull(s.completedAt)))),
+    getSettings(accountId),
     recentNames(accountId),
   ])
   if (!session) return null
-  const duration: Duration = session.duration <= 30 ? 30 : session.duration <= 45 ? 45 : 60
-  const list = generateWorkout({ duration, recentExercises: recent, stations })
+  const focus = session.focus ?? 'full-body'
+  const list = toRows(generate(focus, toDuration(session.duration), defaultSets, stations, recent), defaultSets)
+  if (!list.length) return null // nothing the gym can do in this focus: the session stays as it is
   const [, exercises] = await asAccount(accountId, [
     db.delete(e).where(eq(e.sessionId, sessionId)),
     db.insert(e).values(rowsOf(sessionId, list)).returning(EXERCISE),
-    db.update(s).set({ exerciseCount: list.length, completedCount: 0, title: null }).where(eq(s.id, sessionId)), // generated now, not the Vault's
+    // generated now, not the Vault's: no title; the focus is kept (an old session's becomes Full body)
+    db.update(s).set({ exerciseCount: list.length, completedCount: 0, title: null, focus }).where(eq(s.id, sessionId)),
   ])
   return byOrder(exercises)
 }

@@ -11,6 +11,8 @@ import { Row } from '@/components/ui/Row'
 import { HeroTile } from '@/components/ui/Tile'
 import { Screen } from '@/components/shell/Screen'
 import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
+import { FOCUS_OPTIONS, type Focus } from '@/lib/focus'
+import type { LastStart } from '@/lib/sessions'
 import { api, OFFLINE } from '@/lib/api-client'
 import { formatDay, formatMonth, plural } from '@/lib/time'
 import type { LastSession } from '@/lib/visits'
@@ -19,18 +21,24 @@ import type { LastSession } from '@/lib/visits'
 const LENGTHS = [...DURATION_OPTIONS, { value: 'custom' as const, label: 'Custom' }]
 
 /**
- * Train (spec 4.2, A1.4.5): this month's visits, the length picker, START SESSION (the check-in), the last session.
- * Custom starts the default workout of the Vault, read on the server with the rest; with none it leads to the builder.
+ * Train (spec 4.2, A1.4.5; Spec update 6 §4.1): this month's visits, the length picker, the focus, START SESSION (the
+ * check-in), the last session. It opens on the last start (Custom, or its length and focus). Custom starts the default
+ * workout of the Vault, read on the server with the rest; with none it leads to the builder; the focus does not apply
+ * to it. Kettlebell shows only at a gym with kettlebells.
  */
-export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes, custom }: {
+export function TrainScreen({ month, monthVisits, lastSession, start: last, focuses: allowed, custom }: {
   month: string
   monthVisits: number
   lastSession: LastSession | null
-  defaultMinutes: Duration
+  start: LastStart
+  /** The focuses the selected gym can start (focusesAt) */
+  focuses: Focus[]
   custom: { id: string; name: string; minutes: number } | null
 }) {
   const router = useRouter()
-  const [length, setLength] = useState<Duration | 'custom'>(defaultMinutes)
+  const [length, setLength] = useState<Duration | 'custom'>(last.kind === 'custom' ? 'custom' : last.minutes)
+  const focuses = FOCUS_OPTIONS.filter((o) => allowed.includes(o.value))
+  const [focus, setFocus] = useState<Focus>(allowed.includes(last.focus) ? last.focus : 'full-body')
   const [starting, setStarting] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -38,7 +46,7 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes, c
     setStarting(true)
     setFailed(false)
     try {
-      const res = await api('/api/session', 'POST', length === 'custom' ? { vaultId: custom?.id } : { minutes: length })
+      const res = await api('/api/session', 'POST', length === 'custom' ? { vaultId: custom?.id } : { minutes: length, focus })
       if (res.ok) return router.replace('/workout') // stays "Starting…" until Session opens; Back never returns here mid-session
       if (res.status === 404) router.refresh() // the default went on another device: read it again (A1.8)
     } catch {}
@@ -56,6 +64,7 @@ export function TrainScreen({ month, monthVisits, lastSession, defaultMinutes, c
 
         <div className="grid content-start gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:on-surface lg:rounded-tile lg:bg-surface lg:p-tile-wide">
           <Segmented label="Workout length" name="length" options={LENGTHS} value={length} onChange={setLength} />
+          {length !== 'custom' && <Segmented label="Workout focus" name="focus" options={focuses} value={focus} onChange={setFocus} />}
           {length === 'custom' && (
             <p className="text-center text-body text-muted tabular-nums wrap-anywhere">
               {custom ? `${custom.name} · ${custom.minutes} min` : 'No routine yet.'}

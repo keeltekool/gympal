@@ -75,11 +75,14 @@ export const workoutSessions = pgTable(
     completedCount: integer('completed_count').notNull().default(0),
     source: text('source', { enum: ['workout', 'manual'] }).notNull().default('workout'),
     title: text('title'),
+    /** Spec update 6 (0009): the focus a generated session draws from, or a routine's derived one; null before it and for hand-added visits */
+    focus: text('focus', { enum: ['full-body', 'upper', 'lower', 'kettlebell'] }),
   },
   (t) => [
     index('workout_sessions_account_started_idx').on(t.accountId, t.startedAt),
     uniqueIndex('workout_sessions_account_one_running_idx').on(t.accountId).where(sql`completed_at IS NULL`),
     check('workout_sessions_source_check', sql`${t.source} IN ('workout', 'manual')`),
+    check('workout_sessions_focus_check', sql`${t.focus} IN ('full-body', 'upper', 'lower', 'kettlebell')`),
   ],
 )
 

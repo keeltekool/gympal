@@ -7,6 +7,7 @@ import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Sheet } from '@/components/ui/Sheet'
 import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
+import { titleOf } from '@/lib/focus'
 import { rowLabel } from '@/lib/routine'
 import { formatDay } from '@/lib/time'
 import type { DayDetail } from '@/lib/visits'
@@ -96,7 +97,7 @@ export function DaySheet({ day, visit, loaded, open, onClose, onChanged }: {
                 return (
                   <section key={i} className="mt-4">
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="min-w-0 text-body font-bold">{x.title ?? `Full body · ${x.duration} min`}</h3>
+                      <h3 className="min-w-0 text-body font-bold">{x.title ?? titleOf(x.focus, x.duration)}</h3>
                       <p className="shrink-0 text-small text-muted tabular-nums">
                         {multi && `${x.minutes} min · `}{done} of {x.exercises.length} done
                       </p>

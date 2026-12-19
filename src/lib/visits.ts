@@ -4,6 +4,7 @@ import { asAccount, db, lockAccount, oneAs } from '@/db'
 import { accounts, workoutExercises as e, workoutSessions as s } from '@/db/schema'
 import { MIN_SECONDS } from './session-clock'
 import { summarize, type Membership, type Summary, type VisitDay } from './summary'
+import type { Focus } from './focus'
 import { addDays, addMonths, dayOf, today, TZ } from './time'
 
 // The zone as a literal, not a parameter: the same expression in SELECT DISTINCT and ORDER BY (or GROUP BY) must
@@ -77,6 +78,8 @@ const countedOn = (accountId: string, day: string) => and(eq(s.accountId, accoun
 export type DaySession = {
   source: 'workout' | 'manual'
   title: string | null
+  /** A generated session's focus (Spec update 6); null before it: Full body */
+  focus: Focus | null
   duration: number
   minutes: number
   exercises: { exerciseName: string; sets: number | null; reps: number | null; minutes: number | null; completed: boolean }[]
@@ -87,7 +90,7 @@ export type DayDetail = { date: string; visit: boolean; minutes: number; source:
 export async function dayDetail(accountId: string, day: string): Promise<DayDetail> {
   const [, rows, exercises] = await asAccount(accountId, [
     closeStale(accountId),
-    db.select({ id: s.id, source: s.source, title: s.title, duration: s.duration, seconds: SECONDS })
+    db.select({ id: s.id, source: s.source, title: s.title, focus: s.focus, duration: s.duration, seconds: SECONDS })
       .from(s).where(countedOn(accountId, day)).orderBy(asc(s.startedAt)),
     db.select({ sessionId: e.sessionId, exerciseName: e.exerciseName, sets: e.sets, reps: e.reps, minutes: e.minutes, completed: e.completed })
       .from(e).where(inArray(e.sessionId, db.select({ id: s.id }).from(s).where(countedOn(accountId, day)))).orderBy(asc(e.orderIndex)),
@@ -99,7 +102,7 @@ export async function dayDetail(accountId: string, day: string): Promise<DayDeta
     minutes: Math.floor(seconds / 60),
     source: rows.length ? (rows.every((r) => r.source === 'manual') ? 'manual' : 'workout') : null,
     sessions: rows.map((r) => ({
-      source: r.source, title: r.title, duration: r.duration, minutes: Math.floor(r.seconds / 60),
+      source: r.source, title: r.title, focus: r.focus, duration: r.duration, minutes: Math.floor(r.seconds / 60),
       exercises: exercises.filter((x) => x.sessionId === r.id),
     })),
   }

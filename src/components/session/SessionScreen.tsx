@@ -14,7 +14,8 @@ import { api, OFFLINE } from '@/lib/api-client'
 import { VAULT_FULL } from '@/lib/routine'
 import type { Session, SessionExercise } from '@/lib/sessions'
 import type { Station } from '@/lib/gyms/stations'
-import { pickSwapExercise, swapCandidates } from '@/lib/workout-generator'
+import { titleOf } from '@/lib/focus'
+import { pickSwapExercise, swapCandidates } from '@/lib/generator'
 import { EndSheet } from './EndSheet'
 import { SessionClock } from './SessionClock'
 import { ExerciseCard } from './ExerciseCard'
@@ -22,7 +23,7 @@ import { ExerciseCard } from './ExerciseCard'
 const allDone = (s: Session) => s.exercises.every((x) => x.completed)
 
 /** The running visit (spec 4.3): clock, workout, End. Every change shows at once, is kept on the phone and sent. Swap
- *  draws from the selected gym's `stations` (Spec update 5, 4.5). */
+ *  draws from the selected gym's `stations` (Spec update 5, 4.5) inside the session's focus (Spec update 6, §5.6). */
 export function SessionScreen({ initial, stations }: { initial: Session; stations: readonly Station[] }) {
   const router = useRouter()
   const [session, setSession] = useState(initial)
@@ -126,9 +127,9 @@ export function SessionScreen({ initial, stations }: { initial: Session; station
   }
 
   const names = session.exercises.map((x) => x.exerciseName)
-  const canSwap = (x: SessionExercise) => swapCandidates(x.exerciseName, names, stations).length > 0
+  const canSwap = (x: SessionExercise) => swapCandidates(x.exerciseName, names, session.focus, stations).length > 0
   function swap(x: SessionExercise) {
-    const to = pickSwapExercise(x.exerciseName, names, stations)
+    const to = pickSwapExercise(x.exerciseName, names, session.focus, stations)
     if (to) change({ exerciseId: x.id, swapTo: to.name })
   }
 
@@ -181,7 +182,7 @@ export function SessionScreen({ initial, stations }: { initial: Session; station
     setEnding(false)
   }
 
-  const title = session.title ?? `Full body · ${session.duration} min`
+  const title = session.title ?? titleOf(session.focus, session.duration)
   const done = session.exercises.filter((x) => x.completed).length
   const total = session.exercises.length
   const nextIndex = session.exercises.findIndex((x) => !x.completed)

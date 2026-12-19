@@ -14,7 +14,6 @@ import { Tile, tileClass } from '@/components/ui/Tile'
 import { clearLocal } from '@/lib/active-session'
 import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
-import { DURATION_OPTIONS } from '@/lib/durations'
 import { formatEuros, membershipPeriod } from '@/lib/membership'
 import { SETS_OPTIONS } from '@/lib/routine'
 import type { Settings } from '@/lib/settings'
@@ -26,13 +25,13 @@ import { MembershipSheet } from './MembershipSheet'
 const heading = 'text-small font-bold text-muted'
 const SETS = SETS_OPTIONS.map((value) => ({ value, label: String(value) }))
 /** The settings saved on tap. */
-type Choice = 'defaultDuration' | 'defaultSets'
+type Choice = 'defaultSets'
 /** The Delete account sheet: open, its delete running, its failed answer's line. */
 type DeleteSheet = { open: boolean; working: boolean; error?: string }
 /** A sign-in that came back as another account (plan Task 2.2; the owner's yes, 12 Dec 2026). */
 const OTHER_ACCOUNT = 'That was another account. Nothing was deleted.'
 
-/** Settings (spec 4.10): default length (saved on tap), the membership tile and its sheet, the gym tile (Spec update 5,
+/** Settings (spec 4.10): sets per exercise (saved on tap), the membership tile and its sheet, the gym tile (Spec update 5,
  *  4.1: the selected gym, opening the gym list), the account (4.6: sign out, delete). */
 export function SettingsScreen({ settings: initial, gym, email, userId }: {
   settings: Settings
@@ -127,7 +126,6 @@ export function SettingsScreen({ settings: initial, gym, email, userId }: {
 
   return (
     <Screen title="Settings" className="grid content-start gap-3 lg:grid-cols-2 lg:gap-4">
-      {choice('defaultDuration', 'Default length', DURATION_OPTIONS)}
       {choice('defaultSets', 'Sets per exercise', SETS)}
 
       <Tile>

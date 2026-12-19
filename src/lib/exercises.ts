@@ -3,12 +3,6 @@ export type Pattern =
   | 'squat' | 'lunge' | 'hinge' | 'horizontal-push' | 'vertical-push' | 'horizontal-pull' | 'vertical-pull' | 'arms' | 'core'
   | 'combination' | 'cardio'
 
-/** The old Train generator's patterns and tiers (Phase 2 deletes them). */
-export type MovementPattern = 'squat' | 'hinge' | 'push' | 'pull' | 'core' | 'lunge'
-export type Tier = 'A' | 'B' | 'C'
-/** A before B before C: the generator's first choice. */
-export const TIER_ORDER: Record<Tier, number> = { A: 0, B: 1, C: 2 }
-
 /** The library's tabs. */
 export type Tab = 'upper' | 'lower' | 'core' | 'cardio' | 'kettlebell'
 
@@ -16,6 +10,8 @@ export type Tab = 'upper' | 'lower' | 'core' | 'cardio' | 'kettlebell'
 export interface Exercise {
   name: string
   level: string
+  /** compound or isolation: generated workouts use compound only (D10) */
+  mechanic: string
   equipment: string
   primaryMuscles: string[]
   secondaryMuscles: string[]
@@ -24,12 +20,6 @@ export interface Exercise {
   localImages: [string, string]
   pattern: Pattern
   tab: Tab
-}
-
-/** One of the 36 with a movement pattern and a tier: what the old generators and the dice draw from. */
-export interface PatternExercise extends Exercise {
-  movementPattern: MovementPattern
-  tier: Tier
 }
 
 // Image path helper: exercise name → folder name (spaces/special chars → underscores)
@@ -128,7 +118,8 @@ export const PATTERN_OF: Record<string, Pattern> = {
   'Two-Arm Kettlebell Clean and Press': 'combination',
 }
 
-const TAB_OF: Record<Pattern, Tab> = {
+/** The tab a pattern belongs to; an exercise with kettlebells is in Kettlebell whatever its pattern. */
+export const TAB_OF: Record<Pattern, Tab> = {
   squat: 'lower', lunge: 'lower', hinge: 'lower',
   'horizontal-push': 'upper', 'vertical-push': 'upper', 'horizontal-pull': 'upper', 'vertical-pull': 'upper', arms: 'upper',
   core: 'core', combination: 'kettlebell', cardio: 'cardio',
@@ -154,71 +145,3 @@ export function getExerciseByName(name: string): Exercise | undefined {
 
 /** Cardio counts minutes; everything else sets × reps (spec A1.2, tenet 11). */
 export const isCardio = (e: { tab: Tab }) => e.tab === 'cardio'
-
-// The old Train generator's 36 with their old pattern and tier (Phase 2 of the focus build deletes them with
-// workout-generator.ts).
-const catalogData: Array<{
-  name: string
-  movementPattern: MovementPattern
-  tier: Tier
-}> = [
-  // === A-TIER (best compounds — dominate ~2/3 sessions) ===
-  { name: 'Barbell Squat', movementPattern: 'squat', tier: 'A' },
-  { name: 'Barbell Deadlift', movementPattern: 'hinge', tier: 'A' },
-  { name: 'Romanian Deadlift', movementPattern: 'hinge', tier: 'A' },
-  { name: 'Barbell Bench Press - Medium Grip', movementPattern: 'push', tier: 'A' },
-  { name: 'Barbell Shoulder Press', movementPattern: 'push', tier: 'A' },
-  { name: 'Bent Over Barbell Row', movementPattern: 'pull', tier: 'A' },
-
-  // === B-TIER (strong alternatives) ===
-  { name: 'Goblet Squat', movementPattern: 'squat', tier: 'B' },
-  { name: 'Leg Press', movementPattern: 'squat', tier: 'B' },
-  { name: 'Stiff-Legged Barbell Deadlift', movementPattern: 'hinge', tier: 'B' },
-  { name: 'Barbell Hip Thrust', movementPattern: 'hinge', tier: 'B' },
-  { name: 'Dumbbell Bench Press', movementPattern: 'push', tier: 'B' },
-  { name: 'Dumbbell Shoulder Press', movementPattern: 'push', tier: 'B' },
-  { name: 'Dips - Triceps Version', movementPattern: 'push', tier: 'B' },
-  { name: 'Bent Over Two-Dumbbell Row', movementPattern: 'pull', tier: 'B' },
-  { name: 'Wide-Grip Lat Pulldown', movementPattern: 'pull', tier: 'B' },
-  { name: 'Seated Cable Rows', movementPattern: 'pull', tier: 'B' },
-  { name: 'Dumbbell Lunges', movementPattern: 'lunge', tier: 'B' },
-  { name: 'Barbell Lunge', movementPattern: 'lunge', tier: 'B' },
-  { name: 'Barbell Walking Lunge', movementPattern: 'lunge', tier: 'B' },
-  { name: 'Plank', movementPattern: 'core', tier: 'B' },
-  { name: 'Russian Twist', movementPattern: 'core', tier: 'B' },
-
-  // === C-TIER (variety / accessories) ===
-  { name: 'Barbell Glute Bridge', movementPattern: 'hinge', tier: 'C' },
-  { name: 'One-Arm Kettlebell Swings', movementPattern: 'hinge', tier: 'C' },
-  { name: 'Barbell Step Ups', movementPattern: 'lunge', tier: 'C' },
-  { name: 'Dumbbell Step Ups', movementPattern: 'lunge', tier: 'C' },
-  { name: 'Machine Bench Press', movementPattern: 'push', tier: 'C' },
-  { name: 'Decline Push-Up', movementPattern: 'push', tier: 'C' },
-  { name: 'Push-Ups With Feet Elevated', movementPattern: 'push', tier: 'C' },
-  { name: 'Pushups', movementPattern: 'push', tier: 'C' },
-  { name: 'Incline Push-Up', movementPattern: 'push', tier: 'C' },
-  { name: 'Kettlebell Thruster', movementPattern: 'push', tier: 'C' },
-  { name: 'Close-Grip Front Lat Pulldown', movementPattern: 'pull', tier: 'C' },
-  { name: 'Alternating Renegade Row', movementPattern: 'pull', tier: 'C' },
-  { name: 'Mountain Climbers', movementPattern: 'core', tier: 'C' },
-  { name: 'Bench Dips', movementPattern: 'push', tier: 'C' },
-  { name: 'Push-Ups - Close Triceps Position', movementPattern: 'push', tier: 'C' },
-]
-
-/** The 36 the old generators and the dice draw from, A tier first. */
-export const patternExercises: PatternExercise[] = catalogData.map(({ name, movementPattern, tier }) => ({ ...byName.get(name)!, movementPattern, tier }))
-
-export function getExercisesByPattern(pattern: MovementPattern): PatternExercise[] {
-  return patternExercises.filter(e => e.movementPattern === pattern)
-}
-
-/** The pattern and tier a session row stores: the generator's for one of the 36, none for any other (spec A1.5). */
-export function patternOf(name: string): { movementPattern: MovementPattern | null; tier: Tier | null } {
-  const p = getPatternExercise(name)
-  return { movementPattern: p?.movementPattern ?? null, tier: p?.tier ?? null }
-}
-
-/** One a session or the Vault may hold: it has the pattern and tier their rows store. */
-export function getPatternExercise(name: string): PatternExercise | undefined {
-  return patternExercises.find(e => e.name === name)
-}

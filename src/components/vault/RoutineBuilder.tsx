@@ -18,7 +18,8 @@ import { Segmented } from '@/components/ui/Segmented'
 import { Tile } from '@/components/ui/Tile'
 import { ValueChip } from '@/components/ui/ValueChip'
 import { api, OFFLINE } from '@/lib/api-client'
-import { createAutomatic } from '@/lib/automatic'
+import { titleOf } from '@/lib/focus'
+import { generate } from '@/lib/generator'
 import type { Station } from '@/lib/gyms/stations'
 import { cn } from '@/lib/cn'
 import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
@@ -28,7 +29,7 @@ import { plural } from '@/lib/time'
 import type { VaultWorkout } from '@/lib/vault'
 
 /** The name Create automatically fills in (the way Save to Vault names a session's workout). */
-const fullBody = (length: number | null) => (length ? `Full body · ${length} min` : '')
+const fullBody = (length: number | null) => (length ? titleOf('full-body', length) : '')
 const toItem = (row: Row): Item => ('minutes' in row ? { name: row.name, minutes: row.minutes } : { name: row.name })
 
 /**
@@ -134,7 +135,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
   function create(next: Duration, previous?: Item[]) {
     setFailed(null)
     setLength(next)
-    setItems(createAutomatic(next, defaultSets, stations, previous))
+    setItems(generate('full-body', next, defaultSets, stations, previous?.map((x) => x.name)))
     if (name.trim() && name !== fullBody(length)) return
     setName(fullBody(next))
     setNameMissing(false)

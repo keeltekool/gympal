@@ -1,7 +1,7 @@
 // The time rule and limits of a routine (spec A1.5), shared by the server and the builder. Pure: the unit runner
-// cannot load exercises.ts (it imports the catalog JSON), so nothing here imports it.
+// imports nothing from the catalog, so the builder and the server share it cheaply.
 
-/** A set with its rest; the generator's 30 minutes are 5 exercises × 3 sets at this rate. */
+/** A set with its rest; a generated 30 min is 5 min of cardio and 4 exercises × 3 sets at this rate. */
 export const MIN_PER_SET = 2
 /** Reps of a built routine's strength exercise. */
 export const ROUTINE_REPS = 12
