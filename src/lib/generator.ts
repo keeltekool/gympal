@@ -18,7 +18,7 @@ export const strengthCount = (focus: Focus, length: Duration, sets: Sets) =>
 /**
  * A workout of this focus and length as builder items for a gym with these stations: cardio at 5 min, then one
  * compound exercise per slot, none twice. `avoid`: each slot draws outside it while its pool has another (Train's last
- * two workouts; ROLL AGAIN's current list).
+ * two workouts; ROLL AGAIN's current list). No strength exercise drawn: `[]`, never the opener alone (finish review R2).
  */
 export function generate(focus: Focus, length: Duration, sets: Sets, stations: readonly Station[], avoid: readonly string[] = [], random = Math.random): Item[] {
   const { tabs, order } = FOCUSES[focus]
@@ -35,11 +35,15 @@ export function generate(focus: Focus, length: Duration, sets: Sets, stations: r
   const items: Item[] = []
   const cardio = draw(isCardio)
   if (cardio) items.push({ name: cardio, minutes: OPENER_MINUTES })
+  let strength = 0
   for (const pattern of order.slice(0, strengthCount(focus, length, sets))) {
     const name = draw((x) => x.pattern === pattern && x.mechanic === 'compound' && tabs.includes(x.tab))
-    if (name) items.push({ name })
+    if (name) {
+      items.push({ name })
+      strength++
+    }
   }
-  return items.length > (cardio ? 1 : 0) ? items : [] // no strength exercise drawn: no workout, not the opener alone (finish review R2)
+  return strength ? items : []
 }
 
 /**

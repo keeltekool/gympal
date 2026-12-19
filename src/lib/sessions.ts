@@ -200,14 +200,15 @@ export async function shuffleSession(accountId: string, sessionId: string, stati
   ])
   if (!session) return null
   const focus = session.focus ?? 'full-body'
-  const list = toRows(generate(focus, toDuration(session.duration), defaultSets, stations, recent), defaultSets)
-  if (!list.length) return null // nothing the gym can do in this focus: the session stays as it is
+  const length = toDuration(session.duration)
+  const list = toRows(generate(focus, length, defaultSets, stations, recent), defaultSets)
+  if (!list.length) return null // no strength exercise the gym can do in this focus: the session stays as it is
   const [, exercises] = await asAccount(accountId, [
     db.delete(e).where(eq(e.sessionId, sessionId)),
     db.insert(e).values(rowsOf(sessionId, list)).returning(EXERCISE),
     // generated now, not the Vault's: no title; the focus is kept (an old session's becomes Full body)
     // and the length on Train's scale, so the title reads Kettlebell · 30 min, not a routine's 17 min (finish review R3)
-    db.update(s).set({ exerciseCount: list.length, completedCount: 0, title: null, focus, duration: toDuration(session.duration) }).where(eq(s.id, sessionId)),
+    db.update(s).set({ exerciseCount: list.length, completedCount: 0, title: null, focus, duration: length }).where(eq(s.id, sessionId)),
   ])
   return byOrder(exercises)
 }

@@ -711,18 +711,18 @@ const flows = {
     ok(noFocus.status === 200 && noFocus.body?.focus === 'full-body', t('api: a timed start without a focus (the old build) starts Full body (review I1)'), noFocus.body?.focus)
     await clearSessions()
     // A gym without kettlebells (review focus 1): a planted gym with Keila Vesiveski's stations but the kettlebells.
-    // Finish review R1: planted and removed in try/finally, and a crashed run's row removed first
-    await sql`DELETE FROM gyms WHERE slug = 'suite-no-kettlebells'`
+    // Finish review R1: planted and removed in try/finally (cleanup() also drops it at the run's start and end)
     const startedBells = (await call(page, 'POST', '/api/session', { minutes: 45, focus: 'kettlebell' })).body // at Vesiveski, before the move
     const [bare] = await sql`INSERT INTO gyms (slug, kind, name, stations, sort) SELECT 'suite-no-kettlebells', 'generic', 'Suite gym', array_remove(stations, 'kettlebells'), 999
       FROM gyms WHERE slug = 'keila-vesiveski' RETURNING id`
     try {
       await sql`UPDATE accounts SET gym_id = ${bare.id} WHERE id = ${A}`
       // Finish review R2 (red on 13f6629: Shuffle replaced the workout with the cardio opener alone)
-      const rowsBefore = JSON.stringify((await storedRows()).map((x) => x.name))
+      const rowsBefore = (await storedRows()).map((x) => x.name)
       const lonely = await call(page, 'POST', `/api/session/${startedBells?.id}/shuffle`)
-      ok(lonely.status === 404 && JSON.stringify((await storedRows()).map((x) => x.name)) === rowsBefore && JSON.parse(rowsBefore).length === 7,
-        t('api: Shuffle of a Kettlebell session at a gym without kettlebells is refused; the workout stays (finish review R2)'), { status: lonely.status, rows: (await storedRows()).length })
+      const rowsAfter = (await storedRows()).map((x) => x.name)
+      ok(lonely.status === 404 && same(rowsAfter, rowsBefore) && rowsBefore.length === 7,
+        t('api: Shuffle of a Kettlebell session at a gym without kettlebells is refused; the workout stays (finish review R2)'), { status: lonely.status, rows: rowsAfter.length })
       await clearSessions()
       const noBells = await call(page, 'POST', '/api/session', { minutes: 45, focus: 'kettlebell' })
       ok(noBells.status === 400 && (await storedRows()).length === 0, t('api: Kettlebell at a gym without kettlebells → 400, nothing started'), noBells)
