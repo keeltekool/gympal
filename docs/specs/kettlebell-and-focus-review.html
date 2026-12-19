@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>GymPal Focus Review</title>
+<link rel="stylesheet" href="htmlplan.css">
+<script src="htmlplan.js" defer></script>
+<style data-mock-shared>
+.app { font: 400 14px/1.4 Lato, 'Segoe UI', system-ui, sans-serif; color: #14273a; background: #eef1f5; padding: 14px; display: grid; gap: 10px; }
+.seg { display: flex; gap: 4px; background: #fff; border-radius: 999px; padding: 4px; }
+.seg.in { background: #e3e8ef; }
+.seg span { flex: 1; text-align: center; padding: 9px 6px; border-radius: 999px; font-weight: 700; font-size: 13px; color: #5b6b7b; white-space: nowrap; }
+.seg span.on { background: #1a3b59; color: #fff; }
+.seg.fit span { flex: auto; }
+.btn { background: #de1d3d; color: #fff; border-radius: 999px; text-align: center; padding: 14px; font-weight: 700; letter-spacing: .08em; font-size: 13px; }
+.tile { background: #fff; border-radius: 18px; padding: 14px; display: grid; gap: 8px; }
+.h { font-size: 12px; font-weight: 700; color: #5b6b7b; }
+.hero { background: #1a3b59; color: #fff; border-radius: 18px; padding: 14px 16px; }
+.hero b { font-size: 16px; }
+.hero .clock { font-size: 40px; font-weight: 700; text-align: right; }
+.row { background: #fff; border-radius: 16px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
+.ph { width: 40px; height: 40px; border-radius: 10px; background: #b8202f; flex: none; }
+.ph.c { background: #c98b4a; }
+.row small { display: block; color: #5b6b7b; }
+</style>
+<body>
+<header>
+  <h1>Focus and Kettlebell in GymPal</h1>
+  <doc-changes new="24" changed="15" deleted="2"></doc-changes>
+  <details class="thread"><summary>Why · 4 requests</summary>
+    <doc-quote via="prompt" from="the owner">I'm a big kettlebell enthusiast … how would you solve this?</doc-quote>
+    <doc-quote via="prompt" from="the owner">would that automatic screen also allow not only kettlebell but other kinds of bigger work routines, like upper body, lower body only</doc-quote>
+    <doc-quote via="prompt" from="the owner">It would only be allowed if it is in harmony with the existing logic or the existing logic is improved</doc-quote>
+    <doc-quote via="prompt" from="the owner">The UI needs to stay clean and fucking logical, so we do everything by the book.</doc-quote>
+  </details>
+</header>
+<main>
+<doc-plan>
+
+  <doc-claim>
+    <p>Train builds a workout from the length and one of four focuses.</p>
+    <doc-mock frame="none" w="380" caption="The approved mock v1 shows every screen at 375 and 1440."><template>
+<div class="app">
+  <div class="seg"><span>30 min</span><span class="on">45 min</span><span>60 min</span><span>Custom</span></div>
+  <div class="seg" data-ref="focus"><span>Full body</span><span>Upper</span><span>Lower</span><span class="on">Kettlebell</span></div>
+  <div class="btn">START SESSION</div>
+</div></template>
+      <doc-pin ref="focus" anchor="br" title="New row">On Custom this row goes away.</doc-pin>
+    </doc-mock>
+
+    <doc-claim>
+      <p>One function builds every automatic workout, for every focus.</p>
+      <doc-code title="src/lib/generator.ts · sketch" lang="ts">
+<script type="text/plain">
+type Focus = 'full-body' | 'upper' | 'lower' | 'kettlebell'
+export const FOCUSES: Record<Focus, { tabs: Tab[]; order: Pattern[] }> = {
+  'full-body': { tabs: ['upper', 'lower', 'core', 'kettlebell'], order: FULL_BODY_19 },
+  upper: { tabs: ['upper', 'kettlebell'], order: UPPER_19 },
+  lower: { tabs: ['lower', 'core', 'kettlebell'], order: LOWER_19 },
+  kettlebell: { tabs: ['kettlebell'], order: KETTLEBELL_14 },
+}
+// n = min(order.length, floor((length - 5) / (2 * sets)))
+// 5 min of cardio first, then one exercise per slot: same pattern,
+// in the focus's tabs, at the gym, not in the list, outside `avoid`
+export function generate(focus: Focus, length: Duration, sets: Sets,
+  stations: readonly Station[], avoid: string[], random = Math.random): Item[]
+</script>
+      </doc-code>
+      <doc-ask id="orders">
+        <p>Do the four slot orders in spec §5.4 stay as written?</p>
+        <label><input type="radio" name="orders" value="spec" checked> Yes <small>Full body keeps the Vault's shape of today</small></label>
+        <label><input type="radio" name="orders" value="change"> Change one <small>say which in a comment</small></label>
+      </doc-ask>
+      <doc-claim at="src/lib/automatic.ts:111">
+        <p><b>automatic.ts:111</b> · createAutomatic() becomes generate()</p>
+        <doc-code src="src/lib/automatic.ts" lines="111-132"></doc-code>
+      </doc-claim>
+      <doc-claim at="src/lib/workout-generator.ts:66">
+        <p><b>workout-generator.ts:66</b> · generateWorkout() goes</p>
+        <doc-code src="src/lib/workout-generator.ts" lines="66-81"></doc-code>
+      </doc-claim>
+    </doc-claim>
+
+    <doc-claim>
+      <p>Every generated slot takes a compound exercise. Isolation exercises stay for routines.</p>
+      <doc-code title="generator.ts · sketch" lang="ts" caption="Your rule of 19 Dec: no isolated exercises in any focus.">
+<script type="text/plain">
+// the catalog's own field: 'compound' | 'isolation'
+const pool = PATTERN_POOL[slot].filter((x) => mechanicOf(x) === 'compound')
+// no 'arms' slot in any order: curls and triceps work only by hand
+// out: Plank, Butterfly, Side Lateral Raise, Leg Extensions, … 18 in all
+</script>
+      </doc-code>
+    </doc-claim>
+
+    <doc-claim>
+      <p>Train opens on the last start, so Settings loses Default length.</p>
+      <doc-calls title="What Train opens on" caption="The last session replaces the Settings value.">
+<script type="text/plain">
+~ TrainPage()                                       @ src/app/(main)/(app)/train/page.tsx:12
++   **lastStart(accountId)**                         @ src/lib/sessions.ts:84   -- a title → Custom; else its length and focus
+-   getSettings().defaultDuration                   @ src/lib/settings.ts:27
+~ <TrainScreen/>                                    @ src/components/train/TrainScreen.tsx:33
++   <Segmented label="Workout focus"/>              @ src/components/train/TrainScreen.tsx:56
+~ <SettingsScreen/>                                 @ src/components/settings/SettingsScreen.tsx:130
+-   choice('defaultDuration', 'Default length')     @ src/components/settings/SettingsScreen.tsx:130
+</script>
+      </doc-calls>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>A session keeps its focus for the title, the dice and SHUFFLE.</p>
+    <doc-mock frame="none" w="380"><template>
+<div class="app">
+  <div class="hero" data-ref="title"><b>Kettlebell · 45 min</b><div class="clock">32:59</div></div>
+  <div class="row"><div class="ph"></div><div>Two-Arm Kettlebell Swings<small>3 × 12 · Kettlebells</small></div></div>
+  <div class="row"><div class="ph"></div><div>Goblet Squat<small>3 × 12 · Kettlebells</small></div></div>
+</div></template>
+      <doc-pin ref="title" anchor="tr" title="The focus in the title">Progress shows the same title.</doc-pin>
+    </doc-mock>
+
+    <doc-claim>
+      <p>A routine session gets its focus from its exercises.</p>
+      <doc-code title="sessions.ts · sketch" lang="ts">
+<script type="text/plain">
+function focusOf(names: string[]): Focus {
+  const strength = names.filter((n) => !isCardio(n))
+  if (strength.length && strength.every(isKettlebell)) return 'kettlebell'
+  if (strength.length && strength.every((n) => UPPER.has(patternOf(n)))) return 'upper'
+  if (strength.length && strength.every((n) => LOWER_OR_CORE.has(patternOf(n)))) return 'lower'
+  return 'full-body'
+}
+</script>
+      </doc-code>
+      <doc-ask id="routinefocus">
+        <p>What focus does a session from a routine get?</p>
+        <label><input type="radio" name="routinefocus" value="derived" checked> From its exercises <small>a kettlebell routine's dice stays kettlebell</small></label>
+        <label><input type="radio" name="routinefocus" value="full"> Always Full body <small>the dice on a swing can offer a barbell hinge</small></label>
+      </doc-ask>
+    </doc-claim>
+
+    <doc-claim>
+      <p>The dice offers the same pattern inside the session's focus.</p>
+      <doc-calls title="Swap and SHUFFLE" caption="Two old swap rules become one rule.">
+<script type="text/plain">
+~ swapCandidates(name, session, stations)           @ src/lib/workout-generator.ts:88   -- moves to generator.ts
++   samePattern(name) && inFocus(session.focus)
+-   getExercisesByPattern(pattern)                  -- the 36 only
+-   primaryMuscles[0] === current                   -- the other 32
+~ shuffleSession(accountId, sessionId, stations)    @ src/lib/sessions.ts:180
++   generate(session.focus, duration, sets, …)
+-   generateWorkout({ duration, … })
+~ <SessionScreen/>                                  @ src/components/session/SessionScreen.tsx:184   -- title from the focus
+</script>
+      </doc-calls>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The Vault's Automatic builds a routine in any of the four focuses.</p>
+    <doc-mock frame="none" w="380"><template>
+<div class="app">
+  <div class="tile">
+    <div class="h">Focus</div>
+    <div class="seg in fit" data-ref="f"><span>Full body</span><span>Upper</span><span>Lower</span><span class="on">Kettlebell</span></div>
+    <div class="h">Length</div>
+    <div class="seg in"><span>30 min</span><span class="on">45 min</span><span>60 min</span></div>
+  </div>
+</div></template>
+      <doc-pin ref="f" anchor="tr" title="Pills sized to their words">A new fit form of the tabs control.</doc-pin>
+    </doc-mock>
+    <doc-claim>
+      <p>The builder calls the same function with the picked focus.</p>
+      <doc-calls title="The builder" caption="The builder calls the function that Train calls.">
+<script type="text/plain">
+~ create(next, previous)                            @ src/components/vault/RoutineBuilder.tsx:134
++   generate(focus, next, defaultSets, stations, previous)
+-   createAutomatic(next, defaultSets, stations, previous)
++   <Segmented fit label="Focus"/>                  -- above Length, in the one tile
+~ <Segmented/>                                      @ src/components/ui/Segmented.tsx:13   -- new prop fit
+</script>
+      </doc-calls>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim>
+    <p>The library shows 78 exercises in five tabs, Kettlebell last.</p>
+    <doc-mock frame="none" w="380"><template>
+<div class="app">
+  <div class="seg fit"><span>Upper</span><span>Lower</span><span>Core</span><span>Cardio</span><span class="on">Kettlebell</span></div>
+  <div class="row"><div class="ph"></div><div>Two-Arm Kettlebell Swings<small>Kettlebells</small></div></div>
+  <div class="row"><div class="ph"></div><div>One-Arm Kettlebell Swings<small>Kettlebells</small></div></div>
+</div></template></doc-mock>
+    <doc-claim>
+      <p>Each exercise has one pattern, and its tab follows from it.</p>
+      <doc-code title="exercises.ts · sketch" lang="ts">
+<script type="text/plain">
+export type Pattern = 'squat' | 'lunge' | 'hinge' | 'horizontal-push' | 'vertical-push'
+  | 'horizontal-pull' | 'vertical-pull' | 'arms' | 'core' | 'combination' | 'cardio'
+export const PATTERN_OF: Record<string, Pattern> = { 'Barbell Squat': 'squat', /* … 77 more */ }
+export const tabOf = (x: Exercise): Tab =>
+  x.equipment === 'kettlebells' ? 'kettlebell' : TAB_OF_PATTERN[PATTERN_OF[x.name]]
+</script>
+      </doc-code>
+      <doc-claim at="src/components/exercises/ExerciseList.tsx:12">
+        <p><b>ExerciseList.tsx:12</b> · GROUPS gets Kettlebell</p>
+        <doc-code src="src/components/exercises/ExerciseList.tsx" lines="10-24"></doc-code>
+      </doc-claim>
+    </doc-claim>
+  </doc-claim>
+
+  <doc-claim aux="shared">
+    <p>Shared: migration 0009 changes three tables.</p>
+    <doc-schema id="m0009" lang="sql" diff title="drizzle/migrations/0009_focus.sql · sketch" caption="Green is new. Red goes away.">
+<script type="text/plain">
+ ALTER TABLE workout_sessions
++  ADD COLUMN focus text CHECK (focus IN ('full-body', 'upper', 'lower', 'kettlebell'));
+ ALTER TABLE workout_exercises
+-  DROP COLUMN movement_pattern,  -- no screen reads it
+-  DROP COLUMN tier;              -- tiers go
+ ALTER TABLE accounts
+-  DROP COLUMN default_duration;  -- Train reads the last start
+</script>
+    </doc-schema>
+    <doc-ask id="drops">
+      <p>Does the migration drop the three columns that nothing reads?</p>
+      <label><input type="radio" name="drops" value="drop" checked> Yes, drop them <small>no dead columns stay behind</small></label>
+      <label><input type="radio" name="drops" value="keep"> Keep them, unused <small>old rows keep their values</small></label>
+    </doc-ask>
+  </doc-claim>
+
+  <doc-claim aux="scope">
+    <p>Not changing: Custom, routines, Progress, gyms, sign-in.</p>
+    <ul>
+      <li>Custom starts the default routine as saved.</li>
+      <li>Routines store no focus. Manual, EDIT, drag to reorder and the Vault lists stay.</li>
+      <li>Progress, membership, the session clock and END SESSION stay.</li>
+      <li>Gyms and their equipment stay; Kettlebell shows only where the gym has kettlebells.</li>
+      <li>No Core or Cardio focus, no weekly plan, no weights.</li>
+    </ul>
+  </doc-claim>
+
+</doc-plan>
+</main>
+</body></html>
