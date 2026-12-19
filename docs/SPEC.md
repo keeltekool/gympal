@@ -13,6 +13,7 @@
 | Spec update 3 | 8 Dec 2026: the home club page, 10 exercises for its floor, automatic routines and the Vault in two lists |
 | Spec update 4 | 9 Dec 2026: the UI repair and the design system rulebook (DESIGN.md) |
 | Spec update 5 | 11 Dec 2026, confirmed; built 12 Dec 2026: one GymPal per person (accounts, central gyms, deletion). Full text `docs/specs/accounts-and-gyms.md`; its principles and the as-built differences (U5.3) at the end of this file |
+| Spec update 6 | 19 Dec 2026, confirmed and built: one workout engine with a focus (Full body, Upper, Lower, Kettlebell) and a Kettlebell tab of 14. Full text `docs/specs/kettlebell-and-focus.md`; its tenets (31 to 37) and the as-built differences (U6.3) at the end of this file |
 
 This document is self-contained. Read top to bottom; every decision is captured here. Reference screenshots live in `docs/reference/`.
 
@@ -514,7 +515,7 @@ This addendum is self-contained on top of the spec above. A builder with no othe
 10. **A routine is a list, not a programme.** Exercises in the order they were added. No weeks, no days, no supersets, no weights, no per-exercise sets.
 11. **Strength counts sets, cardio counts minutes.** A strength exercise is sets × 12; a cardio exercise is minutes, 5 to 45 in steps of 5. Nothing has both.
 12. **Time is an estimate with one rule.** A set is 2 minutes, cardio is its own minutes, a routine is the sum. The same rule shows the total in the builder, in the Vault, on Train and on the session clock.
-13. **The generator is not touched.** 30, 45 and 60 produce exactly what they produced on 6 Dec 2026, from the same 36 exercises.
+13. **Replaced by tenets 31 and 32 (Spec update 6).** Was: the generator is not touched (30, 45 and 60 from the same 36 exercises). Train's lengths now come from the one generator with a focus.
 14. **New exercises are indistinguishable from old ones.** The owner: "New added exercise have to look and feel exactly the same as existing ones." Same source, same photos, same row, same detail view, the database's own names.
 
 ## A1.3 How it works
@@ -1023,10 +1024,10 @@ Sections `U3.n` mirror the spec's sections. Everything not named here stays as t
 
 ## U3.2 Design tenets (added)
 
-17. **Train is untouched.** 30/45/60 stay the classic generator; Custom stays the Vault's default. The new automatic routines live in the Vault and reach Train only through Custom, like any routine.
+17. **Replaced by tenets 31 and 32 (Spec update 6).** Was: Train is untouched, 30/45/60 stay the classic generator. Train and the Vault's automatic routines now build from the same generator; Custom still starts the Vault's default.
 18. **Only what the floor supports.** An automatic routine uses only exercises whose equipment is at Vesiveski (U3.10). The club page states facts from 24/7's published material and the photos, nothing invented.
 19. **An automatic routine is a routine.** Once made it is edited, saved, made default, started and deleted exactly as a manual one. The only difference is the list it sits in.
-20. **Full body, cardio first.** Every automatic routine is 5 min of cardio, then legs, back of the legs, chest, back, shoulders, core (and more at 60 min), in that order. ROLL AGAIN changes which exercise fills each place, never the plan's shape.
+20. **Replaced by tenet 33 (Spec update 6).** Was: every automatic routine is Full body, cardio first. Every focus still opens with 5 min of cardio; its order of slots is the focus's (spec §5.4). ROLL AGAIN changes which exercise fills each place, never the plan's shape.
 
 Tenet 13 (the generator is not touched) stands: the automatic routine is a separate function used only by the builder.
 
@@ -1448,3 +1449,37 @@ The routines work of 7 to 9 Dec hand-built the Vault's rows and the builder's ba
 - `Your account is deleted.` shows once after a delete. It comes from a flag in the browser tab, not the address, because Clerk puts its sign-in address back after a sign-out; a reload shows the card alone.
 - If the session is gone by the time DELETE ACCOUNT answers, the person goes to sign-in without the line: the app cannot prove the delete there.
 - The Clerk `user.deleted` webhook deletes the account. The delete route also deletes the rows once more after removing the Clerk user.
+
+---
+
+# Spec update 6 (19 Dec 2026): one workout engine with a focus, and the kettlebell section (confirmed and built)
+
+| | |
+|---|---|
+| Status | Confirmed by the owner on 19 Dec 2026 (grill, mock v1 approved, review page); built and live 19 Dec 2026 (`docs/plans/2026-12-19-focus-and-kettlebell.md`: every gate and the Finish) |
+| Full spec | `docs/specs/kettlebell-and-focus.md` (screens, every exercise's pattern, the 14 kettlebell exercises, the generator's orders and counts, flows, decisions). Where it differs from the sections above, it wins; where the build differs from it, U6.3 says how and why |
+
+## U6.1 Design tenets (added; 31 and 32 replace 13 and 17, 33 replaces 20)
+
+31. **One classification.** Every exercise has exactly one movement pattern (§5.2). Its tab follows from it. Nothing else classifies exercises: no tiers, no places, no hand-set groups.
+32. **One generator.** Train's START SESSION, Session's Shuffle, the Vault's Automatic and ROLL AGAIN build from the same rule (§5.4). A focus changes which exercises and in which order, never the rule.
+33. **The tab is the equipment, the pattern is what it trains.** A focus fills its slots by pattern. Full body, Upper and Lower draw from their tabs and from Kettlebell (owner, 19 Dec 2026: "would be possible to mix in kettlebell to these other routines as well, altough they have separate section"); Kettlebell draws from Kettlebell only. Every focus opens with 5 min from Cardio.
+34. **Swap keeps the pattern inside the session's focus.** In a Full body session a kettlebell swing can swap to a Romanian deadlift and back; in a Kettlebell session it stays kettlebell.
+35. **A routine is still a list** (tenet 19 stands). A routine stores no focus; its name says what it is.
+36. **Two taps per visit, for real** (tenet 1). Train opens on what was started last: the length or Custom, and the focus. A normal visit is START and END. Settings' Default length, whose only job was Train's preselected length (and never Custom), goes (owner, 19 Dec 2026: "even me dont understand what the lenght setup under settinfs does").
+37. **The look stays.** Every new control is an existing piece used the existing way (DESIGN.md). Each screen gains at most one control (tenet 9): Train and the builder a focus row, Exercises a tab; Settings loses a tile.
+
+## U6.2 What changes in the principles above
+
+- Tenets 13, 17 and 20 are replaced (marked where they stand). U5.2's first bullet (the generator at its 36) is history: the generator draws from the focus's tabs at the selected gym, compound exercises only.
+- Settings' Default length is gone (tenet 36); Train opens on the last start. A new account opens on 45 and Full body.
+- The library has five tabs: Upper 34, Lower 19, Core 8, Cardio 3, Kettlebell 14 (78). The tab is the equipment for kettlebells, otherwise the pattern's (tenet 33).
+
+## U6.3 As built (19 Dec 2026): where the build differs from the full spec, and why
+
+- **Focus without the catalog.** `Focus`, `FOCUSES`, `FOCUS_OPTIONS`, `isFocus`, `focusesAt` and `titleOf` live in `src/lib/focus.ts`, not in `generator.ts`, so Train, the day sheet and the API route read focuses without loading the library. `generator.ts` imports them.
+- **Train after a Custom visit** opens on Custom, and its focus row (shown when he picks a length) opens on the last *generated* session's focus (Gate 2 review C1; spec §4.1).
+- **An old Train on the phone.** `POST /api/session` with `minutes` and no `focus` starts Full body (a home-screen app still on the old build; Gate 2 review I1). An unknown focus, or one the gym cannot start (`focusesAt`), is 400. A start the gym can draw nothing for is 400; Shuffle then 404.
+- **The builder offers Kettlebell only where the gym has kettlebells**, as Train does (`focusesAt`); the full spec does not say.
+- **Spec §8's `PATCH /api/settings (+ defaultFocus)` was wrong**: there is no default focus setting (§4.1, §5.7). The settings route only stopped accepting `defaultDuration`.
+- **Migrations.** 0009 (`workout_sessions.focus`) reached production on 19 Dec 2026 before its Neon branch run: the branch env file held unquoted Neon URLs, so the scripts fell back to `.env.local`. It was additive and pre-approved, and the owner's counts were identical before and after, so it stayed; STACK.md now requires quoted values and printing the hosts first. 0010 dropped `workout_exercises.movement_pattern`, `tier` and `accounts.default_duration` after the code stopped listing them in `schema.ts` (Drizzle names every column in its inserts, so the schema change shipped before the drop).

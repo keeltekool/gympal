@@ -262,7 +262,7 @@ Same fields as a catalog entry (`name, level, mechanic, equipment, primaryMuscle
 - Tests: the generator (counts, order, tabs per focus, compound only, avoid, no duplicates, gym filter, every focus at every real gym fills its count at 3 and 2 sets), the classification (every catalog exercise exactly one pattern; tab counts 34/19/8/3/14), swap, the session-focus derivation.
 
 ## 8. API routes
-`POST /api/session` (+ `focus`), `POST /api/session/[id]/shuffle` (uses the stored focus), the swap change (server checks §5.6), `PATCH /api/settings` (+ `defaultFocus`). No new route.
+`POST /api/session` (+ `focus`), `POST /api/session/[id]/shuffle` (uses the stored focus), the swap change (server checks §5.6), `PATCH /api/settings` stops accepting `defaultDuration` (there is no default focus: §4.1, §5.7). No new route.
 
 ## 9. Auth and access
 Unchanged. The new columns sit in tables already under row-level security.
