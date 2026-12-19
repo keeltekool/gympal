@@ -9,12 +9,14 @@ import { cn } from './cn'
  * A label may be a node (a count beside a name). `null`: nothing chosen yet. The radios' group name is the component's
  * own, so two copies of one control on a page (in a bar and in the content) never share it.
  */
-export function Segmented<T extends string | number>({ label, name: given, options, value, onChange, className }: {
+export function Segmented<T extends string | number>({ label, name: given, options, value, onChange, fit = false, className }: {
   label: string
   name?: string
   options: readonly { value: T; label: ReactNode }[]
   value: T | null
   onChange: (value: T) => void
+  /** Cells sized to their labels where equal cells cannot hold them (five tabs, a long word on a narrow tile) */
+  fit?: boolean
   className?: string
 }) {
   const own = useId()
@@ -22,7 +24,7 @@ export function Segmented<T extends string | number>({ label, name: given, optio
   return (
     <div role="radiogroup" aria-label={label} className={cn('flex gap-1 rounded-control bg-(--inset) p-1', className)}>
       {options.map((o) => (
-        <label key={String(o.value)} className="relative flex-1 cursor-pointer">
+        <label key={String(o.value)} className={cn('relative cursor-pointer', fit ? 'flex-auto' : 'flex-1')}>
           <input
             type="radio"
             name={name}
@@ -31,7 +33,7 @@ export function Segmented<T extends string | number>({ label, name: given, optio
             onChange={() => onChange(o.value)}
             className="peer sr-only"
           />
-          <span className="flex h-10 items-center justify-center gap-1.5 rounded-control px-2 text-small font-bold whitespace-nowrap text-muted transition-colors peer-checked:bg-navy peer-checked:text-on-navy peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
+          <span className={cn('flex h-10 items-center justify-center gap-1.5 rounded-control text-small font-bold whitespace-nowrap text-muted transition-colors peer-checked:bg-navy peer-checked:text-on-navy peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand', fit ? 'px-1.5' : 'px-2')}>
             {o.label}
           </span>
         </label>

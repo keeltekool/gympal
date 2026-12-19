@@ -11,13 +11,11 @@ import { Tile, tileClass } from '../../components/surfaces'
 import { TABS } from '../page'
 
 const heading = 'text-small font-bold text-muted'
-const LENGTHS = [{ value: 30, label: '30 min' }, { value: 45, label: '45 min' }, { value: 60, label: '60 min' }] as const
 const SETS = [{ value: 1, label: '1' }, { value: 2, label: '2' }, { value: 3, label: '3' }] as const
 
 // Template: settings. Tiles with a small muted heading: a choice saved on tap (Segmented, "Saved" at the right while it
 // shows), a record with a secondary button that opens a Sheet, a link tile with a chevron, the account. Two columns from lg.
 export default function SettingsPage() {
-  const [length, setLength] = useState<30 | 45 | 60>(45)
   const [sets, setSets] = useState<1 | 2 | 3>(3)
   const [saved, setSaved] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
@@ -25,13 +23,6 @@ export default function SettingsPage() {
   return (
     <AppShell tabs={TABS} current="/settings">
       <Screen title="Settings" className="grid content-start gap-3 lg:grid-cols-2 lg:gap-4">
-        <Tile>
-          <div className="flex h-5 items-baseline justify-between">
-            <h2 className={heading}>Default length</h2>
-            {saved === 'length' && <p role="status" className="text-small font-bold text-navy">Saved</p>}
-          </div>
-          <Segmented className="mt-3" label="Default length" name="length" options={LENGTHS} value={length} onChange={(v) => pick('length', () => setLength(v))} />
-        </Tile>
         <Tile>
           <div className="flex h-5 items-baseline justify-between">
             <h2 className={heading}>Sets per item</h2>
@@ -61,8 +52,9 @@ export default function SettingsPage() {
         <Tile>
           <h2 className={heading}>Account</h2>
           <p className="mt-2 text-body-lg wrap-anywhere">name@example.com</p>
-          <div className="mt-4">
+          <div className="mt-4 flex items-center justify-between gap-2">
             <Button variant="secondary">Sign out</Button>
+            <Button variant="danger" bleed="end">Delete account</Button>
           </div>
         </Tile>
 

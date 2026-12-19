@@ -7,11 +7,12 @@ import { Overlay, OverlayBody } from '../../components/overlays'
 import { Photo, Row, Tile } from '../../components/surfaces'
 import { TABS } from '../page'
 
-type Group = 'upper' | 'lower' | 'core' | 'cardio'
-const COUNTS: Record<Group, number> = { upper: 36, lower: 21, core: 8, cardio: 3 }
-const GROUP_TABS = (['upper', 'lower', 'core', 'cardio'] as Group[]).map((g) => ({
+type Group = 'upper' | 'lower' | 'core' | 'cardio' | 'kettlebell'
+const COUNTS: Record<Group, number> = { upper: 34, lower: 19, core: 8, cardio: 3, kettlebell: 14 }
+// Five tabs fit a phone only sized to their words (fit), the counts from lg
+const GROUP_TABS = (['upper', 'lower', 'core', 'cardio', 'kettlebell'] as Group[]).map((g) => ({
   value: g,
-  label: <>{g[0].toUpperCase() + g.slice(1)}<span className="font-normal tabular-nums">{COUNTS[g]}</span></>,
+  label: <>{g[0].toUpperCase() + g.slice(1)}<span className="font-normal tabular-nums max-lg:hidden">{COUNTS[g]}</span></>,
 }))
 const NAMES = ['Barbell Bench Press - Medium Grip', 'Barbell Shoulder Press', 'Bent Over Barbell Row', 'Pullups', 'Incline Dumbbell Press', 'One-Arm Dumbbell Row', 'Side Lateral Raise', 'Hammer Curls', 'Triceps Pushdown']
 const EQUIPMENT = ['Barbell', 'Barbell', 'Barbell', 'Body only', 'Dumbbell', 'Dumbbell', 'Dumbbell', 'Dumbbell', 'Cable']
@@ -28,8 +29,8 @@ export default function LibraryPage() {
     <AppShell tabs={TABS} current="/library">
       <Screen
         title="Library"
-        subtitle={<p className="hidden text-body text-muted lg:block">68 items in the library</p>}
-        bar={<Segmented className="lg:w-md" label="Group" name="group" options={GROUP_TABS} value={group} onChange={setGroup} />}
+        subtitle={<p className="hidden text-body text-muted lg:block">78 items in the library</p>}
+        bar={<Segmented className="lg:w-xl" label="Group" name="group" options={GROUP_TABS} value={group} onChange={setGroup} fit />}
       >
         <ul className="grid gap-2 lg:grid-cols-3 lg:gap-3">
           {rows.map((name, i) => (

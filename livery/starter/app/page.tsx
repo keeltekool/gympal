@@ -22,11 +22,14 @@ const LENGTHS = [
   { value: 60, label: '60 min' },
   { value: 'custom', label: 'Custom' },
 ] as const
+const KINDS = ['Full body', 'Upper', 'Lower', 'Kettlebell'].map((label) => ({ value: label, label }))
 
 // Template: the home screen. The mark in the top bar, a navy hero with one line, the picker and the one primary action
-// (on desktop inside a white tile at the left), the last item as a Row. Two columns from lg.
+// (on desktop inside a white tile at the left), the last item as a Row. Two columns from lg. A second Segmented under
+// the first refines the pick (equal cells, as the first) and hides when the pick does not use it.
 export default function HomePage() {
   const [length, setLength] = useState<(typeof LENGTHS)[number]['value']>(45)
+  const [kind, setKind] = useState('Full body')
   return (
     <AppShell tabs={TABS} current="/">
       <Screen mark title="Home" className="grid gap-3 lg:grid-cols-2 lg:gap-4">
@@ -38,6 +41,7 @@ export default function HomePage() {
 
         <div className="grid content-start gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:on-surface lg:rounded-tile lg:bg-surface lg:p-tile-wide">
           <Segmented label="Length" name="length" options={LENGTHS} value={length} onChange={setLength} />
+          {length !== 'custom' && <Segmented label="Kind" name="kind" options={KINDS} value={kind} onChange={setKind} />}
           {length === 'custom' && <p className="text-center text-body text-muted tabular-nums">Placeholder item · 39 min</p>}
           <Button size="lg" full>Start</Button>
         </div>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Bookmark, ChevronDown, ChevronRight, Dices, GripVertical, RefreshCw } from 'lucide-react'
+import { Bookmark, ChevronDown, ChevronRight, Dices, GripVertical, RefreshCw, X } from 'lucide-react'
 import { ActionRow, Button, Check, IconButton, Tag } from '../../components/actions'
 import { ErrorLine, Field, Segmented } from '../../components/forms'
 import { AppShell, Screen } from '../../components/frame'
@@ -10,6 +10,8 @@ import { BarText, HeroTile, ListRow, Photo, Row, Stat, Tile } from '../../compon
 import { TABS } from '../page'
 
 const LENGTHS = [{ value: 30, label: '30 min' }, { value: 45, label: '45 min' }, { value: 60, label: '60 min' }] as const
+const FIVE = ['Upper', 'Lower', 'Core', 'Cardio', 'Kettlebell'].map((label) => ({ value: label, label }))
+const FOUR = ['Full body', 'Upper', 'Lower', 'Kettlebell'].map((label) => ({ value: label, label }))
 const MODES = [{ value: 'automatic', label: 'Automatic' }, { value: 'manual', label: 'Manual' }] as const
 const MINUTES = [5, 10, 15, 20, 25, 30, 35, 40, 45].map((m) => ({ value: m, label: `${m} min` }))
 
@@ -40,7 +42,7 @@ export default function ComponentsPage() {
   return (
     <AppShell tabs={TABS} current="/components">
       <Screen title="System" bar={<Segmented label="Mode" name="system-mode" options={MODES} value={mode} onChange={setMode} />} className="grid gap-10 pb-10 lg:grid-cols-2 lg:gap-x-8">
-        <Specimen name="Button" note="md beside text or inside a tile; lg alone in a bar or a sheet. No other size. bleed cancels the side room at a tile's edge.">
+        <Specimen name="Button" note="md beside text or inside a tile; lg alone in a bar or a sheet. No other size. bleed cancels the side room at a tile's edge. A tile's danger action beside its lesser action sits at the right edge.">
           <div className="flex flex-wrap items-center gap-2">
             <Button>Primary</Button>
             <Button variant="secondary">Secondary</Button>
@@ -54,6 +56,10 @@ export default function ComponentsPage() {
             <Button variant="secondary">On a tile</Button>
             <Button variant="text" bleed="end"><RefreshCw />Bleed end</Button>
           </Tile>
+          <Tile className="flex items-center justify-between gap-2">
+            <Button variant="secondary">Lesser action</Button>
+            <Button variant="danger" bleed="end">Danger</Button>
+          </Tile>
         </Specimen>
 
         <Specimen name="IconButton" note="A label is required. md is 44 px; row draws 36 px inside a list row with a 44 px target.">
@@ -61,14 +67,19 @@ export default function ComponentsPage() {
             <IconButton label="Swap"><Dices /></IconButton>
             <IconButton label="Shuffle"><RefreshCw /></IconButton>
             <IconButton label="Move" tone="muted" size="row" className="cursor-grab"><GripVertical /></IconButton>
+            <IconButton label="Remove" tone="muted" size="row"><X /></IconButton>
             <IconButton label="Disabled" disabled><Dices /></IconButton>
           </div>
         </Specimen>
 
-        <Specimen name="Segmented" note="2 to 4 values; the track follows the surface. null: nothing chosen yet.">
+        <Specimen name="Segmented" note="2 to 5 values; the track follows the surface. null: nothing chosen yet. fit sizes cells to their labels where equal cells cannot hold them.">
           <Segmented label="Length" name="system-length" options={LENGTHS} value={length} onChange={setLength} />
           <Tile>
             <Segmented label="Length on a tile" name="system-length-tile" options={LENGTHS} value={null} onChange={() => {}} />
+          </Tile>
+          <Segmented label="Five tabs, fit" name="system-tabs" options={FIVE} value="Upper" onChange={() => {}} fit />
+          <Tile>
+            <Segmented label="Four on a tile, fit" name="system-four" options={FOUR} value="Full body" onChange={() => {}} fit />
           </Tile>
         </Specimen>
 
