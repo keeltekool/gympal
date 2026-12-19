@@ -206,7 +206,8 @@ export async function shuffleSession(accountId: string, sessionId: string, stati
     db.delete(e).where(eq(e.sessionId, sessionId)),
     db.insert(e).values(rowsOf(sessionId, list)).returning(EXERCISE),
     // generated now, not the Vault's: no title; the focus is kept (an old session's becomes Full body)
-    db.update(s).set({ exerciseCount: list.length, completedCount: 0, title: null, focus }).where(eq(s.id, sessionId)),
+    // and the length on Train's scale, so the title reads Kettlebell · 30 min, not a routine's 17 min (finish review R3)
+    db.update(s).set({ exerciseCount: list.length, completedCount: 0, title: null, focus, duration: toDuration(session.duration) }).where(eq(s.id, sessionId)),
   ])
   return byOrder(exercises)
 }

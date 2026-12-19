@@ -39,7 +39,7 @@ export function generate(focus: Focus, length: Duration, sets: Sets, stations: r
     const name = draw((x) => x.pattern === pattern && x.mechanic === 'compound' && tabs.includes(x.tab))
     if (name) items.push({ name })
   }
-  return items
+  return items.length > (cardio ? 1 : 0) ? items : [] // no strength exercise drawn: no workout, not the opener alone (finish review R2)
 }
 
 /**

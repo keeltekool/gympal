@@ -829,7 +829,7 @@ Unchanged. Every Vault and settings statement filters on the signed-in user. A `
 
 - ❌ More exercises than the 22 of A1.14. The source has 880; the owner on the full strength set: "this is clearly too fucking much". **Superseded 8 Dec 2026 by the owner for 10 more: see "Spec update 3" at the end.**
 - ❌ Cardio beyond rowing, treadmill running and the stationary bike. The owner: "These 3 are sufficient for Cardio exercises."
-- ❌ Changes to the generator: its 36 exercises, its slots, its sets × reps, its rotation. New exercises never appear in a 30, 45 or 60 workout.
+- ❌ Changes to the generator: its 36 exercises, its slots, its sets × reps, its rotation. New exercises never appear in a 30, 45 or 60 workout. (Replaced by Spec update 6, tenets 31 and 32: one generator with a focus draws from the whole library.)
 - ❌ Sets per exercise inside a routine, reps other than 12, weights, rest timers. Strength time is not adjustable; only cardio has a time picker.
 - ❌ A per-exercise countdown for cardio. The row is ticked when done; the session clock is the only clock.
 - ❌ Changing a cardio exercise's minutes during a session (edit the routine instead). Suggested by the builder, not asked for.
@@ -1011,7 +1011,7 @@ Sections `U3.n` mirror the spec's sections. Everything not named here stays as t
 
 **Today:**
 - The app knows nothing about the club. The library has 58 exercises from a public database, chosen without looking at any floor.
-- A routine in the Vault is built by hand only (A1.4.4). Train's 30/45/60 workouts come from the generator (spec §3, A1.1): five compound patterns, no cardio, the original 36 exercises.
+- A routine in the Vault is built by hand only (A1.4.4). Train's 30/45/60 workouts come from the generator (spec §3, A1.1): five compound patterns, no cardio, the original 36 exercises. (Replaced by Spec update 6: Train, Shuffle and the Vault's Automatic share one generator with a focus, cardio first; U6.1.)
 - The owner rows, runs or cycles on almost every visit (A1.13), so a routine that starts with cardio is what he does.
 
 **What changes:**
@@ -1029,7 +1029,7 @@ Sections `U3.n` mirror the spec's sections. Everything not named here stays as t
 19. **An automatic routine is a routine.** Once made it is edited, saved, made default, started and deleted exactly as a manual one. The only difference is the list it sits in.
 20. **Replaced by tenet 33 (Spec update 6).** Was: every automatic routine is Full body, cardio first. Every focus still opens with 5 min of cardio; its order of slots is the focus's (spec §5.4). ROLL AGAIN changes which exercise fills each place, never the plan's shape.
 
-Tenet 13 (the generator is not touched) stands: the automatic routine is a separate function used only by the builder.
+Tenet 13 is replaced by tenets 31 and 32 (Spec update 6, U6.1): the automatic routine and Train build from the same generator.
 
 ## U3.3 How it works
 

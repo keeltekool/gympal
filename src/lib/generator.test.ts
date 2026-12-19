@@ -106,6 +106,11 @@ test('with dumbbells only the workout is shorter and has no cardio', () => {
   assert.deepEqual(generate('kettlebell', 45, 3, DUMBBELLS, [], seeded(1)), [])
 })
 
+test('a draw with no strength exercise is no workout, not the cardio opener alone (finish review R2)', () => {
+  const noBells = VESIVESKI.filter((x) => x !== 'kettlebells')
+  assert.deepEqual(generate('kettlebell', 45, 3, noBells, [], seeded(1)), [])
+})
+
 test('swap keeps the pattern inside the session focus (spec §5.6, tenet 34)', () => {
   const kb = swapCandidates('Two-Arm Kettlebell Swings', [], 'kettlebell', VESIVESKI).map((x) => x.name)
   assert.deepEqual(kb.sort(), ['Kettlebell One-Legged Deadlift', 'One-Arm Kettlebell Swings'])

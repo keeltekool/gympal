@@ -710,23 +710,39 @@ const flows = {
     const noFocus = await call(page, 'POST', '/api/session', { minutes: 45 })
     ok(noFocus.status === 200 && noFocus.body?.focus === 'full-body', t('api: a timed start without a focus (the old build) starts Full body (review I1)'), noFocus.body?.focus)
     await clearSessions()
-    // A gym without kettlebells (review focus 1): a planted gym with Keila Vesiveski's stations but the kettlebells
+    // A gym without kettlebells (review focus 1): a planted gym with Keila Vesiveski's stations but the kettlebells.
+    // Finish review R1: planted and removed in try/finally, and a crashed run's row removed first
+    await sql`DELETE FROM gyms WHERE slug = 'suite-no-kettlebells'`
+    const startedBells = (await call(page, 'POST', '/api/session', { minutes: 45, focus: 'kettlebell' })).body // at Vesiveski, before the move
     const [bare] = await sql`INSERT INTO gyms (slug, kind, name, stations, sort) SELECT 'suite-no-kettlebells', 'generic', 'Suite gym', array_remove(stations, 'kettlebells'), 999
       FROM gyms WHERE slug = 'keila-vesiveski' RETURNING id`
-    await sql`UPDATE accounts SET gym_id = ${bare.id} WHERE id = ${A}`
-    const noBells = await call(page, 'POST', '/api/session', { minutes: 45, focus: 'kettlebell' })
-    ok(noBells.status === 400 && (await storedRows()).length === 0, t('api: Kettlebell at a gym without kettlebells → 400, nothing started'), noBells)
-    await page.goto(`${base}/train`)
-    const focusNames = await focusPicker(page).locator('label').allInnerTexts()
-    ok(focusNames.join() === 'Full body,Upper,Lower', t('train: at a gym without kettlebells the focus row has three values'), focusNames)
-    await sql`UPDATE accounts SET gym_id = (SELECT id FROM gyms WHERE slug = 'keila-vesiveski') WHERE id = ${A}`
-    await sql`DELETE FROM gyms WHERE id = ${bare.id}`
+    try {
+      await sql`UPDATE accounts SET gym_id = ${bare.id} WHERE id = ${A}`
+      // Finish review R2 (red on 13f6629: Shuffle replaced the workout with the cardio opener alone)
+      const rowsBefore = JSON.stringify((await storedRows()).map((x) => x.name))
+      const lonely = await call(page, 'POST', `/api/session/${startedBells?.id}/shuffle`)
+      ok(lonely.status === 404 && JSON.stringify((await storedRows()).map((x) => x.name)) === rowsBefore && JSON.parse(rowsBefore).length === 7,
+        t('api: Shuffle of a Kettlebell session at a gym without kettlebells is refused; the workout stays (finish review R2)'), { status: lonely.status, rows: (await storedRows()).length })
+      await clearSessions()
+      const noBells = await call(page, 'POST', '/api/session', { minutes: 45, focus: 'kettlebell' })
+      ok(noBells.status === 400 && (await storedRows()).length === 0, t('api: Kettlebell at a gym without kettlebells → 400, nothing started'), noBells)
+      await page.goto(`${base}/train`)
+      const focusNames = await focusPicker(page).locator('label').allInnerTexts()
+      ok(focusNames.join() === 'Full body,Upper,Lower', t('train: at a gym without kettlebells the focus row has three values'), focusNames)
+    } finally {
+      await sql`UPDATE accounts SET gym_id = (SELECT id FROM gyms WHERE slug = 'keila-vesiveski') WHERE id = ${A}`
+      await sql`DELETE FROM gyms WHERE id = ${bare.id}`
+      await clearSessions()
+    }
     // A routine of kettlebell exercises starts as Kettlebell; its shuffle stays in the tab
     const bellsRoutine = (await call(page, 'POST', '/api/vault', { custom: true, name: 'Bells', exercises: [{ name: 'Rowing, Stationary', minutes: 5 }, { name: 'Goblet Squat' }, { name: 'Kettlebell Thruster' }] })).body
     const bells = (await call(page, 'POST', '/api/session', { vaultId: bellsRoutine?.id })).body
     const bellsShuffled = (await call(page, 'POST', `/api/session/${bells?.id}/shuffle`)).body
     ok(bells?.focus === 'kettlebell' && Array.isArray(bellsShuffled) && bellsShuffled.slice(1).every((x) => getExerciseByName(x.exerciseName)?.tab === 'kettlebell'),
       t('api: a routine of kettlebell exercises starts with focus Kettlebell; its shuffle stays in Kettlebell'), { focus: bells?.focus, shuffled: bellsShuffled?.map?.((x) => x.exerciseName) })
+    // Finish review R3 (red on 13f6629: the shuffled session kept the routine's 17 min, titled Kettlebell · 17 min)
+    const [{ duration: bellsLength }] = await sql`SELECT duration FROM workout_sessions WHERE id = ${bells?.id ?? null}`
+    ok([30, 45, 60].includes(bellsLength), t('api: a shuffled routine session takes a length of 30, 45 or 60 (finish review R3)'), bellsLength)
     await sql`DELETE FROM vault_workouts WHERE id = ${bellsRoutine?.id ?? null}`
     await clearSessions()
 
@@ -1016,6 +1032,7 @@ const flows = {
     await endSession(page)
     ok(await lengthPicker(page).getByRole('radio', { name: '45 min' }).isChecked() && await focusPicker(page).getByRole('radio', { name: 'Kettlebell' }).isChecked(),
       t('train: after a Kettlebell 45 visit Train opens on 45 min and Kettlebell (D5)'))
+    ok(await fitsOneRow(focusPicker(page)) && await noSideways(page), t('train: the focus row\'s four equal cells hold their labels in one row (finish review R6)'))
     await snap(page, `w${width}-train-last-start.png`)
     await page.goto(`${base}/progress?day=${todayIn()}`)
     ok(await seen(sheet(page).getByRole('heading', { name: 'Kettlebell · 45 min' })), t('progress: the day sheet names the visit Kettlebell · 45 min'))
