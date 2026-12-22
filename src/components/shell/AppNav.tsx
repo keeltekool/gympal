@@ -45,7 +45,7 @@ export function DesktopNav() {
   )
 }
 
-/** Phone: the bottom tab bar, the active tab marked with a red pill. */
+/** Phone: the bottom tab bar, the active tab marked with a red pill, its icon and label red as on desktop. */
 export function TabBar() {
   const current = useCurrent()
   return (
@@ -56,7 +56,7 @@ export function TabBar() {
             <span className="grid h-7 w-12 place-items-center rounded-control text-muted transition-colors group-aria-[current=page]:bg-brand-tint group-aria-[current=page]:text-brand-text">
               <t.icon className="size-5" strokeWidth={1.75} />
             </span>
-            <span className="text-micro font-bold text-muted group-aria-[current=page]:text-ink">{t.label}</span>
+            <span className="text-micro font-bold text-muted group-aria-[current=page]:text-brand-text">{t.label}</span>
           </Link>
         ))}
       </div>

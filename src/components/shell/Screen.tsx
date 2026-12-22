@@ -29,7 +29,7 @@ export function Screen({ title, subtitle, logo = false, back, action, bar, barOn
     <>
       {framed && <TopBar title={title} subtitle={subtitle} logo={logo} back={back ? { href: back } : undefined} action={action} barOn={barOn}>{bar}</TopBar>}
       <div className={cn(Boolean(footer) && 'flex-1', !framed && 'safe-top')}>
-        <main className={cn('mx-auto w-full max-w-app px-4 pt-3 lg:px-8', framed ? 'lg:pt-4' : 'lg:pt-8', className)}>{children}</main>
+        <main className={cn('mx-auto w-full max-w-app px-4 pt-3 lg:px-8', framed && !logo ? 'lg:pt-4' : 'lg:pt-8', className)}>{children}</main>
       </div>
     </>
   )

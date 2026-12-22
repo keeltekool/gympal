@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn'
  * optional second row for a segmented control that must stay in view (`barOn="phone"` when the desktop composition
  * shows that control elsewhere). From lg the bar is the page's static title row on the ground, under the desktop
  * navigation, the second row's control at the right of the title, so desktop compositions keep their display-size title.
+ * With `logo` there is no row from lg: the navigation has the logo, the title is for screen readers only.
  */
 export function TopBar({ title, titleId, subtitle, logo = false, heading: Heading = 'h1', wrapTitle = false, back, action, barOn = 'all', children }: {
   title?: string
@@ -31,7 +32,7 @@ export function TopBar({ title, titleId, subtitle, logo = false, heading: Headin
 }) {
   return (
     <header className="safe-top sticky top-0 z-10 bg-surface lg:static lg:bg-transparent">
-      <div className="mx-auto max-w-app lg:flex lg:items-end lg:justify-between lg:gap-6 lg:px-8 lg:pt-8">
+      <div className={cn('mx-auto max-w-app', logo ? 'lg:sr-only' : 'lg:flex lg:items-end lg:justify-between lg:gap-6 lg:px-8 lg:pt-8')}>
         <div className="flex min-h-top-bar items-center gap-1 px-2 lg:h-auto lg:min-w-0 lg:flex-1 lg:px-0">
           {back && ('href' in back ? (
             <Link href={back.href} aria-label="Back" className={cn(iconButtonClass, 'lg:-ml-3')}><ArrowLeft /></Link>

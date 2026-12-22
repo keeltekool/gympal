@@ -138,6 +138,11 @@
 @utility clear-tab-bar {
   padding-bottom: calc(var(--spacing-tab-bar) + env(safe-area-inset-bottom) + 1.5rem);
 }
+/* Content as tall as the phone's room between the top bar and clear-tab-bar, so its last group can sit at the bottom
+   (Train). A minimum: longer content scrolls. */
+@utility fill-phone {
+  min-height: calc(100dvh - var(--spacing-top-bar) - env(safe-area-inset-top) - var(--spacing-tab-bar) - env(safe-area-inset-bottom) - 1.5rem);
+}
 
 /* Light only (spec §11). */
 @custom-variant dark (&:where(.never-dark, .never-dark *));
