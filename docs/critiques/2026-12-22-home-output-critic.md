@@ -7,7 +7,7 @@
 | Bar | The purpose below, CLAUDE.md §4, and impeccable's craft floor (§4 wins where they differ) |
 | Screenshots | `livery/.shots/home-original-375.png` and `livery/.shots/home-original-1440.png`, both taken 19 Dec 2026 17:31. The 375 file is a 2x capture; sizes below are CSS px estimated from the images |
 | Runs | Two independent runs on the same screenshots. Both returned "not ready". Their full reports are at the end, unedited |
-| Status | Fixed in one batch on 22 Dec 2026; round two (the last) ran the same day: 7 fixed, 1 partly fixed, 3 not fixed. Answers and the report are at the end |
+| Status | Closed by the owner on 22 Dec 2026, nothing open. Fixed in one batch; round two (the last) ran the same day: 7 fixed, 1 partly fixed, 3 not fixed. Answers and the report are at the end |
 
 ## Purpose given to the critic
 
