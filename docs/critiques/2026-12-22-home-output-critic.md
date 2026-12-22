@@ -1,4 +1,4 @@
-# Output critic, round one: home screen
+# Output critic: home screen, rounds one and two
 
 | | |
 |---|---|
@@ -7,7 +7,7 @@
 | Bar | The purpose below, CLAUDE.md §4, and impeccable's craft floor (§4 wins where they differ) |
 | Screenshots | `livery/.shots/home-original-375.png` and `livery/.shots/home-original-1440.png`, both taken 19 Dec 2026 17:31. The 375 file is a 2x capture; sizes below are CSS px estimated from the images |
 | Runs | Two independent runs on the same screenshots. Both returned "not ready". Their full reports are at the end, unedited |
-| Status | Nothing fixed yet. Round two has not run |
+| Status | Fixed in one batch on 22 Dec 2026; round two (the last) ran the same day: 7 fixed, 1 partly fixed, 3 not fixed. Answers and the report are at the end |
 
 ## Purpose given to the critic
 
@@ -92,4 +92,56 @@ Files reviewed: C:\Users\Kasutaja\Claude_Projects\gym-app\livery\.shots\home-ori
 - The running-session state with the End tap, which is half of the "two taps" purpose, and what "Custom" opens.
 - The card with visits recorded; both screenshots show only the zero state.
 - About 1920px width, which §4 also requires, and the bottom nav's clearance from the iPhone home indicator.
+```
+
+## Answers, 22 Dec 2026
+
+All 11 findings still showed on the live page before the fix. Before and after, taken as the test user: `2026-12-22-home/phone-375.png` (with visits before, after; no visits before, after) and `2026-12-22-home/desktop-1440.png` (before, after).
+
+| # | Result | What changed, or why not |
+|---|---|---|
+| 1 | Fixed | The pickers, START and the last session sit at the bottom of the phone's screen (START ends at 616 px, 692 px before the first visit; it was 316). Custom's line and the error line have their own room, so START and the picker never move |
+| 2 | Not fixed | The columns now line up as one block, but the area below stays blank and grew. Filling it takes taller controls or larger type (DESIGN.md §7: no new type step or button size; a new Segmented size changes the `/system` baseline, which needs the owner to have seen it) or new content (outside this job) |
+| 3 | Fixed | Both columns run from 96 to 280 px |
+| 4 | Not fixed, conflict | SPEC.md 4.2 and Appendix E (a light ground with a navy header tile was chosen) and DESIGN.md §5 (HeroTile is navy). It now sits about 300 px away from START, so it competes less |
+| 5 | Not fixed, conflict | The same rule as 4; DESIGN.md also makes the chosen option a navy pill |
+| 6 | Fixed | The white panel around the desktop pickers is gone |
+| 7 | Fixed | 12 px inside the group, at least 24 px to the month line (about 300 px on this phone) |
+| 8 | Partly fixed | The controls are narrower (442 px, were 520), the critic's second option. The type keeps the system's desktop steps (DESIGN.md §7) |
+| 9 | Fixed | 32 px under the navigation (was 100) and 32 px between the columns (was 16) |
+| 10 | Fixed | The count is at the hero's number step, the same words around it smaller and muted |
+| 11 | Fixed | The active tab's label is red on the phone too |
+
+## Round two, full report
+
+```
+## Verdict: not ready
+Round two, last round. 7 fixed, 1 partly fixed, 3 not fixed (2, 4, 5). Sizes are CSS px estimated from the images. I also opened the two earlier screenshots named in the critique file, to compare.
+
+## Findings
+1. **Fixed.** 375: START SESSION now ends at about y 692 (empty) and 616 (with visits) instead of 316. The tab bar starts at 752, so the button is in thumb reach.
+2. **Not fixed.** 1440, both states: all content ends at y 280 of 900, and everything below is blank. It still reads as a phone layout split in two.
+3. **Fixed.** 1440: both columns run from y 96 to 280, in the empty state and with visits.
+4. **Not fixed.** 375: the month bar is still full-width solid navy and the first thing read, and it grew from 64 to 74px tall. The distance from Start means it competes less, but Start is still not the only heavy block.
+5. **Not fixed.** All four screenshots: the same solid navy fills the month bar (information) and the "45 min" and "Full body" pills (selected).
+6. **Fixed.** 1440: the outer white panel is gone, and the white tracks sit straight on the page as on 375.
+7. **Fixed.** 375: the selectors and Start stay 12px apart as one group, with about 300 to 380px between that group and the month bar.
+8. **Partly fixed.** 1440: the controls narrowed from 520 to 442px, which suits the text better. Labels are still about 14px and Start about 16px, so they still look small in their tracks.
+9. **Fixed.** 1440: the gap under the header went from 100 to 32px, and the column gap from 16 to 32px.
+10. **Fixed.** Both widths: the number is about twice the size of the words and pure white; "December:" and "visits" are smaller and muted.
+11. **Fixed.** 375: the "Train" label is now the same red as its icon, matching desktop. The mobile pill still wraps only the icon, but the mismatched label colour is gone.
+
+**Made worse by the fixes**
+- **empty-1440, right column:** the navy month panel grew from 560x70 to 662x184, about three times the area. It is now the heaviest block on the page, mostly empty navy around one short line reporting zero, and it outweighs red Start. This deepens findings 4 and 5; a quiet tint or border at the same size would fix all three.
+- **1440, both states, below y 280:** closing the top gap and removing the panel moved the end of the content up from y 380 to 280. The blank area grew from about 58% to 69% of the screen, which deepens finding 2.
+
+No third item.
+
+## Not checked
+- Measured contrast ratios, especially the muted "December:" and "visits" on navy and the grey unselected labels.
+- Hover, pressed, disabled, loading and error states; keyboard focus; motion; text selection, caret and scrollbar styling.
+- The running session with its End button, and what "Custom" opens.
+- Two-digit visit counts, and longer "Last session" lines at 375.
+- About 1920px width, phones shorter than this capture, and clearance from the iPhone home indicator.
+- Whether "Last session" got better or worse: the earlier screenshots had no visits, so there is nothing to compare it with.
 ```

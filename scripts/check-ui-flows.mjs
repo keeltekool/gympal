@@ -243,6 +243,8 @@ async function shownElapsed(page, plannedMin) {
 }
 
 const lengthPicker = (page) => page.getByRole('radiogroup', { name: 'Workout length' })
+/** Where Train's length picker and START sit (their tops). */
+const trainSpots = async (page) => (await Promise.all([lengthPicker(page), page.getByRole('button', { name: 'Start session' })].map(box))).map((b) => Math.round(b.y))
 const focusPicker = (page) => page.getByRole('radiogroup', { name: 'Workout focus' })
 
 /** A tab of the app (a tap, not a load: the app keeps the pages already visited for Back). */
@@ -911,9 +913,12 @@ const flows = {
     ok(await seen(page.getByText(`${month}: ${left} ${left === 1 ? 'visit' : 'visits'}`)), t('Back to Train after REMOVE shows the new month line (review I4)'), { left })
     await page.goto(`${base}/train`)
 
+    const spots = await trainSpots(page)
     await ctx.setOffline(true)
     await page.getByRole('button', { name: 'Start session' }).click()
     ok(await seen(page.getByText('Couldn\'t start. Check your connection.')), t('train: START offline → the connection error'))
+    // Output critic, 22 Dec 2026, finding 1: on the phone START is in the lower half; what shows under it never moves it
+    if (width < 1024) ok(spots[1] > 812 / 2 && (await trainSpots(page)).join() === spots.join(), t('train: START sits in the lower half and a failed start moves nothing'), [spots, await trainSpots(page)])
     await backOnline(ctx, page)
 
     if (width === widths[0]) {
@@ -981,8 +986,10 @@ const flows = {
 
     await call(page, 'POST', '/api/vault', ROW_AND_LEGS)
     await page.goto(`${base}/train`)
+    const onLength = await trainSpots(page)
     await custom.click()
     ok(await seen(page.getByText('Row and legs · 39 min', { exact: true })), t('train: Custom names the default and its total'))
+    ok((await trainSpots(page)).join() === onLength.join(), t('train: Custom moves neither the picker nor START'), [onLength, await trainSpots(page)])
     await snap(page, `w${width}-train-custom.png`)
     await segment(picker, '30 min').click()
     ok((await page.getByText('Row and legs · 39 min').count()) === 0, t('train: 30 min hides the Custom line'))
@@ -2426,6 +2433,9 @@ const flows = {
     const monthLine = await box(page.getByText(/^[A-Z][a-z]+: \d+ visits?$/))
     const last = await box(page.getByText('Last session'))
     ok(leftOf(start, monthLine) && last.x > start.x + start.width && last.y > monthLine.y, t('desktop: Train has the start panel left, the month and the last session right'), { start, monthLine, last })
+    // Output critic, 22 Dec 2026, findings 3 and 9: the content starts under the navigation, both columns end on one line
+    const [go1, lastRow] = await Promise.all([box(page.getByRole('button', { name: 'Start session' })), box(page.getByRole('link', { name: /^Last session/ }))])
+    ok(start.y <= 64 + 40 && Math.abs(go1.y + go1.height - lastRow.y - lastRow.height) < 2, t('desktop: Train starts 32 px under the navigation and its columns end together'), { start, go1, lastRow })
     // A1.10: the Custom line sits in the start panel, under the picker
     await segment(lengthPicker(page), 'Custom').click()
     const line = await box(page.getByText('No routine yet.', { exact: true }))

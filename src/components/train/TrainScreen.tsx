@@ -14,6 +14,7 @@ import { DURATION_OPTIONS, type Duration } from '@/lib/durations'
 import { FOCUS_OPTIONS, type Focus } from '@/lib/focus'
 import type { LastStart } from '@/lib/sessions'
 import { api, OFFLINE } from '@/lib/api-client'
+import { cn } from '@/lib/cn'
 import { formatDay, formatMonth, plural } from '@/lib/time'
 import type { LastSession } from '@/lib/visits'
 
@@ -25,6 +26,8 @@ const LENGTHS = [...DURATION_OPTIONS, { value: 'custom' as const, label: 'Custom
  * check-in), the last session. It opens on the last start (Custom, or its length and focus). Custom starts the default
  * workout of the Vault, read on the server with the rest; with none it leads to the builder; the focus does not apply
  * to it. Kettlebell shows only at a gym with kettlebells.
+ * Phone: the pickers, START and the last session sit at the bottom, in the thumb's reach. Custom's line and the error
+ * line have their own room there, so nothing moves under the finger (DESIGN.md, tenet 6).
  */
 export function TrainScreen({ month, monthVisits, lastSession, start: last, focuses: allowed, custom }: {
   month: string
@@ -55,21 +58,24 @@ export function TrainScreen({ month, monthVisits, lastSession, start: last, focu
   }
 
   return (
-    <Screen logo title="Train" className="grid gap-3 lg:grid-cols-2 lg:gap-4">
-        <HeroTile className="lg:col-start-2 lg:row-start-1">
-          <p className="text-heading font-bold lg:text-title">
-            {formatMonth(month)}: <span className="tabular-nums">{monthVisits}</span> {monthVisits === 1 ? 'visit' : 'visits'}
+    <Screen logo title="Train" className="flex flex-col max-lg:fill-phone lg:grid lg:grid-cols-[2fr_3fr] lg:grid-rows-[1fr_auto] lg:gap-x-8 lg:gap-y-4">
+        <HeroTile className={cn('lg:col-start-2 lg:row-start-1 lg:grid lg:content-center', !lastSession && 'lg:row-span-2')}>
+          <p className="text-body-lg font-bold text-on-navy-muted">
+            {formatMonth(month)}: <span className="mx-0.5 text-display text-on-navy tabular-nums">{monthVisits}</span> {monthVisits === 1 ? 'visit' : 'visits'}
           </p>
         </HeroTile>
 
-        <div className="grid content-start gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:on-surface lg:rounded-tile lg:bg-surface lg:p-tile-wide">
+        <div className="grid content-start gap-3 max-lg:mt-auto max-lg:pt-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:gap-4">
           <Segmented label="Workout length" name="length" options={LENGTHS} value={length} onChange={setLength} />
-          {length !== 'custom' && <Segmented label="Workout focus" name="focus" options={focuses} value={focus} onChange={setFocus} />}
-          {length === 'custom' && (
-            <p className="text-center text-body text-muted tabular-nums wrap-anywhere">
-              {custom ? `${custom.name} · ${custom.minutes} min` : 'No routine yet.'}
-            </p>
-          )}
+          <div className="grid min-h-12 items-center">
+            {length === 'custom' ? (
+              <p className="text-center text-body text-muted tabular-nums wrap-anywhere">
+                {custom ? `${custom.name} · ${custom.minutes} min` : 'No routine yet.'}
+              </p>
+            ) : (
+              <Segmented label="Workout focus" name="focus" options={focuses} value={focus} onChange={setFocus} />
+            )}
+          </div>
           {length === 'custom' && !custom ? (
             <Link href="/vault?open=new" className={buttonClass('primary', 'lg', true)}>Build a routine</Link>
           ) : (
@@ -77,9 +83,9 @@ export function TrainScreen({ month, monthVisits, lastSession, start: last, focu
               {starting ? 'Starting…' : 'Start session'}
             </Button>
           )}
-          {failed && (
-            <ErrorLine className="text-center">{OFFLINE.start}</ErrorLine>
-          )}
+          <div className={cn('max-lg:min-h-6', !failed && 'lg:hidden')}>
+            {failed && <ErrorLine className="text-center">{OFFLINE.start}</ErrorLine>}
+          </div>
         </div>
 
         {lastSession && (

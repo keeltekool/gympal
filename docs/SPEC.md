@@ -105,7 +105,7 @@ All copy is English. Button labels display in capitals (24/7 style); the copy be
 ### 4.2 Train
 
 - **Purpose:** start a session.
-- **Layout (phone, top to bottom):** navy header tile with the GymPal 24/7 logo and the month line `December: 3 visits` (replaces today's weekly bar and week streak, which go); length picker `30 min | 45 min | 60 min`; **START SESSION** (red pill); "Last session" row: `Thu 3 Dec · 47 min · 5 exercises` (a hand-added visit reads `Thu 3 Dec · 45 min · added by hand`), tapping it opens Progress, Month, on that day's sheet. The month is the calendar month in Estonian time.
+- **Layout (phone, top to bottom):** navy header tile with the GymPal 24/7 logo and the month line `December: 3 visits` (replaces today's weekly bar and week streak, which go); length picker `30 min | 45 min | 60 min`; **START SESSION** (red pill); "Last session" row: `Thu 3 Dec · 47 min · 5 exercises` (a hand-added visit reads `Thu 3 Dec · 45 min · added by hand`), tapping it opens Progress, Month, on that day's sheet. The month is the calendar month in Estonian time. Since 22 Dec 2026 (output critic) the pickers, START SESSION and the last session sit at the bottom of the phone's screen, above the tab bar, and the count is larger than the words around it.
 - **States:**
   - Loading: picker and button shown; the month line and last session appear when loaded.
   - No sessions ever: `December: 0 visits`, no last-session row.
