@@ -29,6 +29,11 @@ async function run(browser, width) {
     await page.goto(`${base}/system`)
     await page.getByRole('heading', { name: 'System' }).waitFor()
     await page.evaluate(() => document.fonts.ready)
+    // Every photo, the lazy ones down the page too: a fresh build makes each on its first request
+    await page.evaluate(async () => {
+      for (const i of document.images) i.loading = 'eager'
+      await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
+    })
     await page.waitForTimeout(500)
     const shot = await page.screenshot({ fullPage: true, animations: 'disabled' })
     const file = join(dir, `system-${width}.png`)
