@@ -63,7 +63,7 @@ async function fill(id, today) {
  * pieces, which the script compares across all screens afterwards. `typed`: the step tapped a text field, whose ring is
  * meant; `fresh`: the step opened a page, so it must stand at its top. Lengths are CSS px; 1.5 px is the tolerance (a capital label carries 1 px of tracking after its last letter).
  */
-function inspect({ phone, typed, fresh }) {
+function inspect({ phone, typed, fresh, label }) {
   const flaws = []
   const gaps = []
   const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
@@ -341,7 +341,66 @@ function inspect({ phone, typed, fresh }) {
     }
   }
 
-  // 11. Gaps by piece, compared across screens by the script
+  // 11. DESIGN.md, sections 3, 4, 5 and 7, read off the drawn page (Clerk's card is not ours)
+  const own = [...root.querySelectorAll('*')].filter((e) => !e.closest('.cl-rootBox') && !e.matches('option') && seen(e))
+  const bar = root.querySelector('header.safe-top')
+  const alone = /^(sign-|not-found)/.test(label)
+  const session = !dialog && /^session/.test(label)
+  const reference = label === 'system' // shows pieces out of their place: a header tile's title, an md button on the ground
+  // §3 the frame
+  const titles = [...root.querySelectorAll('h1,h2')].filter((e) => e.matches(dialog ? 'h2' : 'h1') && !e.closest('.cl-rootBox'))
+  if (!dialog && !reference && !label.startsWith('sign-') && titles.length !== 1) add('§3 one title', 'the page', `${titles.length} h1`)
+  if (!dialog && Boolean(bar) === (alone || session)) add('§3 top bar', 'the page', bar ? 'has one' : 'has none')
+  if (dialog && css(titles[0]).fontSize !== css(document.documentElement).getPropertyValue(bar && !phone ? '--text-display' : '--text-title').trim()) add('§3 title step', titles[0], css(titles[0]).fontSize)
+  const nav = [...root.querySelectorAll('nav')].filter(seen).length
+  if (!dialog && nav !== (alone || session || label === 'welcome' ? 0 : 1)) add('§3 navigation', 'the page', `${nav} shown`)
+  for (const e of own) if (/fixed|sticky/.test(css(e).position) && !e.matches('nav,header,.safe-bottom-bar,dialog')) add('§3 only bars stay', e, css(e).position)
+  // §4 the button ladder; the reference page shows every button at once
+  const labelled = own.filter((e) => e.matches('button.uppercase,a.uppercase'))
+  const red = labelled.filter((e) => e.matches('.bg-brand'))
+  if (red.length > 1 && !label.startsWith('system')) add('§4 one primary', red[1], `${red.length} in the view`)
+  for (const b of reference ? [] : labelled) {
+    const h = b.getBoundingClientRect().height
+    const foot = b.closest('.safe-bottom-bar')
+    const want = foot ? (foot.querySelector('p') ? 44 : 56) : dialog && !bar ? 56 : b.closest('.on-surface,.bg-navy,header') || !b.matches('.bg-brand') || alone ? 44 : 56
+    if (Math.abs(h - want) > 0.5) add('§4 size', b, `${h}, the ladder says ${want}`)
+  }
+  // §5 the pieces: type steps, weights, icon sizes, Segmented's 2 to 5
+  const root0 = css(document.documentElement)
+  const steps = ['clock', 'stat', 'display', 'title', 'heading', 'body-lg', 'body', 'small', 'caption', 'micro'].map((s) => root0.getPropertyValue(`--text-${s}`).trim())
+  for (const e of own) {
+    if (![...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue
+    const s = css(e)
+    if (!steps.includes(s.fontSize)) add('§5 type step', e, s.fontSize)
+    if (!['400', '700'].includes(s.fontWeight)) add('§5 weight', e, s.fontWeight)
+    if (!/lato/i.test(s.fontFamily.split(',')[0])) add('§5 font', e, s.fontFamily.slice(0, 40))
+  }
+  for (const e of own) {
+    if (e.matches('svg.lucide') && !e.closest('.bg-navy.rounded-control') && ![16, 20, 24].includes(Math.round(e.getBoundingClientRect().width))) add('§5 icon size', e, `${e.getBoundingClientRect().width}`)
+    if (e.matches('[role=radiogroup]') && (e.children.length < 2 || e.children.length > 5)) add('§5 Segmented', e, `${e.children.length} values`)
+  }
+  // §7 the don'ts: colours, corners, shadows, blur, gradients, borders, movement, a tile in a tile, anything weekly
+  const probe = document.body.appendChild(document.createElement('i'))
+  const palette = new Set(['rgba(0, 0, 0, 0)'])
+  for (const c of ['brand', 'brand-pressed', 'brand-text', 'brand-tint', 'brand-on-navy', 'on-brand', 'navy', 'navy-pressed', 'on-navy', 'on-navy-muted', 'navy-track', 'ground', 'surface', 'sunken', 'sunken-pressed', 'ink', 'muted', 'line', 'danger']) {
+    probe.style.color = `var(--color-${c})`
+    palette.add(css(probe).color)
+  }
+  probe.remove()
+  for (const e of own) {
+    const s = css(e)
+    if (e.closest('svg') && !e.matches('svg.lucide')) continue // the logo's and the calendar's drawn paths
+    if (!palette.has(s.color)) add('§7 colour', e, s.color)
+    if (!palette.has(s.backgroundColor)) add('§7 fill', e, s.backgroundColor)
+    if (s.boxShadow !== 'none' || s.filter !== 'none' || (s.backdropFilter ?? 'none') !== 'none' || /gradient/.test(s.backgroundImage)) add('§7 shadow, blur or gradient', e, `${s.boxShadow} ${s.filter} ${s.backgroundImage}`.slice(0, 80))
+    if ([s.borderTopLeftRadius, s.borderBottomRightRadius].some((r) => !['0px', '10px', '12px', '16px', '22px', '9999px'].includes(r))) add('§7 corner', e, s.borderTopLeftRadius)
+    if (bordered(e) && !e.matches('input,.size-7.rounded-control,.size-10.rounded-control')) add('§7 border', e, `${s.borderTopWidth} ${s.borderTopColor}`)
+    if (s.transitionDuration !== '0s' && /all|transform|translate|scale|rotate|width|height|opacity|top|left|margin/.test(s.transitionProperty)) add('§7 movement', e, s.transitionProperty.slice(0, 60))
+    if (e.matches('.rounded-tile.bg-surface') && e.parentElement.closest('.rounded-tile.bg-surface')) add('§7 tile in a tile', e, '')
+  }
+  if (/\bweek/i.test(root.innerText)) add('§7 nothing weekly', 'the page', root.innerText.match(/.{0,20}\bweek.{0,10}/i)[0])
+
+  // 12. Gaps by piece, compared across screens by the script
   const gap = (key, value, e) => gaps.push({ key, value: round(value), what: name(e) })
   const header = root.querySelector('header.safe-top')
   if (header && seen(header)) {
@@ -441,8 +500,10 @@ async function sweep({ width, height, engine, name, who, home }) {
         for (const i of document.images) i.loading = 'eager'
         await Promise.race([Promise.all([...document.images].map((i) => i.decode().catch(() => {}))), new Promise((r) => setTimeout(r, 4000))])
       })
+      // Colour fades finished (the exercise photos swap for ever, so only the ones that end)
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
       if (onlyStates && !onlyStates.includes(label)) return
-      result = await page.evaluate(inspect, { phone, typed, fresh })
+      result = await page.evaluate(inspect, { phone, typed, fresh, label })
       await page.screenshot({ path: join(out, `${width}-${label}.png`), animations: 'disabled', fullPage: !(await page.locator('dialog[open]').count()) })
     } catch (e) {
       result = { flaws: [{ rule: 'not reached', what: label, detail: e.message.split('\n')[0] }], gaps: [] }
@@ -621,6 +682,9 @@ for (const s of all) {
 const names = [...new Set(all.map((s) => s.state))]
 console.log(`\n| State | ${RUNS.map((r) => `${r.name} ${r.width}`).join(' | ')} |\n|---|${RUNS.map(() => '---').join('|')}|`)
 for (const n of names) console.log(`| ${n} | ${RUNS.map((r) => all.find((s) => s.state === n && s.width === r.width)?.count ?? '–').join(' | ')} |`)
+const sections = ['§3', '§4', '§5', '§7']
+console.log(`\nAgainst DESIGN.md, mismatches at both widths:\n| State | §3 frame | §4 buttons | §5 pieces | §7 don'ts |\n|---|---|---|---|---|`)
+for (const n of names) console.log(`| ${n} | ${sections.map((x) => all.filter((s) => s.state === n).flatMap((s) => s.flaws).filter((f) => f.rule.startsWith(x)).length).join(' | ')} |`)
 console.log(`\nBy rule: ${[...rules].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join(', ') || 'none'}`)
 console.log(`Score: ${total} flaws, ${all.length} views (${names.length} states), ${base}`)
 writeFileSync(join(out, 'score.json'), JSON.stringify({ base, total, states: all }, null, 1))
