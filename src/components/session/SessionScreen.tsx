@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Bookmark, Check, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
+import { RowList } from '@/components/ui/RowList'
 import { HeroTile } from '@/components/ui/Tile'
 import { Screen } from '@/components/shell/Screen'
 import { ExerciseDetail } from '@/components/exercise-detail'
@@ -214,7 +215,7 @@ export function SessionScreen({ initial, stations }: { initial: Session; station
         </div>
         {actionError && <ErrorLine className="mb-2">{actionError}</ErrorLine>}
 
-        <ul className="grid gap-2 lg:grid-cols-2 lg:gap-3">
+        <RowList className="lg:grid-cols-2">
           {session.exercises.map((x, i) => (
             <li key={x.id}>
               <ExerciseCard
@@ -227,7 +228,7 @@ export function SessionScreen({ initial, stations }: { initial: Session; station
               />
             </li>
           ))}
-        </ul>
+        </RowList>
       </Screen>
 
       <EndSheet

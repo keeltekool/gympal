@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Screen } from '@/components/shell/Screen'
 import { Row } from '@/components/ui/Row'
+import { RowList } from '@/components/ui/RowList'
 import { Tag } from '@/components/ui/Tag'
 import { cn } from '@/lib/cn'
 import type { GymRow } from '@/lib/gyms/gyms'
@@ -36,7 +37,7 @@ export function GymList({ title, back, gyms, selected, href, onPick, children }:
     return <li key={g.id}>{onPick ? <Row {...parts} onClick={() => onPick(g)} /> : <Row as="link" href={href!(g.slug)} {...parts} />}</li>
   }
   const list = (items: readonly GymRow[], className?: string) =>
-    items.length > 0 && <ul className={cn('grid gap-2 lg:grid-cols-2 lg:gap-4', className)}>{items.map(row)}</ul>
+    items.length > 0 && <RowList className={cn('lg:grid-cols-2', className)}>{items.map(row)}</RowList>
 
   return (
     <Screen title={title} back={back} className="grid content-start gap-6">

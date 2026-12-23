@@ -28,12 +28,9 @@ export function EndSheet({ open, startedAt, duration, done, total, ending, faile
         <p className="mt-2 text-body text-muted">Under 5 minutes, so it won&apos;t be saved.</p>
       ) : (
         <>
-          <p className="mt-3 text-stat font-bold tabular-nums">{Math.floor(elapsed / 60)} min</p>
+          <p className="mt-2 text-stat font-bold tabular-nums">{Math.floor(elapsed / 60)} min</p>
           <p className="text-body text-muted">{done} of {total} done</p>
         </>
-      )}
-      {failed && (
-        <ErrorLine className="mt-3">{OFFLINE.end}</ErrorLine>
       )}
       <div className="mt-6 grid gap-2">
         <Button size="lg" full disabled={ending} onClick={onEnd}>
@@ -43,6 +40,7 @@ export function EndSheet({ open, startedAt, duration, done, total, ending, faile
           Keep going
         </Button>
       </div>
+      {failed && <ErrorLine className="mt-3">{OFFLINE.end}</ErrorLine>}
     </Sheet>
   )
 }

@@ -48,13 +48,13 @@ export function RoutineRow({ item, sets, onMinutes, onRemove }: {
       {ex && <Image src={ex.localImages[0]} alt="" width={40} height={40} className="size-10 shrink-0 rounded-photo bg-sunken object-cover" />}
       <div className="min-w-0 flex-1">
         <p className="truncate text-body-lg font-bold">{item.name}</p>
-        <p className="flex items-center gap-1.5 text-small text-muted">
+        <p className="text-small text-muted">
           {item.minutes === undefined ? (
             <span className="tabular-nums">{rowLabel({ sets, reps: ROUTINE_REPS })}</span>
           ) : (
-            <ValueChip label={`Minutes of ${item.name}`} options={CARDIO_MINUTE_OPTIONS} value={item.minutes} onChange={(e) => onMinutes(Number(e.target.value))} />
+            <ValueChip className="mr-1 align-middle" label={`Minutes of ${item.name}`} options={CARDIO_MINUTE_OPTIONS} value={item.minutes} onChange={(e) => onMinutes(Number(e.target.value))} />
           )}
-          {ex && <span className="capitalize">· {ex.equipment}</span>}
+          {ex && <span className="capitalize"> · {ex.equipment}</span>}
         </p>
       </div>
       <IconButton label={`Remove ${item.name}`} tone="muted" size="row" bleed="end" onClick={onRemove}><X /></IconButton>
@@ -160,7 +160,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
   }
 
   /** The routine and the library: one at a time on the phone, side by side from lg (the pane keeps its own display) */
-  const pane = (shown: boolean) => cn(!shown && 'max-lg:hidden', 'h-full px-4 py-3 lg:px-0')
+  const pane = (shown: boolean) => cn(!shown && 'max-lg:hidden', 'h-full px-4 lg:px-0')
   const addExercises = (
     <div className="mt-1 lg:hidden">
       <Button variant="text" bleed="start" onClick={() => setView('add')}><Plus />Add exercises</Button>
@@ -195,7 +195,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
       {/* `contents`: the fieldset only disables every control while saving; the column stays the dialog's */}
       <fieldset disabled={saving} className="contents">
         <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col lg:grid lg:max-w-none lg:grid-cols-[2fr_3fr] lg:grid-rows-1 lg:gap-6 lg:px-8">
-          <OverlayBody role="region" aria-label="Routine" className={pane(view === 'routine')}>
+          <OverlayBody role="region" aria-label="Routine" className={cn(pane(view === 'routine'), 'py-3')}>
             <Field
               label="Name"
               value={name}
@@ -208,7 +208,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
               }}
             />
             {automatic && (
-              <Tile className="mt-4">
+              <Tile className="mt-3 lg:mt-4">
                 <h3 className="text-small font-bold text-muted">Focus</h3>
                 <Segmented fit className="mt-3" label="Focus" name="automatic-focus" options={focusOptions} value={focus} onChange={(v) => (length ? create(v, length) : setFocus(v))} />
                 <h3 className="mt-4 text-small font-bold text-muted">Length</h3>
@@ -221,7 +221,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
               </Tile>
             )}
             {items.length ? (
-              <Tile className="mt-4 py-2">
+              <Tile className="mt-3 py-2 lg:mt-4">
                 <DragDropProvider
                   onDragEnd={({ canceled, operation: { source } }) => {
                     // a cancelled drag (Escape) is put back by the library; the list keeps its order
@@ -248,9 +248,9 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
                 {!automatic && addExercises}
               </Tile>
             ) : automatic ? (
-              <div className="mt-4">{empty}</div>
+              <div className="mt-3 lg:mt-4">{empty}</div>
             ) : (
-              <Tile className="mt-4">
+              <Tile className="mt-3 lg:mt-4">
                 {empty}
                 {addExercises}
               </Tile>
@@ -258,7 +258,7 @@ export function RoutineBuilder({ workout, defaultSets, stations, onClose, onSave
           </OverlayBody>
 
           {/* From lg the tabs sit above the library's scroller, so they stay while it scrolls (finish review R6) */}
-          <OverlayBody role="region" aria-label="Library" className={pane(view === 'add')} head={<div className="mb-4 hidden lg:block"><ExerciseTabs tab={tab} onChange={setTab} /></div>}>
+          <OverlayBody role="region" aria-label="Library" className={pane(view === 'add')} head={<div className="hidden pt-3 pb-4 lg:block"><ExerciseTabs tab={tab} onChange={setTab} /></div>}>
             <ExerciseList tab={tab} onPick={toggle} marked={names} full={items.length >= MAX_EXERCISES} className="lg:grid-cols-2" />
           </OverlayBody>
         </div>

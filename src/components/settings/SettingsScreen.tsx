@@ -75,7 +75,7 @@ export function SettingsScreen({ settings: initial, gym, email, userId }: {
   /** A tile with a choice saved on tap: its heading, "Saved", the control, the error line. */
   const choice = <K extends Choice>(key: K, title: string, options: readonly { value: Settings[K]; label: string }[]) => (
     <Tile>
-      <div className="flex h-5 items-baseline justify-between">
+      <div className="flex items-baseline justify-between">
         <h2 className={heading}>{title}</h2>
         {status?.key === key && status.saved && <p role="status" className="text-small font-bold text-navy">Saved</p>}
       </div>
@@ -148,13 +148,13 @@ export function SettingsScreen({ settings: initial, gym, email, userId }: {
         </div>
       </Tile>
 
-      <Link href="/settings/gyms" className={cn(tileClass, 'focus-ring flex items-center gap-3 transition-colors hover:bg-sunken active:bg-sunken')}>
+      <Link href="/settings/gyms" className={cn(tileClass, 'focus-ring flex gap-3 transition-colors hover:bg-sunken active:bg-sunken')}>
         <div className="min-w-0 flex-1">
           <h2 className={heading}>Gym</h2>
           <p className="mt-2 text-body-lg font-bold">{gym.name}</p>
           {gym.rowLine && <p className="text-body text-muted">{gym.rowLine}</p>}
         </div>
-        <ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />
+        <ChevronRight className="size-5 shrink-0 self-center text-muted" strokeWidth={1.75} />
       </Link>
 
       <Tile>

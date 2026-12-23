@@ -80,10 +80,12 @@ export function MembershipSheet({ open, current, onClose, onSaved }: {
           />
         </div>
         <p className="min-h-6 text-body text-muted tabular-nums">{ends && `Ends ${formatDate(ends)}`}</p>
-        {failed && <ErrorLine>{OFFLINE.save}</ErrorLine>}
-        <div className="grid gap-2">
-          <Button type="submit" size="lg" full disabled={busy}>Save</Button>
-          <Button variant="secondary" size="lg" full disabled={busy} onClick={onClose}>Cancel</Button>
+        <div>
+          <div className="grid gap-2">
+            <Button type="submit" size="lg" full disabled={busy}>Save</Button>
+            <Button variant="secondary" size="lg" full disabled={busy} onClick={onClose}>Cancel</Button>
+          </div>
+          {failed && <ErrorLine className="mt-3">{OFFLINE.save}</ErrorLine>}
         </div>
       </form>
     </Sheet>

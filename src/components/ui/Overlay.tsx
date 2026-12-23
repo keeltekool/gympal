@@ -65,7 +65,8 @@ export function Overlay({ ref, title, bar, barOn, footer, onBack, onClosed, chil
 
 /**
  * The scrolling part of an Overlay. Two side by side from lg (the builder) each scroll on their own. `head` stays above
- * the scroller (the library's tabs from lg), so it never scrolls away with the content.
+ * the scroller (the library's tabs from lg), so it never scrolls away with the content; the list's own room above and
+ * under it is inside the scroller, so its rows go all the way to the bars.
  */
 export function OverlayBody({ head, className, children, ...props }: { head?: ReactNode; className?: string; children: ReactNode; 'aria-label'?: string; role?: string }) {
   const scroller = 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
@@ -73,7 +74,7 @@ export function OverlayBody({ head, className, children, ...props }: { head?: Re
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', className)} {...props}>
       {head}
-      <div className={scroller}>{children}</div>
+      <div className={cn(scroller, 'pb-3 max-lg:pt-3')}>{children}</div>
     </div>
   )
 }

@@ -4,8 +4,8 @@ import { useState } from 'react'
 import Image from 'next/image'
 import { CheckMark } from '@/components/ui/Check'
 import { Row } from '@/components/ui/Row'
+import { RowList } from '@/components/ui/RowList'
 import { Segmented } from '@/components/ui/Segmented'
-import { cn } from '@/lib/cn'
 import { exercises, type Exercise, type Tab } from '@/lib/exercises'
 
 // Five tabs fit a phone only with one-word labels, sized to their words and without their counts (Spec update 6, D8)
@@ -45,7 +45,7 @@ export function ExerciseList({ tab, onPick, marked, full = false, className }: {
   className?: string
 }) {
   return (
-    <ul className={cn('grid gap-2 lg:gap-3', className)}>
+    <RowList className={className}>
       {LISTS[tab].map((x) => {
         const added = marked?.includes(x.name)
         return (
@@ -63,6 +63,6 @@ export function ExerciseList({ tab, onPick, marked, full = false, className }: {
           </li>
         )
       })}
-    </ul>
+    </RowList>
   )
 }

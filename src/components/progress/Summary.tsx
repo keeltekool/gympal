@@ -28,7 +28,7 @@ export function Summary({ data, month }: { data: SummaryData; month: string }) {
   const busiest = Math.max(12, ...data.months.map((r) => r.visits)) // one visit is never a full bar
 
   return (
-    <section aria-label="Summary" className="grid gap-3">
+    <section aria-label="Summary" className="grid gap-3 lg:gap-4">
       {m ? (
         <HeroTile>
           <p className="text-display font-bold tabular-nums">
@@ -51,7 +51,7 @@ export function Summary({ data, month }: { data: SummaryData; month: string }) {
       {m?.state === 'ended' && <div>{addMembership}</div>}
 
       <h2 className="mt-3 text-heading font-bold">Overall</h2>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:gap-4">
         <Stat label="Visits" value={String(data.visits)} caption={m ? 'in this membership' : 'in total'} />
         <Stat label="Gym time" value={units(formatDuration(data.seconds))} caption="in total" />
         <Stat label="Average" value={units(formatDuration(data.averageSeconds))} caption="per visit" />

@@ -17,6 +17,7 @@ import { Field } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
 import { Overlay, OverlayBody } from '@/components/ui/Overlay'
 import { Row } from '@/components/ui/Row'
+import { RowList } from '@/components/ui/RowList'
 import { Segmented } from '@/components/ui/Segmented'
 import { Sheet } from '@/components/ui/Sheet'
 import { Stat } from '@/components/ui/Stat'
@@ -37,7 +38,7 @@ const FOCUS = ['Full body', 'Upper', 'Lower', 'Kettlebell'].map((label) => ({ va
 /** A specimen: the piece's name, then the piece in its states. */
 function Specimen({ name, note, children }: { name: string; note?: string; children: React.ReactNode }) {
   return (
-    <section aria-label={name} className="grid gap-3">
+    <section aria-label={name} className="grid gap-3 lg:gap-4">
       <div>
         <h2 className="text-heading font-bold">{name}</h2>
         {note && <p className="text-small text-muted">{note}</p>}
@@ -121,13 +122,13 @@ export function SystemScreen() {
         </Tile>
       </Specimen>
 
-      <Specimen name="Row" note="A tile that opens, picks or navigates: photo, name, meta, trailing; a label above the name; selected from lg; flat inside a tile.">
-        <ul className="grid gap-2">
+      <Specimen name="Row" note="A tile that opens, picks or navigates: photo, name, meta, trailing; a label above the name; selected from lg; flat inside a tile. In a RowList: 8 px apart, 12 from lg.">
+        <RowList>
           <li><Row title="Barbell Bench Press - Medium Grip" meta="Barbell" leading={<Image src={BENCH} alt="" width={56} height={56} className={PHOTO} />} onClick={() => {}} /></li>
           <li><Row title="Full body · 45 min" meta="41 min · 7 exercises" selected trailing={<><Tag>Default</Tag><ChevronDown className="size-5 shrink-0 text-muted" strokeWidth={1.75} /></>} aria-expanded={false} onClick={() => {}} /></li>
           <li><Row as="link" href="/progress" label="Last session" title="Mon 8 Dec · 41 min · 7 exercises" trailing={<ChevronRight className="size-5 shrink-0 text-muted" strokeWidth={1.75} />} /></li>
           <li><Row title="Disabled row" meta="20 reached" disabled onClick={() => {}} /></li>
-        </ul>
+        </RowList>
       </Specimen>
 
       <Specimen name="RoutineRow with a ValueChip" note="A routine's rows: grip, 40 px photo, one-line name, meta; the minutes as a chip drawn 32 px (a 44 px target) on the meta line.">
@@ -161,7 +162,7 @@ export function SystemScreen() {
         <HeroTile title="Full body · 45 min" action={<Button>End session</Button>}>
           <p className="mt-2 text-heading font-bold">December: 3 visits</p>
         </HeroTile>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:gap-4">
           <Stat label="Visits" value="12" caption="in this membership" />
           <Stat label="Average" value={<>41<span className="text-body-lg"> min</span></>} caption="per visit" />
         </div>

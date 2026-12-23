@@ -8,6 +8,7 @@ import { ActionRow } from '@/components/ui/ActionRow'
 import { Button } from '@/components/ui/Button'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Row } from '@/components/ui/Row'
+import { RowList } from '@/components/ui/RowList'
 import { Tag } from '@/components/ui/Tag'
 import { api, OFFLINE } from '@/lib/api-client'
 import { cn } from '@/lib/cn'
@@ -117,7 +118,7 @@ export function VaultScreen({ workouts, defaultSets, stations }: { workouts: Vau
             {lists.map(({ origin, rows }) => (
               <section key={origin}>
                 <h2 className="text-small font-bold text-muted">{HEADING[origin]}</h2>
-                <ul className="mt-2 grid gap-2">
+                <RowList className="mt-2">
                   {rows.map((w) => {
                     const open = expandedId === w.id
                     return (
@@ -140,7 +141,7 @@ export function VaultScreen({ workouts, defaultSets, stations }: { workouts: Vau
                       </li>
                     )
                   })}
-                </ul>
+                </RowList>
               </section>
             ))}
           </div>

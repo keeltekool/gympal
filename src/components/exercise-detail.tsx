@@ -38,8 +38,8 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
     <Overlay title={exercise.name} bar={<Segmented label="Show" name="exercise-detail" options={TABS} value={view} onChange={setView} />} barOn="phone" onClosed={onClose}>
       <OverlayBody role="region" aria-label="Exercise" className="selectable">
         <div className="safe-bottom mx-auto max-w-3xl px-4 pt-3 lg:grid lg:max-w-none lg:grid-cols-[3fr_2fr] lg:items-start lg:gap-4 lg:px-8 lg:pb-6">
-          <div className={cn(view === 'howto' ? 'grid' : 'hidden', 'gap-3 lg:grid')}>
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className={cn(view === 'howto' ? 'grid' : 'hidden', 'gap-3 lg:grid lg:gap-4')}>
+            <div className="grid gap-3 sm:grid-cols-2 lg:gap-4">
               {exercise.localImages.map((src, i) => (
                 <figure key={src} className="overflow-hidden rounded-tile bg-surface">
                   <Image src={src} alt={`${exercise.name}, ${i ? 'end' : 'start'} position`} width={600} height={600} sizes="(min-width: 1024px) 300px, (min-width: 640px) 50vw, 100vw" className="h-auto w-full object-cover" />

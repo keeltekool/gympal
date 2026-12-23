@@ -67,21 +67,21 @@ export function DaySheet({ day, visit, loaded, open, onClose, onChanged }: {
     <Sheet open={open} onClose={onClose} title={formatDay(day, true)} dismissible={!busy}>
       {!visit ? (
         <>
-          <p className="mt-1 text-body text-muted">No visit.</p>
-          {errorLine}
+          <p className="mt-2 text-body text-muted">No visit.</p>
           <div className="mt-6 grid gap-2">
             <Button size="lg" full disabled={busy} onClick={() => save('POST')}>Add visit</Button>
             <p className="text-center text-small text-muted">Counts as 45 min.</p>
           </div>
+          {errorLine}
         </>
       ) : confirming && detail ? (
         <>
-          <p className="mt-2 text-body-lg">Remove this visit? {removes(detail)}</p>
-          {errorLine}
+          <p className="mt-2 text-body text-muted">Remove this visit? {removes(detail)}</p>
           <div className="mt-6 grid gap-2">
             <Button size="lg" full disabled={busy} onClick={() => save('DELETE')}>Remove</Button>
             <Button variant="secondary" size="lg" full disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
           </div>
+          {errorLine}
         </>
       ) : (
         <div className="min-h-40">
@@ -123,8 +123,8 @@ export function DaySheet({ day, visit, loaded, open, onClose, onChanged }: {
                   </section>
                 )
               })}
-              <div className="mt-4 flex justify-center">
-                <Button variant="danger" onClick={() => setConfirming(true)}>Remove visit</Button>
+              <div className="mt-4">
+                <Button variant="danger" size="lg" full onClick={() => setConfirming(true)}>Remove visit</Button>
               </div>
             </>
           )}
