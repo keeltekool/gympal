@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 import { cn } from '@/lib/cn'
 
 const BASE =
-  'relative focus-ring inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-bold uppercase tracking-caps whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4'
+  'relative focus-ring inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-bold uppercase tracking-caps whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:stroke-[1.75]'
 
 const VARIANT = {
   // The main action of a view: START SESSION, END SESSION, SAVE

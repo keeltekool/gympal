@@ -38,7 +38,7 @@ const FOCUS = ['Full body', 'Upper', 'Lower', 'Kettlebell'].map((label) => ({ va
 /** A specimen: the piece's name, then the piece in its states. */
 function Specimen({ name, note, children }: { name: string; note?: string; children: React.ReactNode }) {
   return (
-    <section aria-label={name} className="grid gap-3 lg:gap-4">
+    <section aria-label={name} className="grid content-start gap-3 lg:gap-4">
       <div>
         <h2 className="text-heading font-bold">{name}</h2>
         {note && <p className="text-small text-muted">{note}</p>}
@@ -66,7 +66,7 @@ export function SystemScreen() {
   const [overlay, setOverlay] = useState(false)
 
   return (
-    <Screen title="System" bar={<Segmented label="Mode" name="system-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />} className="grid gap-10 pb-10 lg:grid-cols-2 lg:gap-x-8">
+    <Screen title="System" bar={<Segmented className="lg:w-xs" label="Mode" name="system-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />} className="grid gap-10 pb-10 lg:grid-cols-2 lg:gap-x-8">
       <Specimen name="Button" note="md beside text or inside a tile; lg alone in a bar or a sheet. No other size. bleed cancels the side room at a tile's edge, so the label stands on it. A tile's danger action beside its lesser action sits at the right edge.">
         <div className="flex flex-wrap items-center gap-2">
           <Button>Primary</Button>
@@ -240,7 +240,7 @@ export function SystemScreen() {
         {overlay && (
           <Overlay
             title="New routine"
-            bar={<Segmented label="Mode" name="system-overlay-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />}
+            bar={<Segmented className="lg:w-xs" label="Mode" name="system-overlay-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />}
             footer={<><BarText main="0 min" sub="0 exercises" live /><Button disabled>Save</Button></>}
             onClosed={() => setOverlay(false)}
           >

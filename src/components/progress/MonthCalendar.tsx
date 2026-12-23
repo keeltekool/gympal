@@ -138,7 +138,7 @@ function Arrow({ label, show, onClick, children }: { label: string; show: boolea
       aria-label={label}
       disabled={!show}
       onClick={onClick}
-      className={cn('focus-ring grid size-11 shrink-0 place-items-center rounded-control text-navy transition-colors hover:bg-sunken active:bg-sunken [&_svg]:size-6', !show && 'invisible')}
+      className={cn('focus-ring grid size-11 shrink-0 place-items-center rounded-control text-navy transition-colors hover:bg-sunken active:bg-sunken [&_svg]:size-6 [&_svg]:stroke-[1.75]', !show && 'invisible')}
     >
       {children}
     </button>

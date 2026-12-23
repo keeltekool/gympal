@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { cn } from '@/lib/cn'
 
-const BASE = 'focus-ring relative grid shrink-0 place-items-center rounded-control transition-colors hover:bg-sunken active:bg-sunken disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-5'
+const BASE = 'focus-ring relative grid shrink-0 place-items-center rounded-control transition-colors hover:bg-sunken active:bg-sunken disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-5 [&_svg]:stroke-[1.75]'
 // md: a 44 px button (the top bar's back arrow, Session's swap). row: drawn at 36 px inside a list row, its target still 44 px.
 const SIZE = { md: 'size-11', row: 'size-9 hit-area' }
 const TONE = { muted: 'text-muted', navy: 'text-navy' }

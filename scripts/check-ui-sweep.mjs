@@ -314,6 +314,21 @@ function inspect({ phone, typed, fresh }) {
     for (const a of dialog.querySelectorAll('[role=alert]')) if (seen(a) && buttons.length && a.getBoundingClientRect().top < buttons.at(-1).getBoundingClientRect().top) add('error above the buttons', a, 'DESIGN.md §3: under them')
   }
 
+  // One icon weight (DESIGN.md §5); the tick and the circle of a done or open exercise are marks, not icons
+  for (const e of root.querySelectorAll('svg.lucide:not(.lucide-circle)')) {
+    if (seen(e) && !e.closest('.bg-navy.rounded-control') && css(e).strokeWidth !== '1.75px') add('icon weight', e, `${css(e).strokeWidth} (${[...e.classList].find((c) => c.startsWith('lucide-'))})`)
+  }
+  // Tabs with no room round their words; a block pulled apart by the taller one beside it
+  if (!phone) for (const l of root.querySelectorAll('[role=radiogroup] label')) {
+    const i = seen(l) && ink(l.querySelector('span'))
+    if (i && l.getBoundingClientRect().width - i.width < 24) add('cramped tabs', l, `${round((l.getBoundingClientRect().width - i.width) / 2)} px each side`)
+  }
+  for (const s of root.querySelectorAll('section.grid')) {
+    const [a] = s.children
+    const loose = a?.lastElementChild && seen(a) ? a.getBoundingClientRect().bottom - parseFloat(css(a).paddingBottom) - a.lastElementChild.getBoundingClientRect().bottom : 0
+    if (loose > 4) add('stretched block', a, `${round(loose)} px`)
+  }
+
   // 10. A list that scrolls under a bar goes all the way to it
   const bars = [...root.querySelectorAll('.safe-bottom-bar')].filter((e) => seen(e) && !e.matches('nav'))
   if (dialog && bars.length) {
@@ -503,6 +518,12 @@ async function sweep({ width, height, engine, name, who, home }) {
     await state('builder-edit', () => tap(button('Edit').filter({ visible: true })))
     await state('vault-after-edit', async () => { await tap(page.getByRole('dialog').getByRole('button', { name: 'Back' })); await dialogGone() })
     await state('builder-automatic', () => tap(button('New routine')))
+    // The keyboard keeps its ring: the first Tab goes to the back arrow and shows it (a phone has no Tab)
+    if (!phone) {
+      await page.keyboard.press('Tab')
+      const ring = await page.evaluate(() => document.activeElement.getAttribute('aria-label') === 'Back' && getComputedStyle(document.activeElement).outlineStyle === 'solid')
+      all.push({ width, name, state: 'builder-keyboard', flaws: ring ? [] : [{ rule: 'no ring for the keyboard', what: 'Back', detail: 'after Tab' }], gaps: [] })
+    }
     await state('builder-automatic-45', () => tap(seg('Length', '45 min')))
     await state('builder-discard', () => tap(page.getByRole('dialog').getByRole('button', { name: 'Back' })))
     await state('builder-after-question', () => tap(button('Keep editing')))

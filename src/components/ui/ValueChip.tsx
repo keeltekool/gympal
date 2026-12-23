@@ -21,7 +21,7 @@ export function ValueChip({ label, options, className, ...props }: Omit<Componen
       >
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
-      <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-navy" strokeWidth={2} aria-hidden="true" />
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-navy" strokeWidth={1.75} aria-hidden="true" />
     </span>
   )
 }
