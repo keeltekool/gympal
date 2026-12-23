@@ -1,6 +1,17 @@
 import { useRef, type MouseEvent, type PointerEvent, type RefObject, type SyntheticEvent } from 'react'
 
 /**
+ * Opens a modal with the focus on the dialog itself, not on its first button: showModal() focuses that one, and Safari
+ * then draws the keyboard ring round it though it was a tap (a red circle on the back arrow, 23 Dec 2026). The keyboard's
+ * first Tab goes to the first control, ring and all.
+ */
+export function openModal(dialog: HTMLDialogElement) {
+  dialog.tabIndex = -1
+  dialog.showModal()
+  dialog.focus()
+}
+
+/**
  * A press and release on a modal <dialog>'s backdrop closes it; a drag that starts inside and ends on the backdrop does
  * not. Spread the result on the <dialog> (its own box must be filled by its content, so only the backdrop targets it).
  */

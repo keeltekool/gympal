@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { ownEvent, useBackdropClose } from './useBackdropClose'
+import { openModal, ownEvent, useBackdropClose } from './useBackdropClose'
 
 /**
  * A bottom sheet on the phone, a centred dialog from md. Native <dialog>: showModal() traps focus, Escape closes,
@@ -22,7 +22,7 @@ export function Sheet({ open, onClose, title, dismissible = true, children }: {
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
+    if (open && !dialog.open) openModal(dialog)
     if (!open && dialog.open) dialog.close()
   }, [open])
 

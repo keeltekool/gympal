@@ -4,7 +4,7 @@ import { useEffect, useId, useImperativeHandle, useRef, type ReactNode, type Ref
 import { ActionBar } from '@/components/shell/ActionBar'
 import { TopBar } from '@/components/shell/TopBar'
 import { cn } from '@/lib/cn'
-import { ownEvent, useBackdropClose } from './useBackdropClose'
+import { openModal, ownEvent, useBackdropClose } from './useBackdropClose'
 
 export type OverlayHandle = { close: () => void }
 
@@ -38,7 +38,7 @@ export function Overlay({ ref, title, bar, barOn, footer, onBack, onClosed, chil
   useImperativeHandle(ref, () => ({ close }), [])
 
   useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal()
+    if (dialog.current && !dialog.current.open) openModal(dialog.current)
   }, [])
 
   return (

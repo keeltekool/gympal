@@ -5,8 +5,11 @@
   html {
     background: var(--color-ground);
     scrollbar-color: var(--color-sunken-pressed) transparent;
-    /* The frame's own insets: a control scrolled into view (focus, a tap target) stays clear of the top bar and the tab bar */
-    scroll-padding-top: calc(var(--spacing-top-bar) + env(safe-area-inset-top));
+  }
+  /* A control scrolled into view (focus, a tap target) stays clear of the frame's bars. The top bar's room is on the
+     control: as the page's scroll padding Next reads it as hidden and scrolls every long page a few px on opening it */
+  main :is(a, button, input, select, summary) {
+    scroll-margin-top: calc(var(--spacing-top-bar) + env(safe-area-inset-top));
   }
   @media (max-width: 63.99rem) {
     html {
@@ -30,6 +33,10 @@
      moves nothing behind it (the "swimming" on iOS) */
   body:has(dialog[open]) {
     overflow: hidden;
+  }
+  /* A dialog holds the focus itself when it opens (openModal); only controls draw a ring */
+  dialog {
+    outline: none;
   }
   ::selection {
     background: var(--color-brand-tint);
