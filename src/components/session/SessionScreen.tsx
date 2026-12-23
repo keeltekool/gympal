@@ -196,7 +196,7 @@ export function SessionScreen({ initial, stations }: { initial: Session; station
           <SessionClock startedAt={session.startedAt} duration={session.duration} />
           <div className="mt-3 flex items-center gap-3">
             <div className="h-1.5 flex-1 overflow-hidden rounded-control bg-navy-track" aria-hidden="true">
-              <div className="h-full rounded-control bg-on-navy transition-[width]" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+              <div className="h-full rounded-control bg-on-navy" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
             </div>
             <p className="shrink-0 text-small text-on-navy-muted">{done} of {total} done</p>
           </div>

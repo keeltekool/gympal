@@ -10,13 +10,14 @@ export function Tile({ className, ...props }: ComponentProps<'div'>) {
 
 /**
  * The navy header tile (Train, the membership hero, Session). Text on it: on-navy, on-navy-muted. On Session it is
- * the screen's header: `title` is the page's h1 (the workout's name) and `action` sits at its right (desktop's END).
+ * the screen's header: `title` is the page's h1 (the workout's name) and `action` sits at its right, on its line
+ * (desktop's END).
  */
 export function HeroTile({ title, action, className, children, ...props }: ComponentProps<'div'> & { title?: ReactNode; action?: ReactNode }) {
   return (
     <div className={cn('rounded-tile bg-navy p-tile-wide text-on-navy', className)} {...props}>
       {title && (
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-center justify-between gap-4">
           <h1 className="text-body-lg font-bold">{title}</h1>
           {action}
         </div>

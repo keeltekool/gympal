@@ -11,6 +11,7 @@ import { Area } from '@/components/ui/Area'
 import { Button } from '@/components/ui/Button'
 import { Check } from '@/components/ui/Check'
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet'
+import { Disclosure } from '@/components/ui/Disclosure'
 import { ErrorLine } from '@/components/ui/ErrorLine'
 import { Field } from '@/components/ui/Field'
 import { IconButton } from '@/components/ui/IconButton'
@@ -65,7 +66,7 @@ export function SystemScreen() {
 
   return (
     <Screen title="System" bar={<Segmented label="Mode" name="system-mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />} className="grid gap-10 pb-10 lg:grid-cols-2 lg:gap-x-8">
-      <Specimen name="Button" note="md beside text or inside a tile; lg alone in a bar or a sheet. No other size. bleed cancels the side room at a tile's edge. A tile's danger action beside its lesser action sits at the right edge.">
+      <Specimen name="Button" note="md beside text or inside a tile; lg alone in a bar or a sheet. No other size. bleed cancels the side room at a tile's edge, so the label stands on it. A tile's danger action beside its lesser action sits at the right edge.">
         <div className="flex flex-wrap items-center gap-2">
           <Button>Primary</Button>
           <Button variant="secondary">Secondary</Button>
@@ -74,9 +75,8 @@ export function SystemScreen() {
           <Button disabled>Disabled</Button>
         </div>
         <Button size="lg" full>Large, full width</Button>
-        <Tile className="flex flex-wrap items-center justify-between gap-2">
+        <Tile className="flex items-center justify-between gap-2">
           <Button variant="text" bleed="start"><Bookmark />Bleed start</Button>
-          <Button variant="secondary">On a tile</Button>
           <Button variant="text" bleed="end"><RefreshCw />Bleed end</Button>
         </Tile>
         <Tile className="flex items-center justify-between gap-2">
@@ -87,7 +87,7 @@ export function SystemScreen() {
 
       <Specimen name="IconButton" note="A label is required. md is 44 px; row draws 36 px inside a list row with a 44 px target.">
         <div className="flex items-center gap-2">
-          <IconButton label="Swap"><Dices /></IconButton>
+          <IconButton label="Swap" bleed="start"><Dices /></IconButton>
           <IconButton label="Shuffle"><RefreshCw /></IconButton>
           <IconButton label="Move" tone="muted" size="row" className="cursor-grab"><GripVertical /></IconButton>
           <IconButton label="Remove" tone="muted" size="row"><X /></IconButton>
@@ -145,9 +145,9 @@ export function SystemScreen() {
         </Tile>
       </Specimen>
 
-      <Specimen name="Check" note="The session row's tick: 44 px target, 28 px circle. CheckMark alone marks a library row already in the routine.">
+      <Specimen name="Check" note="The session row's tick: 44 px target, 28 px circle; bleed stands the circle on the edge. CheckMark alone marks a library row already in the routine.">
         <div className="flex items-center gap-2">
-          <Check label="Done" checked={checked} onChange={() => setChecked((c) => !c)} />
+          <Check label="Done" bleed="start" checked={checked} onChange={() => setChecked((c) => !c)} />
           <Check label="Not done" checked={false} onChange={() => {}} />
         </div>
       </Specimen>
@@ -186,6 +186,12 @@ export function SystemScreen() {
           ]}
           missing={['Smith machine', 'Dip bars']}
         />
+      </Specimen>
+
+      <Specimen name="Disclosure" note="A line on a tile that opens its text in place; the Vault's chevron, a 44 px target.">
+        <Tile>
+          <Disclosure label="Effort guidance">Aim for ~80% effort on each set.</Disclosure>
+        </Tile>
       </Specimen>
 
       <Specimen name="StatusLine" note="The one line above the sign-in card, shown once.">

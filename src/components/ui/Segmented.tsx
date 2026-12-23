@@ -25,7 +25,7 @@ export function Segmented<T extends string | number>({ label, name: given, optio
   return (
     <div role="radiogroup" aria-label={label} className={cn('flex gap-1 rounded-control bg-(--inset) p-1', className)}>
       {options.map((o) => (
-        <label key={String(o.value)} className={cn('relative cursor-pointer', fit ? 'flex-auto' : 'flex-1')}>
+        <label key={String(o.value)} className={cn('relative cursor-pointer hit-area', fit ? 'flex-auto' : 'flex-1')}>
           <input
             type="radio"
             name={name}

@@ -45,7 +45,7 @@ export function ExerciseCard({ exercise, next, canSwap, onToggle, onSwap, onOpen
         </p>
       </div>
       <IconButton label={`Swap ${name}`} title="Swap" disabled={!canSwap} onClick={onSwap}><Dices strokeWidth={1.75} /></IconButton>
-      <Check label={name} checked={done} onChange={onToggle} />
+      <Check label={name} checked={done} bleed="end" onChange={onToggle} />
     </div>
   )
 }

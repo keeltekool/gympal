@@ -134,7 +134,10 @@ function inspect({ phone, typed, fresh }) {
     const rs = []
     const walk = (n) => {
       if (n.nodeType === 3) { if (n.textContent.trim()) rs.push(textRect(n)) }
-      else if (n.nodeType === 1 && seen(n)) (n.matches('svg,img') || (n !== e && painted(n)) ? rs.push(n.getBoundingClientRect()) : [...n.childNodes].forEach(walk))
+      else if (n.nodeType === 1 && seen(n)) {
+        if (n.matches('svg,img') || (n !== e && painted(n))) rs.push(n.getBoundingClientRect())
+        else n.childNodes.forEach(walk)
+      }
     }
     walk(e)
     const ok = rs.filter(Boolean)
@@ -161,7 +164,7 @@ function inspect({ phone, typed, fresh }) {
     }
     // A line of text is one mark, however many nodes write it (`€`, `24.00`)
     if ([...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) return centred(n, surface) ? undefined : mark(surface, n, textRect(n), 'text')
-    ;[...n.childNodes].forEach((c) => walk(c, surface))
+    for (const c of n.childNodes) walk(c, surface)
   }
   walk(root, root)
   /** The last thing in a row whose other side stretches: it belongs on the right line. */
@@ -284,7 +287,7 @@ function inspect({ phone, typed, fresh }) {
     const text = kids.find((k) => k !== control && (k.matches('h1,h2,h3') ? k : k.querySelector(':scope h1, :scope h2')))
     if (!control || !text || row.contains(root.querySelector('.fixed')) || centred(text, row)) continue
     const title = text.matches('h1,h2,h3') ? text : text.querySelector('h1,h2')
-    if (title.nextElementSibling && seen(title.nextElementSibling)) continue // a title with a line under it: the pair is the text
+    if (title !== text && title.nextElementSibling && seen(title.nextElementSibling)) continue // a title with a line under it: the pair is the text
     const off = middle(control.getBoundingClientRect()) - middle(line(title))
     if (Math.abs(off) > NEAR[0]) add('off the line', title, `its ${control.getAttribute('aria-label') ?? control.textContent.trim().slice(0, 20)} sits ${round(off)} lower`)
   }

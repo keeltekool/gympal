@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Image from 'next/image'
+import { Disclosure } from './ui/Disclosure'
 import { Overlay, OverlayBody } from './ui/Overlay'
 import { Segmented } from './ui/Segmented'
 import { Tile } from './ui/Tile'
@@ -68,14 +69,11 @@ export function ExerciseDetail({ exercise, onClose }: { exercise: ExerciseDetail
               {exercise.sets && exercise.reps ? <Fact label="Sets × reps" value={`${exercise.sets} × ${exercise.reps}`} /> : null}
             </dl>
             {!isCardio(exercise) && (
-              <details className="rounded-tile bg-sunken px-4 py-3">
-                <summary className="cursor-pointer text-small font-bold text-navy">Effort guidance</summary>
-                <p className="mt-2 text-body text-muted">
-                  Aim for ~80% effort on each set. You should feel like you could do 2-3 more reps at the end of each set,
-                  but not more. The last rep should feel challenging but achievable with good form. If form breaks down,
-                  reduce the weight.
-                </p>
-              </details>
+              <Disclosure label="Effort guidance">
+                Aim for ~80% effort on each set. You should feel like you could do 2-3 more reps at the end of each set,
+                but not more. The last rep should feel challenging but achievable with good form. If form breaks down,
+                reduce the weight.
+              </Disclosure>
             )}
           </Tile>
         </div>

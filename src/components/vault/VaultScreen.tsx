@@ -132,7 +132,7 @@ export function VaultScreen({ workouts, defaultSets, stations }: { workouts: Vau
                           trailing={
                             <>
                               {w.id === def && <Tag>Default</Tag>}
-                              <ChevronDown className={cn('size-5 shrink-0 text-muted transition-transform lg:hidden', open && 'rotate-180')} strokeWidth={1.75} />
+                              <ChevronDown className={cn('size-5 shrink-0 text-muted lg:hidden', open && 'rotate-180')} strokeWidth={1.75} />
                             </>
                           }
                         />

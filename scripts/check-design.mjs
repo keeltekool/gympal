@@ -1,6 +1,6 @@
 // Design drift check (npm test). Screens and components take colour, type and shape from src/app/tokens.css through
 // role utilities, and every control, bar and title from src/components/ui and src/components/shell (DESIGN.md).
-// This refuses, anywhere else in src: colour literals, palette classes, shadows, arbitrary steps, dark mode, and
+// This refuses, anywhere else in src: colour literals, palette classes, shadows, arbitrary steps, dark mode, movement, and
 // (since the UI repair, 9 Dec 2026) a hand-written <button>, <select>, <input>, <textarea>, <dialog> or <h1>, and a
 // `fixed` or `sticky` class. Each hit prints file:line, the rule and the match.
 import { readdirSync, readFileSync } from 'node:fs'
@@ -24,6 +24,7 @@ const RULES = [
   ['shadow (tonal shifts only)', /(?:^|[\s"'`])shadow(?:-[a-z0-9]+)?(?=[\s"'`])|box-shadow\s*:/],
   ['arbitrary type, radius or tracking (use a step)', /\b(?:text|rounded|leading|tracking)-\[/],
   ['dark mode (light only)', /\bdark:/],
+  ['movement (colour is the only motion)', /\btransition-(?:transform|all|\[)|\banimate-/],
 ]
 // Only outside the system folders (and the composites above)
 const SCREEN_RULES = [
