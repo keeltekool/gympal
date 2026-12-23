@@ -214,8 +214,8 @@ function inspect({ phone, typed, fresh, label }) {
     }
   }
 
-  // 3. A control whose own fill is the colour under it: its edge cannot be seen
-  for (const e of root.querySelectorAll('[class*="--inset"]')) {
+  // 3. A control, a Tag or a chip whose own fill is the colour under it: its edge cannot be seen
+  for (const e of root.querySelectorAll('[class*="--inset"],[class*="--mark"],.bg-brand-tint,.bg-sunken')) {
     if (seen(e) && css(e).backgroundColor === behind(e)) add('invisible fill', e, `${css(e).backgroundColor} on the same`)
   }
 
@@ -478,6 +478,14 @@ async function sweep({ width, height, engine, name, who, home }) {
   const ctx = await browser.newContext({
     viewport: { width, height }, reducedMotion: 'reduce', ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
   })
+  // WebKit on Windows reads this PC's real keyboard into a tap: Ctrl held by whoever is typing makes a link's tap "open
+  // in a new window", which goes nowhere (8 of 8, 23 Dec 2026). Such a click is made again without the key
+  await ctx.addInitScript(() => addEventListener('click', (e) => {
+    if (!e.isTrusted || !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail, clientX: e.clientX, clientY: e.clientY }))
+  }, true))
   const page = await ctx.newPage()
   page.setDefaultTimeout(15000)
   const today = todayIn()
@@ -575,6 +583,7 @@ async function sweep({ width, height, engine, name, who, home }) {
     await state('exercises-after-detail', async () => { await tap(page.getByRole('dialog').getByRole('button', { name: 'Back' })); await dialogGone() })
 
     await state('vault', () => tap(tab('Vault')).then(() => page.getByText('Row and legs').first().waitFor()), { fresh: true })
+    await state('vault-default', () => tap(button(/^Kettlebells after/, false))) // the default one selected: its Tag on the tinted row from lg
     await state('vault-open', () => tap(button(/^Row and legs/, false)))
     await state('builder-edit', () => tap(button('Edit').filter({ visible: true })))
     await state('vault-after-edit', async () => { await tap(page.getByRole('dialog').getByRole('button', { name: 'Back' })); await dialogGone() })

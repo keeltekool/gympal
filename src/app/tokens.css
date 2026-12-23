@@ -107,6 +107,13 @@
   --inset: var(--color-sunken);
   --inset-pressed: var(--color-sunken-pressed);
 }
+/* The fill of a Tag: the red tint, and white on a row that is itself tinted (Row's `selected`), so its shape stays. */
+:root {
+  --mark: var(--color-brand-tint);
+}
+@utility on-tint {
+  --mark: var(--color-surface);
+}
 
 /* Keyboard focus: one 2px red ring, 2px away, shown at once (never faded in). */
 @utility focus-ring {

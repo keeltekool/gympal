@@ -58,6 +58,7 @@ Recreating it: Clerk redeems tokens only for a user with an email, and this inst
 |---|---|
 | Safari draws the keyboard's ring on the button `showModal()` focuses, also after a tap; Chromium does not, so a Chromium-only suite never shows it (23 Dec 2026) | `openModal` (`ui/useBackdropClose.ts`) focuses the dialog itself; look at UI in WebKit too |
 | Next 16 takes `scroll-padding-top` on `html` for hidden room and scrolls every page longer than the screen a few px down when a link opens it | The top bar's room is a `scroll-margin-top` on the controls (`globals.css`); never `scroll-padding-top` |
+| Playwright's WebKit on Windows reads the PC's real keyboard into a tap: with Ctrl held by someone typing, a tapped link opens nothing (`Navigation canceled by policy check`) | The sweep makes such a click again without the key (`check-ui-sweep.mjs`); any other WebKit script needs the same |
 | A `hit-area` on a wrapper (a label) covers its text, and Playwright then calls the text covered | The text inside gets `relative z-1` (`Segmented`) |
 | Clerk's sign-in UI bundle loads only under `(auth)`; `(main)` uses `prefetchUI={false}`, where `<SignIn />` cannot draw | Keep Clerk components out of `(main)`. Crossing the two root layouts is a full page load by Next, which is what gives the card its UI |
 | No top-level layout: `not-found.tsx` and `error.tsx` live in `(main)`; unknown addresses reach them through `(main)/[...missing]/page.tsx` | A new top-level route goes into one of the two groups |

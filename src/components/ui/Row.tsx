@@ -33,7 +33,7 @@ export function Row({ as = 'button', leading, label, title, meta, trailing, flat
   const classes = cn(
     flat ? 'on-surface rounded-tile p-tile' : tileClass,
     'focus-ring flex w-full items-center gap-3 text-left transition-colors disabled:opacity-50',
-    selected ? 'lg:bg-brand-tint hover:bg-sunken lg:hover:bg-brand-tint active:bg-sunken' : 'hover:bg-sunken active:bg-sunken',
+    selected ? 'lg:on-tint lg:bg-brand-tint hover:bg-sunken lg:hover:bg-brand-tint active:bg-sunken' : 'hover:bg-sunken active:bg-sunken',
     className,
   )
   const body = (
